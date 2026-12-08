@@ -338,10 +338,14 @@ def add(package, stock, model=None):
     for sheath, path in sheik_blade.SHEATHS.items():
         output[path] = sheik_blade.build_sheath(sheath, native_resource, common, resources, api)
     cucci_jump_height = None
+    passenger_pack = None
     if 'cucco_companion' in report['sites'].get('lake', {}):
+        from light_temple_echo import POSITION_PACK
+
+        passenger_pack = api.zstool.Sarc(native_resource(POSITION_PACK))
         adult_pack = api.zstool.Sarc(native_resource(PLAYER_PACK))
         player_param = api.byml.loads(adult_pack.read(cucco_flight.PLAYER_PARAM))
-        cucci_jump_height = player_param['JumpHeight'] * cucco_flight.JUMP_MULTIPLIER
+        cucci_jump_height = player_param['JumpHeight'] * cucco_flight.JUMP_MULTIPLIER + cucco_flight.EXTRA_HEIGHT_M
         for name in ('Player_Adult', 'Player_Base', 'Player_Child'):
             heap = actor_info[name]['InstanceHeapSize']
             actor_info[name]['InstanceHeapSize'] = type(heap)(heap + 8192)
@@ -372,7 +376,8 @@ def add(package, stock, model=None):
         key = scheduler, pack['AI/' + sheik_blade.DRAWN_DONOR + '.ainb'], adult_recovery
         if key not in schedulers:
             schedulers[key] = state.scheduler(scheduler, common, temple_cutscenes, api.zstool.Sarc(original),
-                                              recovery_slots=combat_slots if adult_recovery else None)
+                                              recovery_slots=combat_slots if adult_recovery else None,
+                                              passenger_pack=passenger_pack if adult_recovery else None)
         pack[state.SCHEDULER] = schedulers[key]
         resources.need(state.SCHEDULER, len(pack[state.SCHEDULER]) + 8192)
         if cucci_jump_height is not None:

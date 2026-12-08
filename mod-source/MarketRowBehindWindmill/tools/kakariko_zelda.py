@@ -45,6 +45,7 @@ WELL = 'MarketRowWindmill_ZeldaWellSeen'
 GARDEN_OPEN = 'MarketRowWindmill_ZeldaGardenOpen'
 SAVED_FLAGS = (SQUARE, WELL, GARDEN_OPEN)
 STOPS = ('Square', 'Well', 'Plateau')
+PLATEAU_OPACITY = .75
 FADE_FRAMES = 24
 
 LINES = {
@@ -277,9 +278,20 @@ def compile_assets(romfs, destination):
 
     dictionaries = zsmod.dicts_by_id(romfs / 'Pack/ZsDic.pack.zs')
     common = zstool.Sarc(zsmod.unzs((romfs / 'Pack/AI.Global.Product.111.pack.zs').read_bytes(), dictionaries)[0])
+    from light_temple_echo import Graph
+
     compile_logic(romfs, destination)
+    guide = spirits.spirit_graph(ACTOR, IDLE)
+    graph = Graph(guide, common)
+    initial, = [node for node in graph.nodes if node['Name'] == 'OneShotSetGameModelAlpha']
+    plateau = graph.add('UserDefined', initial['Name'], props=initial['Properties'],
+                        inputs={'Float': [talk.input_value('Alpha', PLATEAU_OPACITY)]})
+    # The guide logic creates her third instance after the well conversation.
+    show = graph.select(graph.read(WELL), plateau, initial)
+    sequence = guide['Nodes'][1]['Plugs']['Child']
+    next(pin for pin in sequence if pin['Node Index'] == initial['Node Index'])['Node Index'] = show['Node Index']
     talk.compile_assets(ACTOR, destination, talk.message_file(ACTOR), CARDS, configure=configure_talk,
-                        interaction=spirits.spirit_graph(ACTOR, IDLE))
+                        interaction=guide)
     talk.compile_assets(SHEIK, destination, talk.message_file(SHEIK), tuple(messages('en')[SHEIK]),
                         configure=partial(talk.name_dialogue, speaker=SHEIK_SOURCE),
                         interaction=plateau_graph(SHEIK, IDLE, common))
@@ -466,7 +478,8 @@ def add(village, config, tables, resource, raw, scene_path, api):
         trail[scene] = dict(stops=stops, stuck=prompts[STUCK], group=group_id)
     report['middle_door_checks'] = checks
     report['zelda_guide'] = dict(actor=ACTOR, source_actor=SOURCE, source_scene=SOURCE_SCENE, source_hash=SOURCE_HASH,
-                                 collision_shape=None, opacity=spirits.OPACITY, light_arrows=LIGHT_ARROWS,
+                                 collision_shape=None, opacity=spirits.OPACITY, plateau_opacity=PLATEAU_OPACITY,
+                                 light_arrows=LIGHT_ARROWS,
                                  saved_flags=SAVED_FLAGS, logic=MODULE, variants=trail)
     report['postgame_sheik'] = dict(actor=SHEIK, source_actor=SHEIK_SOURCE, source_scene=SHEIK_SCENE,
                                     source_hash=SHEIK_HASH, collision_shape=SHEIK_SHAPE, variants=plateau_sheik)

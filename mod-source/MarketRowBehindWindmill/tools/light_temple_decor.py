@@ -43,11 +43,11 @@ IMPA_HINT_TEXT = {
     'TWzh': '兩個開關必須同時按下。\n用娜如之愛吧，我可以幫你\n按住其中一個開關。',
 }
 RAURU_HINT_TEXT = {
-    'en': 'One must stop. One must connect.\nUse my help.',
-    'de': 'Einer muss stoppen. Einer muss\nsein Ziel erreichen. Ruf mich.',
-    'fr': 'L’un doit s’arrêter. L’autre doit\natteindre sa cible. Appelle-moi.',
-    'es': 'Uno debe detenerse. El otro debe\nllegar. Pide mi ayuda.',
-    'it': 'Uno deve fermarsi. L’altro deve\nraggiungere il bersaglio. Chiamami.',
+    'en': 'A Hero must guide the lights.\nOne must stop. One must connect.\nUse my help.',
+    'de': 'Ein Held muss die Lichter lenken.\nEiner muss stoppen. Einer muss\nsein Ziel erreichen. Ruf mich.',
+    'fr': 'Un héros doit guider les lumières.\nL’un doit s’arrêter. L’autre doit\natteindre sa cible. Appelle-moi.',
+    'es': 'Un héroe debe guiar las luces.\nUno debe detenerse. El otro debe\nllegar. Pide mi ayuda.',
+    'it': 'Un eroe deve guidare le luci.\nUno deve fermarsi. L’altro deve\nraggiungere il bersaglio. Chiamami.',
 }
 POINT_PATH = 'System/GameGraphics/LocationalLightPointSetting/{}.game__gfx__LocationalLightPointSetting.bgyml'
 TAPESTRY_MODEL = 'Obj_TapestryChallengeMenu_Static'
@@ -71,7 +71,7 @@ def messages(language, *, locale=None):
     return {
         SAGE_HINT: hint,
         IMPA_HINT: {'Hint': impa},
-        RAURU_HINT: {**hint, 'RauruHint': RAURU_HINT_TEXT.get(language, RAURU_HINT_TEXT['en'])},
+        RAURU_HINT: {'RauruHint': RAURU_HINT_TEXT.get(language, RAURU_HINT_TEXT['en'])},
     }
 
 

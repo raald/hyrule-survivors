@@ -233,7 +233,7 @@ def child_preview(raw, common):
     return graph.binary()
 
 
-def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None):
+def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None, passenger_pack=None):
     from ainb import AINB
     from light_temple_echo import Graph
 
@@ -425,6 +425,11 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
         equipment = graph.select(loaded, idle, equipment, hold=True)
         sheath = graph.select(loaded, idle, sheath, hold=True)
     refresh = graph.sequence(available, equipment, sheath, graph.wait_frames(6), loop=True)
+    if passenger_pack is not None:
+        from cucco_flight import riding_passenger
+
+        passenger = riding_passenger(graph, passenger_pack)
+        root['Plugs']['Child'].append({'Name': '', 'Node Index': passenger['Node Index']})
     voice = sheik_voice.observer(graph, OUTFITS.values(), ZELDA_MODEL, load_flags)
     root['Plugs']['Child'].append({'Name': '', 'Node Index': voice['Node Index']})
     if recovery_slots is not None:

@@ -269,16 +269,21 @@ def add_dressing(config, lake, crates, rise, scene, tables, resource, raw, api, 
     shed = config['shed']
     crate = next(p for p in crates['placements'] if p['stack'] == shed['crate_stack'])
     height = (house['max'][1] + rise - crate['bottom_y']) * banner['height_fraction']
-    factor = height / (cloth_max['Y'] - cloth_min['Y'])
-    top = y + rise + dy + banner['center_offset_y_m'] + height / 2
+    original_factor = height / (cloth_max['Y'] - cloth_min['Y'])
+    resize = banner['scale_about_crest']
+    factor = original_factor * resize
+    height *= resize
+    # Scale around the point on the front of the cloth covered by the emblem.
+    top = y + rise + dy + banner['center_offset_y_m'] * resize + height / 2
     wall_z = z + dz
+    front = wall_z + original_factor * (cloth_max['Z'] - cloth_min['Z'])
     banner_position = [x + dx - factor * (cloth_min['X'] + cloth_max['X']) / 2,
-                       top - factor * cloth_max['Y'], wall_z - factor * cloth_min['Z']]
+                       top - factor * cloth_max['Y'], front - factor * cloth_max['Z']]
     backing = place(scene, banner['actor'], 'LabGreenGable/LookoutBanner', banner_position, rotation,
                     [factor] * 3, used, srts, api)
     reports['emblem']['banner'] = dict(backing, actor=banner['actor'], house=facade['id'], height_m=height)
-    front = banner_position[2] + factor * cloth_max['Z']
-    position = [x + dx - (hi[0] + lo[0]) / 2, y + rise + dy - (hi[1] + lo[1]) / 2, front + .015 - lo[2]]
+    center_y = y + rise + dy + emblem['crest_offset_y_m']
+    position = [x + dx - (hi[0] + lo[0]) / 2, center_y - (hi[1] + lo[1]) / 2, front + .015 + emblem['crest_offset_z_m'] - lo[2]]
     add('emblem', position, rotation, scale, lantern=emblem['lantern'], wall_z=wall_z, project='C')
 
     lamp_lo, lamp_hi = ('ModelAabbMin', 'ModelAabbMax')

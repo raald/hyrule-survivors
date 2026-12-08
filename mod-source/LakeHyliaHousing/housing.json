@@ -935,9 +935,11 @@
     "emblem": {
       "source_actor": "Land_HrlField_Emblem_A_01",
       "source_scene": "Banc/Market/Market_Child_Dynamic.bcett.byml.zs", "source_hash": 9662023849550312408,
-      "banner": {"actor": "MarketRowWindmill_LookoutBanner", "house": "LabHouseGFacade", "height_fraction": 0.60, "center_offset_y_m": -0.80},
+      "banner": {"actor": "MarketRowWindmill_LookoutBanner", "house": "LabHouseGFacade", "height_fraction": 0.60, "center_offset_y_m": -0.80, "scale_about_crest": 0.85},
       "lantern": "LabGreenGable",
       "center_offset": [-0.65, 1.90, 0.0],
+      "crest_offset_y_m": -0.25,
+      "crest_offset_z_m": -0.10,
       "lantern_spacing_m": 2.10,
       "pond_center": [-16.80, 7.85, -6.60],
       "yaw_degrees": 0.0,

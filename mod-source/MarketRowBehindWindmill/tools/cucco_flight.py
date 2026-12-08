@@ -7,6 +7,7 @@ RANCH = 'Logic/LonLonRanch_Child_NoTerrain_Prefab_72fc.logic.module.ainb'
 PICKUP = 'Logic/LakeHyliaHousing_CucciPickup.logic.module.ainb'
 PLAYER_PARAM = 'Player/PlayerGameParam/Player.game__player__PlayerGameParam.bgyml'
 JUMP_MULTIPLIER = 20
+EXTRA_HEIGHT_M = 5.
 PLAYER_JUMP = 'AI/Player.action.jump.module.ainb'
 
 
@@ -76,6 +77,42 @@ def carry_actions(common, actor, bound_flag):
             receipt = wings.write(bound_flag, port['Name'] == 'Enter')
             port['Node Index'] = wings.parallel(native_action, receipt)['Node Index']
     return root, wings
+
+
+def riding_passenger(graph, position_pack):
+    """Publish the animated passenger seat from the adult rider's own scheduler."""
+    from lake_cucco_companion import FOLLOWING, ON_EPONA, RIDING_GEAR, SEAT
+    from lake_epona import ADULT
+    from light_temple_echo import POSITION_AI
+
+    chest = graph.native('Bubble.action.interruptrepelled.module', 'QueryModelGetBoneMatrix34f')
+    chest['Properties']['String'][0]['Default Value'] = 'Spine_2'
+    transform = graph.native('Bubble.action.interruptrepelled.module', 'QueryMathMtx34fToVec3fMat33f',
+                             Matrix34f=chest)
+    # Send the pose relative to Link. Cucci samples his world position in her own update.
+    relative = graph.native('AISchedule.decideRoamTarget.module', 'QueryMathSubVector3f',
+                            InputA=transform, InputB=graph.player_position())
+    publish = graph.native(POSITION_AI, 'OneShotSetNonStructGameDataVector3', archive=position_pack,
+                           GameDataFullName=SEAT, GameDataIndex=-1, Value=relative)
+    publish['Properties']['Bool'][0]['Default Value'] = True  # ExecuteEveryFrame
+    quadruped = graph.native('NpcCommon.event.root', 'QueryRiderGetRidingTargetInfoAsQuadruped')
+    index, = [i for i, pin in enumerate(quadruped['Parameters']['Outputs']['Int']) if pin['Name'] == 'CurrentGear']
+    gait = graph.native('NpcCommon.event.root', 'OneShotSetNonStructGameDataInt',
+                        GameDataFullName=RIDING_GEAR, GameDataIndex=-1, Value=(quadruped, index))
+    gait['Properties']['Bool'][0]['Default Value'] = True
+    idle = graph.dummy()
+    mounted = graph.read(ON_EPONA)
+    stop = graph.select(mounted, graph.write(ON_EPONA, False), idle)
+    ride = graph.parallel(publish, gait, graph.select(mounted, idle, graph.write(ON_EPONA, True)))
+    horse = graph.native('Player.event.root', 'SelectorEventQueryPlayerCheckRideHorse',
+                         ActorFileName=ADULT, IsRidingAny=False)
+    horse['Plugs']['Child'] = [
+        {'Name': 'True', 'Node Index': graph.select(chest, ride, stop)['Node Index']},
+        {'Name': 'False', 'Node Index': stop['Node Index']},
+    ]
+    adult = graph.select(graph.native('Kokko.action.getangry.module', 'QueryIsPlayerChild'), stop,
+                         graph.select(quadruped, horse, stop))
+    return graph.select(graph.read(FOLLOWING), adult, stop)
 
 
 def rental_jump(raw, common, height):

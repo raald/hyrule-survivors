@@ -22,7 +22,16 @@ BOUND = ACTOR + '_WingBind'
 BARREL_LOCK = ACTOR + '_BarrelCheckLocked'
 JOINED = ACTOR + '_JoinedThisMap'
 FIELD_PRESENCE = ACTOR + '_AtLakeOrRented_Exp'
-TRANSIENT_FLAGS = (HELD, BOUND, BARREL_LOCK, JOINED)
+ON_EPONA = ACTOR + '_OnEpona'
+SEAT = ACTOR + '_RidingPosition'
+RIDING_GEAR = ACTOR + '_RidingGear'
+# Down from the mounted chest and behind Link, from a standstill to a charge.
+RIDER_OFFSETS = ((0., -.56, -.88), (0., -.56, -.86), (0., -.57, -.83),
+                 (0., -.58, -.80), (0., -.59, -.77))
+# Retain the former double-jump flag slots for registry compatibility.
+BOOST_OPEN = ACTOR + '_BoostWindow'
+BOOST_QUEUED = ACTOR + '_BoostQueued'
+TRANSIENT_FLAGS = (HELD, BOUND, BARREL_LOCK, JOINED, ON_EPONA, BOOST_OPEN, BOOST_QUEUED)
 CUCCO = 'Animal_Cucco'
 DOG = 'Animal_Dog_Base'
 DOG_FOLLOW = 'Animal_Dog_Follow.actionseq.root'
@@ -285,6 +294,45 @@ def ai_graphs(global_ai, dog, cucco):
             ('Leave', restore_gravity),
         )
     ]
+    # Use the live rider for horizontal position and orientation, even if his
+    # scheduler last published the chest pose before a turn or gallop step.
+    chest = follow.xyz(follow.get_vector(SEAT))
+    lift = follow.native('Animal_Cucco.action.Stop.module', 'QueryMathMakeVector3fFromXYZ',
+                         X=0., Y=(chest, 1), Z=0.)
+    base = follow.native('DungeonBossCommon.event.root', 'QueryMathAddVector3f', InputA=link, InputB=lift)
+    gear = follow.native('NpcCommon.event.root', 'QueryGetNonStructGameDataInt', GameDataFullName=RIDING_GEAR)
+
+    def follow_rider(offset):
+        rear = follow.native('DungeonBossCommon.event.root', 'QueryMathRotateMat33FAndVector3f', Mat33F=link,
+                             Vector=offset)
+        target = follow.native('DungeonBossCommon.event.root', 'QueryMathAddVector3f', InputA=base, InputB=rear)
+        warp = follow.native('Animal_Cucco.event.root', 'OneshotWarpToTargetPosAndRot', archive=cucco,
+                             Position=target, Rotation=link, OffsetPos=(0., 0., 0.), UseRayCheck=False)
+        warp['Properties']['Bool'][0]['Default Value'] = True
+        return warp
+
+    seat = follow_rider(RIDER_OFFSETS[0])
+    for index, offset in enumerate(RIDER_OFFSETS[1:], 1):
+        active = follow.native('AmosMoveToTarget.actionseq.root', 'QueryMathEqualS32', S32=index, S32Base=gear)
+        seat = follow.select(active, follow_rider(offset), seat)
+    match_speed = follow.native('Enemy_BubbleBase.action.root', 'ExecutePhysicsCctSetLinearVelocityMps',
+                                LinearVelocity=(link, 1))
+
+    def passenger_collision(no_hit):
+        mode = follow.native('EnemyCommon.brain.waitbeforeforcebattle.module', 'OneshotChangeForceNoHitMode',
+                             IsNoHit=no_hit, IgnoreCharactorCtrl=False)
+        next(p for p in mode['Properties']['Bool'] if p['Name'] == 'IsChangeSensor')['Default Value'] = False
+        return mode
+
+    riding = follow.add('Element_SplitTiming', props={'Int': [talk.prop('ChildStateSyncPolicy', 0)]})
+    riding['Plugs']['Child'] = [
+        {'Name': 'Enter', 'Node Index': follow.parallel(suspend_gravity, passenger_collision(True))['Node Index']},
+        {'Name': 'Update', 'Node Index': follow.parallel(suppress_fall, seat, match_speed, idle)['Node Index']},
+        # Reuse the map-arrival landing search when Link gets off the horse.
+        {'Name': 'Leave', 'Node Index': follow.parallel(stop, restore_gravity, passenger_collision(False),
+                                                      follow.write(JOINED, False))['Node Index']},
+    ]
+    rented = follow.select(follow.read(ON_EPONA), riding, rented)
     # No movement commands while Link is carrying the bird or while a
     # recruited bird is in the air, apart from a valid long-distance catch-up.
     follow.root(follow.select(held, follow.dummy(),
@@ -531,7 +579,8 @@ def add(edition, village, config, field, kakariko, shared, resource, raw, scene_
                                      sign=dict(sign_report, **sign, ground_y=sign_floor,
                                                model_bottom_y=sign_position[1] + sign_scale[1] * model_min,
                                                collision_bottom_y=sign_position[1] + sign_scale[1] * shape_min),
-                                     jump=dict(height_multiplier=cucco_flight.JUMP_MULTIPLIER, action='Jump'),
+                                     jump=dict(height_multiplier=cucco_flight.JUMP_MULTIPLIER, extra_height_m=cucco_flight.EXTRA_HEIGHT_M,
+                                               action='Jump'),
                                      source_actor=neighborhood.CUCCO, model_actor=CUCCO, source_pack=stock_pack,
                                      source_scene=source_scene, source_hash=neighborhood.CUCCO_DONOR,
                                      collision_shape=neighborhood.CUCCO_SHAPE, follow_donor=DOG_FOLLOW)
