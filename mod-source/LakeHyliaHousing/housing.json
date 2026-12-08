@@ -612,6 +612,7 @@
     "window_cover": {"center_xz": [-5.95, -208.08], "bottom_y": 129.3, "width_m": 20.5, "height_m": 9.6, "thickness_m": 0.24},
     "plateau_floor_anchor": 5507607260679107783,
     "bedroom": {
+      "off_duty_guard": {"bed_number": 2, "seat_offset": [0.0, 0.47, 0.25]},
       "yard_arch_x_span": [-30.46, -9.56],
       "yard_arch_z": -179.30,
       "wall_panels": 5,
@@ -934,6 +935,7 @@
     "emblem": {
       "source_actor": "Land_HrlField_Emblem_A_01",
       "source_scene": "Banc/Market/Market_Child_Dynamic.bcett.byml.zs", "source_hash": 9662023849550312408,
+      "banner": {"actor": "MarketRowWindmill_LookoutBanner", "house": "LabHouseGFacade", "height_fraction": 0.60, "center_offset_y_m": -0.80},
       "lantern": "LabGreenGable",
       "center_offset": [-0.65, 1.90, 0.0],
       "lantern_spacing_m": 2.10,
@@ -1111,7 +1113,8 @@
   },
   "adult_lab_crates": [
     {"id": "Screen", "center_xz": [-115.60, 408.9], "ground_y": 134.85, "yaw_degrees": 90.0, "count": 1},
-    {"id": "FrontGreenSide", "center_xz": [-126.1, 413.01], "ground_y": 135.05, "yaw_degrees": -90.0, "count": 2, "overlap_m": 0.1}
+    {"id": "FrontGreenSide", "center_xz": [-126.1, 413.01], "ground_y": 135.05, "yaw_degrees": -90.0, "count": 2, "overlap_m": 0.1},
+    {"id": "FrontGreenInside", "center_xz": [-124.71, 413.01], "ground_y": 135.05, "yaw_degrees": -90.0, "count": 2, "overlap_m": 0.1}
   ],
   "adult_lab_storage": {
     "house": "LabHouseG",
@@ -1195,6 +1198,43 @@
   },
   "neighborhood": {
     "lab_wall_torch": [-142.10, 141.05, 403.31],
+    "gerudo": {
+      "LakeHyliaHousing_GerudoHallGuard": {
+        "speech_pages": [
+          "Sharp eyes. Yes, my partner at the gate\nwears the same uniform I do.",
+          "Twelve hours on watch, twelve at rest.\nWhen her shift ends, I take her place.",
+          "Let a thief watch the road all night.\nCome dawn, he'll swear the Gerudo\nwho met his eye never once slept."
+        ]
+      },
+      "LakeHyliaHousing_GerudoCampGuest": {
+        "position": [-136.65, 135.98, 414.28], "yaw_degrees": 35.0,
+        "highlight": ["Lady of the Holy Sands", 0],
+        "speech_pages": [
+          "At the Lady of the Holy Sands,\nwe found instructions Nabooru\nleft in writing.",
+          "That's the path we follow now.\nWe live alongside the peoples of\nHyrule and get to know them.",
+          "We spent so long waiting for one\nman to show up so we could\nworship him as our king.",
+          "A false king at that.\nMay our new path undo our mistakes."
+        ]
+      },
+      "LakeHyliaHousing_GerudoEntranceGuard": {
+        "position": [-93.321, 138.9, 390.179], "yaw_degrees": 124.0,
+        "hill_guide": {"actor": "LakeHyliaHousing_SilverTowerKokiri", "west_offset_m": 24.0, "north_offset_m": 10.5},
+        "speech_pages": [
+          "This settlement is under\nour protection now.",
+          "Whatever servants Ganondorf has\nleft, they won't harm the people\nwho live here."
+        ]
+      }
+    },
+    "cucco_companion": {
+      "barrel_offset": [-1.25, -0.035, 1.18], "yaw_degrees": 15.0,
+      "barrel_scale": 0.84, "check_radius_m": 2.4,
+      "sign": {
+        "source_scene": "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs",
+        "source_hash": 4334253562778201227,
+        "floor_offset": [-3.15, -0.05, 1.35], "yaw_degrees": 8.0,
+        "scale": 1.0, "check_radius_m": 1.8
+      }
+    },
     "cuccos": {
       "LabWest": {"project": "C", "frame": "labWest", "at": [-151.3, 0.42, 410.75], "yaw": 35.0, "radius": 2.4},
       "LabGreen": {"project": "C", "frame": "labGreen", "at": [-116.37, -1.24, 422.06], "yaw": -55.0, "radius": 2.4},
@@ -1202,8 +1242,7 @@
     },
     "residents": {
       "LakeHyliaHousing_ZoraLabNeighbor": {
-        "frame": "labGreen", "at": [-135.40, 0.81, 414.90], "yaw": 0.0,
-        "ambient_clip": {"node": 1260, "name": "Def_Think_Talk_Wait"},
+        "frame": "labGreen", "at": [-134.05, 0.67, 414.90],
         "highlight": ["Ruto", 0],
         "speech_pages": [
           "Our Princess Ruto has always\nwatched over our waters. We\ncould not be prouder of her.",
@@ -1211,7 +1250,7 @@
         ]
       },
       "LakeHyliaHousing_Mido": {
-        "frame": "labGreen", "at": [-137.05, 0.71, 416.65], "yaw": 109.5,
+        "frame": "labGreen", "at": [-137.02, 0.64, 417.10],
         "highlight": ["Saria", 0],
         "speech_pages": [
           "New Deku Tree, new rules:\nTurns out we can leave the forest\nnow! The world is HUGE!",
@@ -1220,7 +1259,7 @@
         ]
       },
       "LakeHyliaHousing_DaruniaJr": {
-        "frame": "labGreen", "at": [-133.75, 0.36, 416.65], "yaw": -109.5,
+        "frame": "labGreen", "at": [-135.53, 0.38, 417.72],
         "ambient_clip": {"node": 1857, "name": "Act_Happy_Wait_A"},
         "highlight": ["Darunia", 0],
         "speech_pages": [
@@ -1302,7 +1341,7 @@
         }
       },
       "LabGathering": {
-        "project": "C", "frame": "labGreen",
+        "project": "LakeHyliaHousing_FireCamp_Exp", "frame": "labGreen",
         "items": {
           "FireBasket": {"prop": "Torch", "at": [-135.40, -1.29, 416.0667]}
         }

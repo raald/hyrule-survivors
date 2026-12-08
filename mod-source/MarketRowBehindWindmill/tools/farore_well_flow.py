@@ -521,6 +521,7 @@ def encode_warp(flow):
 def compile_arrival_sequence(romfs, courtyard_room):
     import carpenter_construction as construction
     import community_hall
+    import lake_cucco_companion
     import organ_room_explore
     import light_temple
     import mansion_garden
@@ -532,7 +533,8 @@ def compile_arrival_sequence(romfs, courtyard_room):
                                               (forest.CHILD_START, courtyard_room),
                                               (quest.DEKU_BOSS_DOOR_START, quest.DEKU_BOSS_DOOR_ROOM)),
                                drain_repair=True, hall_light=construction.LIGHT_SCENE.format(community_hall.AREA),
-                               reset_flags=(*outfit_state.TRANSIENT_FLAGS, sheik_blade.HIDE_MASTER_SHEATH),
+                               reset_flags=(*outfit_state.TRANSIENT_FLAGS, sheik_blade.HIDE_MASTER_SHEATH,
+                                            *lake_cucco_companion.TRANSIENT_FLAGS),
                                no_autosave=(mansion_garden.AREA, community_hall.AREA,
                                             *light_temple.AREAS, light_temple.realm.AREA, mansion_garden.finale.AREA,
                                             organ_room_explore.AREA))
@@ -548,6 +550,7 @@ def compile_assets(romfs, source):
     import fortress_visit
     import hall_guests
     import housing_residents
+    import lake_gerudo
     import pond_playarea
     import pond_tower
     import pond_zora
@@ -576,6 +579,7 @@ def compile_assets(romfs, source):
     light_temple.puzzle.compile_logic(romfs, talk.ASSETS)
     light_temple.spell.compile_player(romfs, talk.ASSETS)
     housing_residents.compile_assets({'kakariko': config['neighborhood'], 'lake': lake_config['neighborhood']})
+    lake_gerudo.compile_assets(romfs)
     pond_zora.compile_outdoor(lake_config['pond_zora_route'], lake_config['adult_itchy_woman']['adult_speech_pages'],
                               lake_config['neighborhood']['residents'][pond_zora.ACTOR]['speech_pages'], talk.ASSETS)
     for guard, pages in config['fortress_child_dialogue'].items():

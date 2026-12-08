@@ -16,23 +16,19 @@ def root_name(command=COMMAND):
     return 'MarketRowWindmill_CharacterIdle' if command == COMMAND else 'MarketRowWindmill_CharacterThink'
 
 
-def command_roots(data):
-    """Read command names/root indices from this game's native ASB v0x41b table.
-
-    Used to verify the generic Wait / Act_Wander_Wait alias, without rewriting
-    any native animation graph or adding a parser dependency to normal builds.
-    """
+def _command_offsets(data):
+    """Yield the name and root-index offset in each native ASB v0x41b command."""
     if data[:4] != b'ASB ' or struct.unpack_from('<I', data, 4)[0] != 0x41b:
         raise ValueError('Expected native ASB version 0x41b')
-    count, offset = struct.unpack_from('<II', data, 12)
-    pool = struct.unpack_from('<I', data, 0x3c)[0]
-    roots = {}
-    for i in range(count):
-        entry = offset + i * 48
-        name_offset = pool + struct.unpack_from('<I', data, entry)[0]
-        name = data[name_offset:data.index(b'\0', name_offset)].decode()
-        roots[name] = struct.unpack_from('<H', data, entry + 44)[0]
-    return roots
+    count, start = struct.unpack_from('<II', data, 12)
+    pool, = struct.unpack_from('<I', data, 0x3c)
+    for entry in range(start, start + 48 * count, 48):
+        name = pool + struct.unpack_from('<I', data, entry)[0]
+        yield data[name:data.index(b'\0', name)].decode(), entry + 44
+
+
+def command_roots(data):
+    return {name: struct.unpack_from('<H', data, offset)[0] for name, offset in _command_offsets(data)}
 
 
 def direct_clip(data, command, node, name, *, replacement=None):
@@ -50,15 +46,26 @@ def direct_clip(data, command, node, name, *, replacement=None):
     if data[clip:data.index(b'\0', clip)].decode() != name:
         raise ValueError(f'Expected native animation clip {name}')
     patched = bytearray(data)
-    for entry in range(commands, nodes, 48):
-        string = pool + struct.unpack_from('<I', data, entry)[0]
-        if data[string:data.index(b'\0', string)].decode() == command:
-            struct.pack_into('<H', patched, entry + 44, node)
+    for name_in_table, offset in _command_offsets(data):
+        if name_in_table == command:
+            struct.pack_into('<H', patched, offset, node)
             if replacement is not None:
                 struct.pack_into('<I', patched, body + 4, len(patched) - pool)
                 patched.extend(replacement.encode() + b'\0')
             return bytes(patched)
     raise ValueError(f'Missing animation command {command}')
+
+
+def use_command_for(data, source, commands):
+    """Keep the donor's whole animation state machine, including its loop and transitions."""
+    roots = command_roots(data)
+    if source not in roots or set(commands) - roots.keys():
+        raise ValueError(f'Missing seated animation command in {source} or {commands}')
+    result = bytearray(data)
+    for name, offset in _command_offsets(data):
+        if name in commands:
+            struct.pack_into('<H', result, offset, roots[source])
+    return bytes(result)
 
 
 def hold_wait_frame(data, frame):

@@ -1,4 +1,5 @@
 """Add residents to the completed housing complexes."""
+from functools import partial
 import math
 from pathlib import Path
 
@@ -19,16 +20,20 @@ DONORS = {
 LAB_ZORA = 'LakeHyliaHousing_ZoraLabNeighbor'
 MIDO = 'LakeHyliaHousing_Mido'
 GORON = GORON_SPEAKER
+# The lake Zora is copied rather than relocated from Zora's Domain.
+LAB_SEATED_DONOR = (*DONORS['lake'][:3], 'Npc_Zora_ZN_cct_Sitting', 'Rest')
 LAB_DONORS = {
     MIDO: ('LostWood_Adult', 'Npc_Kokiri_Mido_Adult', 3238167124153724978,
            'Npc_Kokiri_MC_cct_Standing', 'Act_Angry_Wait'),
     GORON: ('GoronCity_Adult', 'Npc_Goron_DaruniaJr_Adult', 9398851766599695705,
             'Npc_Goron_GOU_DaruniaJr_cct_Standing', 'Act_Normal_Wait'),
 }
-LAB_TRIO = (LAB_ZORA, MIDO, GORON)
+LAB_GATES = {LAB_ZORA: flags.LAB_WATER, MIDO: flags.LAB_FIRE, GORON: flags.LAB_FIRE}
 
 
 def donor(site, actor):
+    if actor == LAB_ZORA:
+        return LAB_SEATED_DONOR
     return LAB_DONORS.get(actor, DONORS[site])
 
 
@@ -50,8 +55,10 @@ def compile_assets(configs):
     for site, config in configs.items():
         for actor, line in pages(config).items():
             command = donor(site, actor)[-1]
+            hold_pose = partial(talk.keep_dialogue_pose, command=command) if actor == LAB_ZORA else None
             talk.compile_assets(actor, talk.ASSETS, talk.message_file(actor), tuple(talk.pages_table(line)),
-                                interaction=talk.interaction_graph(actor, actor, command=command))
+                                interaction=talk.interaction_graph(actor, actor, command=command),
+                                configure=hold_pose)
 
 
 def add(edition, site, variants, config, frames, shared, resource, raw, scene_path, api, *, pond_route=None):
@@ -66,6 +73,10 @@ def add(edition, site, variants, config, frames, shared, resource, raw, scene_pa
     both_built = journal.gate(journal.stages[3])
     maps, report = edition['maps'], edition['report']
     placements = report['housing_residents'] = {}
+    if site == 'lake':
+        gathering = config['zones']['LabGathering']
+        anchor, heading = frames[gathering['frame']]
+        fire = api.local_offset(anchor, heading, gathering['items']['FireBasket']['at'])
     sources = {}
     for actor, spec in config['residents'].items():
         source_scene, native, source_hash, shape, command = donor(site, actor)
@@ -82,15 +93,18 @@ def add(edition, site, variants, config, frames, shared, resource, raw, scene_pa
             path = f'AI/{actor}.root.ainb'
             templates[path] = (talk.ASSETS / Path(path).name).read_bytes()
             maps.update(lake_talk.make_speaker(actor, native, shape, command, templates, tables, resource, raw, api,
-                                             ambient_clip=ambient_clip))
+                                             ambient_clip=ambient_clip,
+                                             ground_seat=lake_talk.TREE_SEAT if actor == LAB_ZORA else None))
         if actor == GORON:
             actor_info = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == actor)
             actor_info['ActorName'] = actor
             game_info = next(row for row in tables[api.fmt.GAMEACTORINFO] if row['__RowId'] == actor)
             game_info['HasSpeakerName'] = True
-        gate = flags.LAB_RESIDENTS if actor in LAB_TRIO else both_built
+        gate = LAB_GATES.get(actor, both_built)
         sources[actor] = dict(source_actor=native, source_scene=source_path, source_hash=source_hash,
                               pose=command, shape=shape, presence_flag=gate)
+        if actor == LAB_ZORA:
+            sources[actor].update(animation_actor=lake_talk.TREE_SEAT[0], animation_command=lake_talk.TREE_SEAT[1])
         if ambient_clip:
             sources[actor]['ambient_clip'] = ambient_clip
     for path, table in tables.items():
@@ -108,7 +122,13 @@ def add(edition, site, variants, config, frames, shared, resource, raw, scene_pa
         for actor, spec in config['residents'].items():
             anchor, heading = frames[spec['frame']]
             position = api.local_offset(anchor, heading, spec['at'])
-            rotation = [0., heading[1] + math.radians(spec['yaw']), 0.]
+            if actor in LAB_GATES:
+                # The seats are deliberately irregular. Aim independently at
+                # the fire, not the centroid of the occupied seats.
+                yaw = math.atan2(fire[0] - position[0], fire[2] - position[2])
+            else:
+                yaw = heading[1] + math.radians(spec['yaw'])
+            rotation = [0., yaw, 0.]
             source = sources[actor]
             if actor == pond_zora.ACTOR:
                 placed = pond_zora.add_lake_route(pond_route, static, variant, (position, rotation),
@@ -128,15 +148,3 @@ def add(edition, site, variants, config, frames, shared, resource, raw, scene_pa
             pond_zora.add_presence(static, pond_zora.FIELD_PRESENCE, (*visitors, *morning), used, maps, resource, api)
             maps[static_path] = byml.dumps(static)
         maps[dynamic_path] = byml.dumps(dynamic)
-
-
-def relocate_from_hometowns(maps, raw, scene_path, api):
-    for scene, native, _, _, _ in LAB_DONORS.values():
-        path = scene_path(scene, 'Static')
-        original = api.byml.loads(maps[path] if path in maps else raw(path))
-        for placement in original['Actors']:
-            if placement['Gyaml'] == native:
-                if 'Presence' in placement:
-                    raise ValueError(f'Unexpected presence rule for {native} in {path}')
-                placement['Presence'] = pedestal_quest.presence(flags.LAB_RESIDENTS, negated=True)
-        maps[path] = api.byml.dumps(original)

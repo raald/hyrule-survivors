@@ -20,6 +20,8 @@ ROOT = f'AI/{ACTOR}.root.ainb'
 SETTINGS = character_talk.SETTINGS
 ASSETS = Path(__file__).with_name('assets')
 SHAPE = 'Npc_Hylia_MN_0XX_Tgt_0'
+# The master craftsman's son at the tree in KakarikoVillage_Child_Static, 10285907662997488546.
+TREE_SEAT = ('Npc_Hylia_017_Child', 'Rest')
 
 
 def configure_water_dialogue(chart, dry_count):
@@ -58,26 +60,32 @@ def add(config, scene, tables, resource, raw, api, used, srts, *, actor=ACTOR, s
 def make_speaker(actor, native, shape_name, command, compiled, tables, resource, raw, api, *,
                  passive=False, close_talk=False, ambient_clip=None, event_performer=None,
                  animation_override=None, front_talk=False, keep_equipment=False, talk_radius_scale=1.,
-                 slink_user=None):
+                 slink_user=None, ground_seat=None):
     byml, fmt = api.byml, api.fmt
 
     def pack(name):
         return api.zstool.Sarc(raw(f'Pack/Actor/{name}.pack.zs'))
+
+    def components(archive, name, required):
+        data = byml.loads(archive.read(fmt.actor_path(name)))
+        result = data.get('Components', {})
+        while '$parent' in data and not required <= result.keys():
+            path = data['$parent'].removeprefix('Work/').removesuffix('.gyml') + '.bgyml'
+            data = byml.loads(archive.read(path))
+            result = data.get('Components', {}) | result
+        return result
 
     output, _ = api.static_props.make(actor, native, shape_name, tables, resource, raw, api)
     pack_path = f'Pack/Actor/{actor}.pack.zs'
     base = api.zstool.Sarc(output[pack_path])
     files = {name: base.read(name) for name in base.names()}
     donor_pack = pack(native)
-    donor = byml.loads(donor_pack.read(fmt.actor_path(native)))
-    donor_components = donor.get('Components', {})
     required_components = {'AnimationRef', 'ASRef'}
+    if ground_seat:
+        required_components.update(('ASInfoRef', 'ASOptimize'))
     if keep_equipment:
         required_components.add('EquipmentUserRef')
-    while '$parent' in donor and not required_components <= donor_components.keys():
-        parent = donor['$parent'].removeprefix('Work/').removesuffix('.gyml') + '.bgyml'
-        donor = byml.loads(donor_pack.read(parent))
-        donor_components = donor.get('Components', {}) | donor_components
+    donor_components = components(donor_pack, native, required_components)
     paths = api.paths(actor)
     root = byml.loads(files[paths['actor']])
     model = byml.loads(files[paths['model']])
@@ -91,17 +99,36 @@ def make_speaker(actor, native, shape_name, command, compiled, tables, resource,
     native_as = donor_components['ASRef'].removeprefix('?')
     animation_data = donor_pack.read(animation)
     animation_param = byml.loads(animation_data)
-    if animation_override:
+    if ground_seat:
+        sitter, seated_command = ground_seat
+        seat_pack = pack(sitter)
+        seat = components(seat_pack, sitter, {'AnimationRef', 'ASRef'})
+        native_as = seat['ASRef'][1:]
+        banks = byml.loads(seat_pack.read(seat['AnimationRef'][1:]))['AnimationResources']
+        # Borrow the body motion on the guest's skeleton. Grog's own model disables
+        # retargeting on itself. This copy deliberately uses the normal retargeting.
+        animation_param['AnimationResources'][:0] = [{'ModelProjectName': bank['ModelProjectName']} for bank in banks]
+        # The fixed-body speaker template omits these. Use the character's
+        # own full-body slot counts, partial masks, and bone optimization.
+        for key in ('ASInfoRef', 'ASOptimize'):
+            root['Components'][key] = donor_components[key]
+    elif animation_override:
         native_as, project = animation_override
-        animation = f'Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml'
         animation_param['AnimationResources'].append({'ModelProjectName': project})
+    if ground_seat or animation_override:
+        animation = f'Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml'
         animation_data = byml.dumps(animation_param)
         resource.need(animation, len(animation_data) + 8192)
     as_data = raw(native_as + '.zs')
     if command not in character_idle.command_roots(as_data):
         raise ValueError(f'No {command} animation for {actor}')
     as_path = native_as
-    if ambient_clip:
+    if ground_seat:
+        as_path = f'AS/{actor}.root.asb'
+        as_data = character_idle.use_command_for(as_data, seated_command, ('Rest', 'Wait', 'Talk', 'TalkRest'))
+        output[as_path + '.zs'] = as_data
+        resource.need(as_path, max(resource.get(native_as), len(as_data)) + 8192)
+    elif ambient_clip:
         as_path = f'AS/{actor}.root.asb'
         output[as_path + '.zs'] = character_idle.direct_clip(as_data, command, **ambient_clip)
         resource.need(as_path, max(resource.get(native_as), len(as_data)) + 8192)

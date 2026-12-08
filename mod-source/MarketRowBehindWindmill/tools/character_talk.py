@@ -133,6 +133,12 @@ def interaction_graph(actor, root_name, command=character_idle.COMMAND):
     return add_interaction(data, actor)
 
 
+def keep_dialogue_pose(chart, command):
+    """Play the same full-body command during each card as out of dialogue."""
+    for card in chart.events:
+        card.data.params.data.update(ASName=command, IsPlayASAllSlot=True)
+
+
 def flowchart(actor, message, labels, *, configure=None):
     from evfl.actor import Actor
     from evfl.common import ActorIdentifier, StringHolder

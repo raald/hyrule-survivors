@@ -261,8 +261,25 @@ def add_dressing(config, lake, crates, rise, scene, tables, resource, raw, api, 
     model = models[emblem['source_actor']]
     bounds = api.market_groups.bounds(model, rotation, scale, [0., 0., 0.], api)
     lo, hi = bounds['min'], bounds['max']
-    position = [x + dx - (hi[0] + lo[0]) / 2, y + rise + dy - (hi[1] + lo[1]) / 2, z + dz - lo[2]]
-    add('emblem', position, rotation, scale, lantern=emblem['lantern'], wall_z=z + dz, project='C')
+    banner = emblem['banner']
+    facade, = [p for p in lake['placements'] if p['id'] == banner['house']]
+    house = facade['world_bounds']
+    cloth = models[banner['actor']]
+    cloth_min, cloth_max = cloth['ModelAabbMin'], cloth['ModelAabbMax']
+    shed = config['shed']
+    crate = next(p for p in crates['placements'] if p['stack'] == shed['crate_stack'])
+    height = (house['max'][1] + rise - crate['bottom_y']) * banner['height_fraction']
+    factor = height / (cloth_max['Y'] - cloth_min['Y'])
+    top = y + rise + dy + banner['center_offset_y_m'] + height / 2
+    wall_z = z + dz
+    banner_position = [x + dx - factor * (cloth_min['X'] + cloth_max['X']) / 2,
+                       top - factor * cloth_max['Y'], wall_z - factor * cloth_min['Z']]
+    backing = place(scene, banner['actor'], 'LabGreenGable/LookoutBanner', banner_position, rotation,
+                    [factor] * 3, used, srts, api)
+    reports['emblem']['banner'] = dict(backing, actor=banner['actor'], house=facade['id'], height_m=height)
+    front = banner_position[2] + factor * cloth_max['Z']
+    position = [x + dx - (hi[0] + lo[0]) / 2, y + rise + dy - (hi[1] + lo[1]) / 2, front + .015 - lo[2]]
+    add('emblem', position, rotation, scale, lantern=emblem['lantern'], wall_z=wall_z, project='C')
 
     lamp_lo, lamp_hi = ('ModelAabbMin', 'ModelAabbMax')
     lamp_center = [(lamp_model[lamp_lo][axis] + lamp_model[lamp_hi][axis]) / 2 for axis in 'XYZ']
@@ -285,8 +302,6 @@ def add_dressing(config, lake, crates, rise, scene, tables, resource, raw, api, 
     position = api.local_offset(position, rotation, offset)
     add('emblem', position, rotation, scale, project='D', wall_mount=emblem['pond_center'])
 
-    shed = config['shed']
-    crate = next(p for p in crates['placements'] if p['stack'] == shed['crate_stack'])
     crate_box = api.market_groups.bounds(models[crates['source_actor']], crate['rotation'], crate['scale'],
                                         crate['position'], api)
     _, _, z = crate['position']

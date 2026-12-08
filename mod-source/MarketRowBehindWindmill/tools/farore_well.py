@@ -244,6 +244,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
     import community_hall
     import organ_room_explore
     import housing_localization as localized
+    import lake_cucco_companion
     import pond_playarea
     import pond_prize
     import pond_tower
@@ -308,6 +309,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
                  | light_temple.messages(language, locale=locale) | mansion_garden.messages(language)
                  | organ_room_explore.messages(language))
         sites[kakariko_gate_greeting.FLOW] = kakariko_gate_greeting.messages(language)
+        sites[lake_cucco_companion.ACTOR] = lake_cucco_companion.messages(locale)
         for speaker, pages in sites.items():
             files[f'{talk.message_file(speaker)}.msbt'] = dialogue.make_message_table(pages)
         localized.apply(path, files, english)
@@ -800,10 +802,13 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
     wait = api.byml.loads(raw(fortress_visit.schedule_path('Npc_Gerudo_001')))['DefaultSchedule']['ActionSchedule']
     stock_game_data = raw(flags.PATH)
     import lake_epona
+    import lake_cucco_companion
 
     stock_records = api.zstool.Byml(stock_game_data).root['Data']['BoolExp']
     stock_expressions = {entry['Hash'] for entry in stock_records}
     schedule_expressions = {lake_epona.PONY_AT_RANCH: lake_epona.ranch_expression(stock_records)}
+    schedule_expressions[lake_cucco_companion.FIELD_PRESENCE] = [
+        *flags.lab_medallion_terms('Spirit'), (0, flags.name_hash(lake_cucco_companion.FOLLOWING)), (4,)]
     for guard, pages in guard_dialogue.items():
         guard_actor = fortress_visit.speaker(guard)
         fortress_pages[guard_actor] = pages
@@ -880,11 +885,13 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                               light_temple.realm.RECOVERY_POSE_VISIBLE)),
                           append_saved_flags=(light_temple.FINISHED_ONCE, *mansion_garden.epilogue.SAVE_FLAGS,
                                               *mansion_garden.zelda.outfit_state.SAVED_FLAGS),
-                          append_transient_flags=tuple((name, light_temple.echo.FLAG_DONOR)
+                          append_flags=tuple((name, light_temple.echo.FLAG_DONOR)
                                                        for name in (*mansion_garden.zelda.outfit_state.TRANSIENT_FLAGS,
                                                                     *mansion_garden.finale.WARDROBE_FLAGS,
                                                                     lake_epona.RETIRED_LAKE_FLAG,
-                                                                    sheik_blade.HIDE_MASTER_SHEATH)))
+                                                                    sheik_blade.HIDE_MASTER_SHEATH))
+                          + ((lake_cucco_companion.FOLLOWING, None),)
+                          + tuple((name, lake_cucco_companion.FLAG_DONOR) for name in lake_cucco_companion.TRANSIENT_FLAGS))
     files.update({FLOW: (talk.ASSETS / flow.ASSET).read_bytes(), flags.PATH: game_data,
                   construction.ON_LOAD: (talk.ASSETS / flow.ARRIVAL_SEQUENCE).read_bytes(),
                   prototype.POUCH_ACTOR_INFO: registry})

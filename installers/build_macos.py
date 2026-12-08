@@ -83,7 +83,7 @@ def main():
                         help='Path for the new .app bundle')
     args = parser.parse_args()
     if sys.platform != 'darwin':
-        parser.error('Build on macOS with the Xcode command-line tools installed.')
+        parser.error('Run this builder on macOS.')
     arch = platform.machine()
     if arch not in RUNTIMES:
         parser.error(f'Unsupported macOS architecture {arch}.')

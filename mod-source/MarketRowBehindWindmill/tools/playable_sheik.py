@@ -13,6 +13,7 @@ from evfl.util import make_index
 import build_row as api
 import character_dialogue as dialogue
 import character_talk as talk
+import cucco_flight
 import kakariko_zelda as zelda
 import outfit_state as state
 import pond_prize
@@ -336,6 +337,14 @@ def add(package, stock, model=None):
     output[young_zelda_magic.PACK] = young_zelda_magic.build_emitter(native_resource, common, tables, resources, api)
     for sheath, path in sheik_blade.SHEATHS.items():
         output[path] = sheik_blade.build_sheath(sheath, native_resource, common, resources, api)
+    cucci_jump_height = None
+    if 'cucco_companion' in report['sites'].get('lake', {}):
+        adult_pack = api.zstool.Sarc(native_resource(PLAYER_PACK))
+        player_param = api.byml.loads(adult_pack.read(cucco_flight.PLAYER_PARAM))
+        cucci_jump_height = player_param['JumpHeight'] * cucco_flight.JUMP_MULTIPLIER
+        for name in ('Player_Adult', 'Player_Base', 'Player_Child'):
+            heap = actor_info[name]['InstanceHeapSize']
+            actor_info[name]['InstanceHeapSize'] = type(heap)(heap + 8192)
     for path, rows in tables.items():
         old = read(base_romfs, path)
         output[path] = api.byml.dumps(sorted(rows, key=lambda row: row['__RowId']))
@@ -366,6 +375,10 @@ def add(package, stock, model=None):
                                               recovery_slots=combat_slots if adult_recovery else None)
         pack[state.SCHEDULER] = schedulers[key]
         resources.need(state.SCHEDULER, len(pack[state.SCHEDULER]) + 8192)
+        if cucci_jump_height is not None:
+            jump = cucco_flight.PLAYER_JUMP
+            pack[jump] = cucco_flight.rental_jump(pack[jump], common, cucci_jump_height)
+            resources.need(jump, len(pack[jump]) + 8192)
         if path == CHILD_PACK:
             young_zelda_magic.add_holder(pack, resources, api)
         for attack in sheik_blade.ATTACKS:

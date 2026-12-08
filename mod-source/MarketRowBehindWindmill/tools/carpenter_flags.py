@@ -12,8 +12,9 @@ FOUND = {letter: f'CarpenterBlueprint_Found_{project}' for letter, project in PR
 BLUEPRINT, BLUEPRINT_B = (FOUND[letter] for letter in SITES['kakariko'])
 AWAIT_RELOAD = {letter: f'CarpenterBlueprint_AwaitReload_{project}' for letter, project in PROJECTS.items()}
 LOADED = {letter: f'CarpenterBlueprint_Loaded_{project}' for letter, project in PROJECTS.items()}
-LAB_RESIDENTS = 'LakeHyliaHousing_LabResidents_Exp'
-LAB_REQUIREMENTS = (LOADED['C'], LOADED['D'], FOREST, 'IsGet.Item_Medal_Fire', 'IsGet.Item_Medal_Water')
+LAB_FIRE = 'LakeHyliaHousing_FireCamp_Exp'
+LAB_WATER = 'LakeHyliaHousing_WaterCamp_Exp'
+LAB_SPIRIT = 'LakeHyliaHousing_SpiritCamp_Exp'
 SHARED_LANDING = 'CarpenterBlueprint_Loaded_KakarikoLanding'
 FARORE_WELL = 'MarketRowWindmill_FaroreWellUnlocked'
 HALL_CLOCK_SHIFTED = 'LakeHyliaHousing_HallClockShifted'
@@ -65,11 +66,16 @@ def name_hash(name):
     return result ^ (result >> 16)
 
 
+def lab_medallion_terms(medal):
+    return [(0, name_hash(LOADED['C'])), (0, name_hash(HIDE_PROJECT['Lab'])), (5,), (3,),
+            (0, name_hash('IsGet.Item_Medal_' + medal)), (3,)]
+
+
 def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra_flags=(), journal=False,
         schedule_expressions=None, encounter_progress=(), transient_flags=(), transient_floats=(),
         saved_ints=(), defeat_counters=(), locations=(), independent_flags=(), transient_vectors=(),
         mirror_ids=(), late_upgrades=(), transient_ints=(), trailing_saved_flags=(), trailing_transient_flags=(),
-        final_saved_flags=(), final_transient_flags=(), append_saved_flags=(), append_transient_flags=()):
+        final_saved_flags=(), final_transient_flags=(), append_saved_flags=(), append_flags=()):
     independent_flags = tuple(independent_flags)
     final_saved_flags = tuple(final_saved_flags)
     if data[:4] != b'BY\x00\x07':
@@ -237,8 +243,12 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
     for name in append_saved_flags:
         add_flag(name_hash(name), 8)
         saved_bools += 1
-    for name, donor in append_transient_flags:
-        append_transient(name, donor)
+    for name, donor in append_flags:
+        if donor is None:
+            add_flag(name_hash(name), 8)
+            saved_bools += 1
+        else:
+            append_transient(name, donor)
 
     # Preserve the stock Boolean record order and append the new flags.
     append_array(bool_pointer, list(records.values()))
@@ -369,9 +379,8 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
                     terms = [(0, name_hash(flag)) for flag in stage.requirements]
                     add_expression(entry.gate(stage), [*terms, (3 if stage.require_all else 4,)])
             saved_enums += 1
-        terms = [(0, name_hash(flag)) for flag in LAB_REQUIREMENTS]
-        add_expression(LAB_RESIDENTS, [*terms, *([(3,)] * (len(terms) - 1)),
-                                       (0, name_hash(HIDE_PROJECT['Lab'])), (5,), (3,)])
+        for gate, medal in ((LAB_FIRE, 'Fire'), (LAB_WATER, 'Water'), (LAB_SPIRIT, 'Spirit')):
+            add_expression(gate, lab_medallion_terms(medal))
         for name, terms in (schedule_expressions or {}).items():
             add_expression(name, terms)
         for project, visible, loaded in (('Water', DRAIN_VISIBLE, DRAIN_FLOWING),

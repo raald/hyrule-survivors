@@ -378,7 +378,7 @@ def add_kakariko_camera(village, variants, facade, shared, scene_path, api):
 
 def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, *,
         furnishings, guests, pond_route):
-    from carpenter_flags import HALL_CLOCK_SHIFTED, HALL_PAIR, LOADED
+    from carpenter_flags import HALL_CLOCK_SHIFTED, HALL_PAIR, LAB_SPIRIT, LOADED
     from farore_well import START_POSITIONS, identity, place_start
     from hall_furnishings import add as furnish
     from lake_adult import CRATES
@@ -387,6 +387,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
     from pedestal_quest import presence
     from pond_playarea import BANC_INFO, DOOR_MODEL, LAMP, POINT
     import hall_guests
+    import lake_gerudo
     import pond_zora
 
     byml, fmt = api.byml, api.fmt
@@ -438,6 +439,13 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
     near, far = bedroom['footprint']['walkway_z_span']
     floor = bedroom['floor_y']
     used, srts = identity((static, dynamic))
+    off_duty = bedroom['footprint']['off_duty_guard']
+    bed = bedroom['beds'][off_duty['bed_number'] - 1]
+    seat = api.local_offset(bed['position'], bed['rotation'], off_duty['seat_offset'])
+    partner_seat = place(dynamic, lake_gerudo.PARTNER, f'{AREA}/OffDutyGuard', seat, bed['rotation'],
+                         [1.] * 3, used, srts, api)
+    dynamic['Actors'][-1]['Presence'] = presence(LAB_SPIRIT)
+    bedroom['off_duty_guard'] = dict(partner_seat, actor=lake_gerudo.PARTNER, bed=bed['hash'])
     guests = hall_guests.add(guests, dynamic, {'lower': storage['Translate'][1], 'upper': floor},
                             furniture['serving'], used, srts, maps, shared, resource, raw, scene_path, api)
     settings = byml.loads(raw(banc_path(CASTLE)))

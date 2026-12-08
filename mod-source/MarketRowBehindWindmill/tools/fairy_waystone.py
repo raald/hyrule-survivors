@@ -124,7 +124,7 @@ def compile_assets():
     outfit_state.compile_arrival(talk.ASSETS)
 
 
-def near_check_root(binary, common, radius):
+def near_check_root(binary, common, radius, *, hide_when=None, rearm_on_exit=False):
     """Set Check validity from player-to-pivot distance, independent of model size."""
     from ainb import AINB
     from light_temple_echo import Graph
@@ -138,9 +138,15 @@ def near_check_root(binary, common, radius):
               and reserved['Node Index'] in n['Queries'])
 
     stone = graph.native('AISchedule.action.ReflectFlyMove.module', 'QueryActorGetPosition')
+    player = graph.player_position()
     distance = graph.native('AISchedule.brain.priorityVeryClose.module', 'QueryMathCalcVectorDistance',
-                            FromVector=stone, ToVector=graph.player_position())
-    near = graph.less_equal(distance, radius)
+                            FromVector=stone, ToVector=player)
+    in_range = graph.less_equal(distance, radius)
+    near = in_range
+    if hide_when:
+        hidden = graph.read(hide_when)
+        visible = graph.native('Bokoblin.action.interruptfrozen.module', 'QueryInvertBool', Bool=hidden)
+        near = graph.native('Amos.brain.landbattle.module', 'QueryLogicalConjunction', ValueA=in_range, ValueB=visible)
     set_valid = graph.native('DoorChainLock.root', 'OneShotAttentionSenderChangeClientValid',
                              DoActionType=talk.CHECK_ACTION, Bool=near)
     execute, = set_valid['Properties']['Bool']
@@ -150,6 +156,20 @@ def near_check_root(binary, common, radius):
     # Keep the validity control independent of the reserved interaction.
     # Recheck the distance on use as well, in case the input was queued inside.
     root['Plugs']['Child'].insert(0, {'Name': '', 'Node Index': set_valid['Node Index']})
+    if hide_when and rearm_on_exit:
+        # Jumping vertically above the barrel doesn't count as walking away.
+        player_xyz = graph.xyz(player)
+        level = graph.native('Animal_Cucco.action.Stop.module', 'QueryMathMakeVector3fFromXYZ',
+                             X=(player_xyz, 0), Y=(graph.xyz(stone), 1), Z=(player_xyz, 2))
+        radial = graph.native('AISchedule.brain.priorityVeryClose.module', 'QueryMathCalcVectorDistance',
+                              FromVector=stone, ToVector=level)
+        outside = graph.native('Bokoblin.action.interruptfrozen.module', 'QueryInvertBool',
+                               Bool=graph.less_equal(radial, radius))
+        wait_ai = '_LocalModule_a8365e20ba42.module'
+        rearm = graph.sequence(graph.native(wait_ai, 'ExecuteWaitInputTrue', Input=hidden),
+                               graph.native(wait_ai, 'ExecuteWaitInputTrue', Input=outside),
+                               graph.write(hide_when, False), loop=True)
+        root['Plugs']['Child'].append({'Name': '', 'Node Index': rearm['Node Index']})
     fire = graph.select(near, dispatcher, graph.dummy())
     yes, = (plug for plug in check['Plugs']['Child'] if plug['Name'] == 'True')
     if yes['Node Index'] != dispatcher['Node Index']:

@@ -9,10 +9,11 @@ Extract the entire installer before running it. Close the game first.
 Double-click **Install for Longshot.cmd**.
 
 - **Automatic** finds your Ocarina `.nup` and installs the mod into a Longshot
-  profile. Put this installer folder beside `LongshotLauncher-data` and keep
-  the `.nup` in the same parent folder or an immediate subfolder.
+  profile. The installer and `.nup` can go next to the portable `Longshot`
+  folder or inside it, beside `data`. Setup also searches the nearby parent
+  and immediate subfolders. The older `LongshotLauncher-data` layout still works.
 - **Manual** lets you select an existing `romfs` or a `.nup`. When setup
-  finishes, select the generated `HyruleSurvivors` folder in
+  finishes, select the generated `HyruleSurvivors-mod` folder in
   **Longshot Launcher → Mods → Add mods → Add a folder**.
 
 Allow about **5 minutes** to build the mod. If RomFS extraction from a `.nup`

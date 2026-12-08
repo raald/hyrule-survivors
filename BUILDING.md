@@ -1,6 +1,7 @@
 # Build an installer
 
-Run the matching command from the repository root. The builders download their
+Run the matching command from the directory containing this guide
+(`public-git-release` in the development checkout). The builders download their
 dependencies and write to `dist/` unless you pass `--out`.
 
 | Target | Requirements | Command | Output |
@@ -13,15 +14,15 @@ dependencies and write to `dist/` unless you pass `--out`.
 ## Windows setup choices
 
 Extract the script ZIP and double-click **Install for Longshot.cmd**, or run
-the x64 EXE. Automatic Longshot 4 setup looks for a local Ocarina `.nup` and
-the portable `LongshotLauncher-data` folder, then installs into a selected
-profile. Manual Longshot 4 setup accepts a `.nup` or existing `romfs` and
-creates a `HyruleSurvivors` folder to add in the launcher. See the included
+the x64 EXE. Automatic Longshot 4 setup finds a nearby Ocarina `.nup` and
+handles both `Longshot/data` and `LongshotLauncher-data`, then installs into
+a selected profile. Manual setup accepts a `.nup` or an existing `romfs`
+and creates `HyruleSurvivors-mod` to add in the launcher. See the included
 README for placement instructions. Allow about 5 minutes to build the mod.
 If RomFS extraction from a `.nup` is needed, allow about 5 extra minutes and
 25 GB of temporary free space on the output drive.
 
-Older tools and versions can use the EXE's **Older versions and tools**
+Older tools and versions can use the EXE's **Other programs (not Longshot)**
 option or the ZIP's `install-scripts/install-win.ps1`. Both build from a
 local `romfs` and install as `HylianSurvivors` in the legacy `mods` folder.
 

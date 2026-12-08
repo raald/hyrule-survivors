@@ -2,6 +2,122 @@
 
 # A None entry retains the translation already supplied by the scene builder.
 TRANSLATIONS = {
+    'EventFlowMsg/LakeHyliaHousing_SightseeingCuccoSign.msbt': {
+        'Title': (
+            '<c0>Sightseeing Cucco</c> – jetzt ausleihen!',
+            '¡Alquila ya a <c0>Sightseeing Cucco</c>!',
+            '<c0>Sightseeing Cucco</c> – noleggiala subito!',
+            '<c0>Sightseeing Cucco</c> – à louer dès maintenant !',
+        ),
+        'Viewpoints': (
+            'Dieses hochmotivierte Huhn bringt dich zu Aussichtspunkten, von denen du nie zu träumen gewagt hast.',
+            'Con su entusiasmo, Cucci te llevará a miradores que jamás habrías imaginado.',
+            'Con il suo entusiasmo, Cucci ti porterà su belvedere che non hai mai nemmeno sognato.',
+            'Cette cocotte débordante de zèle vous fera découvrir des panoramas dont vous n’avez jamais rêvé.',
+        ),
+        'HowItWorks': (
+            'Wie funktioniert Cucci, unser Sightseeing Cucco? Entrichte zuerst die äußerst günstige Leihgebühr.',
+            '¿Cómo funciona el servicio Sightseeing Cucco de Cucci? Primero, abona nuestra irresistible tarifa de alquiler.',
+            'Come funziona Cucci, la Sightseeing Cucco? Per prima cosa, paga la nostra convenientissima tariffa.',
+            'Comment profiter de Cucci, la Sightseeing Cucco ? Commencez par régler notre modeste tarif de location.',
+        ),
+        'Follow': (
+            'Cucci <c0>folgt dir</c> auf Schritt und Tritt. Bring sie bitte zurück, bevor sie müde wird!',
+            'Cucci <c0>te seguirá</c> adonde vayas. ¡Acuérdate de traerla de vuelta antes de que se canse!',
+            'Cucci <c0>ti seguirà</c> ovunque tu vada. Ricordati di riportarla qui prima che si stanchi!',
+            'Cucci <c0>vous suivra</c> partout. Pensez à la ramener ici avant qu’elle ne se fatigue !',
+        ),
+        'Soar': (
+            '<c0>Heb</c> Cucci hoch und <c0>spring</c>, um weit über das Land zu fliegen.',
+            '<c0>Levanta</c> a Cucci y <c0>salta</c> para alzarte muy por encima de Hyrule.',
+            '<c0>Solleva</c> Cucci e <c0>salta</c> per volare in alto sopra Hyrule.',
+            '<c0>Soulevez</c> Cucci et <c0>sautez</c> pour survoler Hyrule.',
+        ),
+        'Glide': (
+            'Im Gleitflug kannst du lenken. Lande und spring erneut für den nächsten Flug.',
+            'Dirige el planeo mientras desciendes. Aterriza y vuelve a saltar para emprender otro vuelo.',
+            'Durante la discesa puoi dirigere la planata. Atterra e salta di nuovo per riprendere il volo.',
+            'Dirigez votre vol plané. Une fois au sol, sautez à nouveau pour reprendre votre envol.',
+        ),
+        'Rules': (
+            'Es ist streng verboten, mit Cucci in unzugängliche Gebiete vorzudringen.',
+            'Queda terminantemente prohibido usar a Cucci para acceder a zonas inaccesibles.',
+            'È severamente vietato servirsi di Cucci per accedere a zone irraggiungibili.',
+            'Il est formellement interdit d’utiliser Cucci pour atteindre des lieux inaccessibles.',
+        ),
+        'Trust': (
+            'Wir vertrauen unserer Kundschaft und danken für die freundliche Zusammenarbeit!',
+            '¡Confiamos en nuestra clientela y agradecemos de veras su colaboración!',
+            'Abbiamo piena fiducia nella nostra clientela. Grazie di cuore per la collaborazione!',
+            'Nous faisons confiance à notre clientèle et la remercions de sa coopération !',
+        ),
+        'Farewell': (
+            'Also los, bezahlen und abheben!',
+            '¡Adelante, paga y alza el vuelo!',
+            'Coraggio, paga e spicca il volo!',
+            'À vous de jouer ! Payez et prenez votre envol !',
+        ),
+    },
+    'EventFlowMsg/LakeHyliaHousing_GerudoHallGuard.msbt': {
+        'Talk_01': (
+            'Scharfe Augen. Ja, meine Gefährtin am Tor trägt dieselbe Uniform wie ich.',
+            'Tienes buen ojo. Sí, mi compañera de la entrada lleva el mismo uniforme que yo.',
+            'Hai occhio. Sì, la mia compagna al cancello porta la mia stessa uniforme.',
+            'Tu as l’œil. Oui, ma sœur d’armes à l’entrée porte le même uniforme que moi.',
+        ),
+        'Talk_02': (
+            'Zwölf Stunden Wache, zwölf Stunden Ruhe. Endet ihre Schicht, übernehme ich.',
+            'Doce horas de guardia y doce de descanso. Cuando acaba su turno, yo tomo el relevo.',
+            'Dodici ore di guardia, dodici di riposo. Quando finisce il suo turno, le do il cambio.',
+            'Douze heures de garde, douze de repos. À la fin de son tour, je prends la relève.',
+        ),
+        'Talk_03': (
+            'Soll ein Dieb die ganze Nacht lauern. Bei Tagesanbruch wird er schwören, die Gerudo am Tor hätte kein Auge zugetan.',
+            'Que un ladrón vigile toda la noche. Al alba jurará que la gerudo que lo miró a los ojos ni siquiera pestañeó.',
+            'Un ladro ci spii pure tutta la notte. All’alba giurerà che la Gerudo che lo fissava non ha mai chiuso occhio.',
+            'Qu’un voleur nous épie toute la nuit. À l’aube, il jurera que la Gerudo qui le fixait n’a jamais fermé l’œil.',
+        ),
+    },
+    'EventFlowMsg/LakeHyliaHousing_GerudoCampGuest.msbt': {
+        'Talk_01': (
+            'Bei der <c0>Herrin des heiligen Sandes</c> fanden wir Anweisungen, die Naboru uns hinterlassen hat.',
+            'Junto a la <c0>Dama de las Arenas Sagradas</c> hallamos las instrucciones que nos dejó Nabooru por escrito.',
+            'Presso la <c0>Signora delle Sabbie Sacre</c> abbiamo trovato le istruzioni che Naburu ci ha lasciato per iscritto.',
+            'Auprès de la <c0>Dame des Sables sacrés</c>, nous avons trouvé les consignes que Nabooru nous a laissées par écrit.',
+        ),
+        'Talk_02': (
+            'Ihrem Rat folgen wir jetzt. Wir leben unter den Völkern Hyrules und lernen sie kennen.',
+            'Ahora seguimos esa senda. Convivimos con los pueblos de Hyrule y aprendemos a conocerlos.',
+            'Ora seguiamo quella via. Viviamo tra i popoli di Hyrule e impariamo a conoscerli.',
+            'C’est cette voie que nous suivons. Nous vivons parmi les peuples d’Hyrule et apprenons à les connaître.',
+        ),
+        'Talk_03': (
+            'Wie lange haben wir auf einen einzigen Mann gewartet, nur um ihn als unseren König zu verehren!',
+            'Cuánto tiempo pasamos aguardando a un solo hombre para venerarlo como rey.',
+            'Quanto tempo abbiamo passato ad aspettare un solo uomo per venerarlo come nostro re.',
+            'Si longtemps, nous avons attendu la venue d’un seul homme pour le vénérer comme notre roi.',
+        ),
+        'Talk_04': (
+            'Und er war ein falscher König. Möge unser neuer Weg unsere Fehler wiedergutmachen.',
+            'Y era un falso rey. Que nuestro nuevo rumbo nos permita enmendar nuestros errores.',
+            'Ed era un falso re. Che la nostra nuova via ci permetta di rimediare ai nostri errori.',
+            'Et c’était un faux roi. Puisse cette nouvelle voie nous permettre de réparer nos erreurs.',
+        ),
+    },
+    'EventFlowMsg/LakeHyliaHousing_GerudoEntranceGuard.msbt': {
+        'Talk_01': (
+            'Diese Siedlung steht jetzt unter unserem Schutz.',
+            'Este poblado está ahora bajo nuestra protección.',
+            'Questo insediamento è ora sotto la nostra protezione.',
+            'Ce village est désormais sous notre protection.',
+        ),
+        'Talk_02': (
+            'Welche Diener Ganondorf auch noch hat, den Menschen hier wird keiner von ihnen ein Leid zufügen.',
+            'Si a Ganondorf aún le quedan esbirros, ninguno hará daño a quienes viven aquí.',
+            'Quali che siano i servi rimasti a Ganondorf, nessuno farà del male alla gente di qui.',
+            'Quels que soient les serviteurs qui restent à Ganondorf, aucun ne fera de mal aux gens d’ici.',
+        ),
+    },
     'ActorMsg/PouchContent.msbt': {
         'LightTemple_ChangeAgeReward_Caption': (
             'Wechsle im Tempel des Lichts zwischen\ndem jungen und dem erwachsenen Link.\nDer Wechsel kostet keine Magie.',

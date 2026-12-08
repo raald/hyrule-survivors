@@ -157,7 +157,9 @@ def placement_plan(config, frames, palette, models, prefix, api):
                 plans.append(dict(id=label, prop=prop, actor=asset['actor'], project=project,
                                   frame=settings['frame'], local_bounds=footprint, position=position,
                                   rotation=rotation, scale=scale))
-                if prop in FIXTURES:
+                # Story-gated torches carry their own flame. A baked fill would
+                # illuminate an empty campsite before the torch appears.
+                if prop in FIXTURES and project in flags.PROJECTS:
                     profile, offset = FIXTURES[prop]
                     light_pos = api.local_offset(position, rotation, [a * b for a, b in zip(offset, scale, strict=True)])
                     lights.append(dict(name=prefix + label, fixture=label, profile=profile, project=project,
@@ -189,8 +191,8 @@ def add_site(edition, site, variants, config, frames, palette, packs, models, re
             placed = lake_details.place(dynamic, plan['actor'], label, plan['position'], plan['rotation'],
                                         plan['scale'], used, srts, api)
             project = plan['project']
-            if project == flags.GERUDO_PASS:
-                dynamic['Actors'][-1]['Presence'] = pedestal_quest.presence(flags.GERUDO_PASS)
+            if project in (flags.GERUDO_PASS, flags.LAB_FIRE):
+                dynamic['Actors'][-1]['Presence'] = pedestal_quest.presence(project)
             else:
                 dynamic['Actors'][-1]['Presence'] = construction.presence(project)
                 project_report['placements'][variant][project].append(placed['hash'])
@@ -370,6 +372,5 @@ def add(village, lake, variants, field, result, shared, resource, raw, scene_pat
     add_site(lake, 'lake', (field,), lake_config, lake_frames, palette, packs, models, resource, raw, scene_path, api)
     housing_residents.add(lake, 'lake', (field,), lake_config, lake_frames, shared, resource, raw, scene_path, api,
                           pond_route=pond_route)
-    housing_residents.relocate_from_hometowns(lake['maps'], raw, scene_path, api)
     add_lake_cuccos(lake, lake_config['cuccos'], lake_frames, field, raw, scene_path, api)
     add_pond_fill(lake, lake_config['pond_fill'], lake_frames, resource, raw, api)

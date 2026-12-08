@@ -27,6 +27,7 @@ import plant_inspection
 import waystone_travel
 
 PACKAGE_NAME = 'HylianSurvivors'
+SNAPSHOT_PATH = Path('my-mods/local~hyrulesurvivors')
 KAKARIKO = ('KakarikoVillage_Adult', 'KakarikoVillage_Adult_Alternative')
 FIELD = 'HyruleField_Adult'
 SCENE_PARSE_HEADROOM = 64 * 1024
@@ -375,6 +376,7 @@ def prepare(raw, resource, api, windmill, lake, lake_report, tables, kakariko_fi
     for group in (crates, dressing['shed']):
         lab_ids.update(p['hash'] for p in group['placements'])
     lab_ids.update(p['hash'] for p in dressing['emblem']['placements'] if p['project'] == 'C')
+    lab_ids.add(dressing['emblem']['banner']['hash'])
     lab_lanterns = dressing['emblem']['lab_lanterns']
     lab_ids.add(lab_lanterns['left']['hash'])
     for actor in lake_target['Actors'][stock_actor_count:]:
@@ -544,6 +546,8 @@ def build(romfs, out, *, require_lakeside_song=False):
     import organ_room_explore
     import encounters
     import hall_guests
+    import lake_cucco_companion
+    import lake_gerudo
     import lake_talk
     import pond_playarea
     import pond_round
@@ -603,6 +607,8 @@ def build(romfs, out, *, require_lakeside_song=False):
     speaker_pages[pond_zora.ACTOR] = {**character_talk.pages_table(speaker_pages[pond_zora.ACTOR]),
                                     pond_zora.EVENING: lake_config['pond_zora_route']['zora_evening_line']}
     speaker_pages.update(hall_guests.pages(lake_config['hall_guests']))
+    gerudo_config = lake_config['neighborhood']['gerudo']
+    speaker_pages.update(lake_gerudo.pages(gerudo_config))
     speaker_pages.update(lake_config['pond_zora_route']['hall_dialogue'])
     speaker_pages.update({encounters.MEG_SPEECH: encounters.MEG_PAGES,
                           encounters.JOELLE_SPEECH: encounters.JOELLE_PAGES,
@@ -613,6 +619,8 @@ def build(romfs, out, *, require_lakeside_song=False):
     speaker_pages.update(light_temple.messages('en'))
     speaker_pages.update(mansion_garden.messages('en'))
     speaker_pages.update(organ_room_explore.messages('en'))
+    speaker_pages[lake_cucco_companion.ACTOR] = lake_cucco_companion.messages('en')
+    speaker_pages[lake_cucco_companion.SIGN] = lake_cucco_companion.SIGN_PAGES
     waystone_config = lake_config['fairy_waystone']
     fairy_waystone.add(lake, waystone_config, FIELD, shared, resource, raw, scene_path, api)
     if ocarina is not None:
@@ -646,9 +654,14 @@ def build(romfs, out, *, require_lakeside_song=False):
                         **community_hall.EVENT_DONORS,
                         **mansion_garden.EVENT_DONORS,
                         **organ_room_explore.EVENT_DONORS,
+                        **lake_cucco_companion.EVENT_DONORS,
+                        **lake_gerudo.EVENT_DONORS,
                     })
     neighborhood.add(village, lake, KAKARIKO, FIELD, result, shared, resource, raw, scene_path, api,
                      pond_route=lake_config['pond_zora_route'])
+    lake_gerudo.add(lake, gerudo_config, FIELD, shared, resource, raw, scene_path, api)
+    lake_cucco_companion.add(lake, village, lake_config['neighborhood']['cucco_companion'],
+                             FIELD, KAKARIKO, shared, resource, raw, scene_path, api)
     if row_config['plant_inspection'].get('enabled', True):
         plant_inspection.add(village, KAKARIKO, row_config['plant_inspection'], shared, resource, raw, scene_path, api)
     pedestal_finish.add(village, lake, result['lake_report'], shared, resource, raw, scene_path, api)
