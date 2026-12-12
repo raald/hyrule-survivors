@@ -20,6 +20,14 @@ LOCATION_INFO = 'RSDB/Location.Product.111.rstbl.byml.zs'
 LOCATION_AREAS = 'Banc/BancBasedResource/LocationArea.byml.zs'
 DOOR = 'PondGableDoor'
 ROOM_DOOR = AREA + 'ClosedDoor'
+TREASURE_LEAF = AREA + 'TreasureDoor'
+TREASURE_SOURCE = 'Obj_Door_ShopTreasureBox'
+MASK_LEAF = AREA + 'MaskDoor'
+MASK_SOURCE = 'Obj_Door_ShopMask'
+SHOP_DOOR_ART = {
+    TREASURE_LEAF: (TREASURE_SOURCE, 5239279566927705040),
+    MASK_LEAF: (MASK_SOURCE, 7717548724286622806),
+}
 ENTRY = 'LakeHyliaHousing_DoorCheckCommunityHall'
 ARRIVAL = 'CommunityHallEntrance'
 RETURN = 'CommunityHallReturn'
@@ -32,6 +40,9 @@ EVENT_DONORS = {talk.event_name(EXIT): 'ShadowTemple_Gimmick_Departure',
 INNER_AIRWALL = 'Land_HrlCastle_Airwall_Inner_Placed_A_01'
 CAMERA_WALL = 'FldObj_AirWall_CameraSightAndCameraBody'
 CAMERA_BARRIER = AREA + 'CameraBarrier'
+# A stationary, invisible box has no visible model or AI to justify the generic
+# 2 MiB cushion. The castle reuses this body more than a hundred times.
+CAMERA_BARRIER_HEADROOM = 512 * 1024
 PLAYER_WALL = 'FldObj_AirWall_Player'
 PLAYER_WALL_SHAPE = 'FldObj_AirWall_Base_Body_0'
 PLAYER_WALL_HASH = 9060983233839893363
@@ -50,7 +61,7 @@ WALKABLE_SHELLS = {
     'FrontCastle': ('Land_HrlCastle_HyruleCastle_B', 17444362281939864136),
     'FrontGarden': ('Land_HrlCastle_Front_Garden_A_01', 12397280973737875582),
 }
-PACK_ACTORS = (*[AREA + name for name in WALKABLE_SHELLS], ROOM_DOOR, EXIT, CAMERA_BARRIER, PLAYER_BARRIER)
+PACK_ACTORS = (*[AREA + name for name in WALKABLE_SHELLS], ROOM_DOOR, *SHOP_DOOR_ART, EXIT, CAMERA_BARRIER, PLAYER_BARRIER)
 STORY_EVENTS = ('HyruleCastle_', 'HrlCastle_', 'GotoHyruleCastle_', 'DoorOfTime_', 'Get_StoneOfWater_')
 
 
@@ -175,7 +186,16 @@ def add_castle_assets(scenes, radii, maps, shared, resource, raw, scene_path, ap
 
     files, door = api.static_props.make(ROOM_DOOR, DOOR_MODEL, DOOR_MODEL + '__Physical',
                                         tables, resource, raw, api, body_hit_mask='HitOnlyPlayer')
-    maps.update(files)
+    # Preserve the exact player-only body. The art leaf is fitted separately
+    # so changing its native proportions can't move the collision mesh.
+    path, = files
+    pack = api.zstool.Sarc(files[path])
+    members = {key: pack.read(key) for key in pack.names()}
+    actor_path = fmt.actor_path(ROOM_DOOR)
+    root = byml.loads(members[actor_path])
+    hide_model(root, members, tables[fmt.ACTORINFO][-1])
+    members[actor_path] = byml.dumps(root)
+    maps[path] = api.zsmod.sarc_pack(members, like=files[path])
     maps.update(runtime_air_wall(CAMERA_BARRIER, CAMERA_WALL, CAMERA_WALL + '_Body_0', tables, resource, raw, api))
     maps.update(runtime_air_wall(PLAYER_BARRIER, PLAYER_WALL, PLAYER_WALL_SHAPE,
                                  tables, resource, raw, api, hit_mask='HitOnlyPlayer'))
@@ -186,10 +206,58 @@ def add_castle_assets(scenes, radii, maps, shared, resource, raw, scene_path, ap
     return shells, door
 
 
+def hide_model(root, members, row):
+    members.pop(root['Components'].pop('ModelInfoRef')[1:])
+    for key in ('FmdbName', 'ModelProjectName', 'ModelAabbMin', 'ModelAabbMax'):
+        row.pop(key, None)
+
+
+def shop_door_fit(door, previous, model, style, api, *, width_pad=0.):
+    pos, rot, scale = door['Translate'], door['Rotate'], door.get('Scale', [1.] * 3)
+    lows, sizes = [], []
+    for axis, old_scale in zip('XYZ', scale, strict=True):
+        a, b = (previous[f'ModelAabb{key}'][axis] * old_scale for key in ('Min', 'Max'))
+        if axis == 'X':
+            a, b = a - width_pad, b + width_pad
+        low, high = (model[f'ModelAabb{key}'][axis] for key in ('Min', 'Max'))
+        new_scale = (b - a) / (high - low)
+        sizes.append(new_scale)
+        lows.append(a - low * new_scale)
+    center = api.local_offset(pos, rot, lows)
+    legacy = api.market_groups.bounds(previous, rot, scale, pos, api)
+    bounds = api.market_groups.bounds(model, rot, sizes, center, api)
+    source, source_hash = SHOP_DOOR_ART[style]
+    return dict(position=center, scale=sizes, rotation=rot, source_actor=source, source_hash=source_hash,
+                bounds=bounds, original_bounds=legacy, original_position=pos)
+
+
+def overlay_mask_pair(scene, label, door, previous, model, used, srts, api):
+    from lake_details import place
+
+    # Keep the leaf inside the old door's exact envelope. A second, slightly
+    # broader copy frames it from the back without adding any collision.
+    scale = door['Scale']
+    low, high = (previous['ModelAabb' + key] for key in ('Min', 'Max'))
+    frame_scale = [scale[0] * 1.05, scale[1] * 1.05, scale[2] * .6]
+    overlap = min(.025, (high['Z'] - low['Z']) * frame_scale[2] / 3)
+    offset = [(scale[0] - frame_scale[0]) * (low['X'] + high['X']) / 2,
+              (scale[1] - frame_scale[1]) * low['Y'],
+              low['Z'] * scale[2] - high['Z'] * frame_scale[2] + overlap]
+    frame = dict(door, Scale=frame_scale, Translate=api.local_offset(door['Translate'], door['Rotate'], offset))
+    pair = {}
+    for role, part in (('leaf', door), ('frame', frame)):
+        visual = shop_door_fit(part, previous, model, MASK_LEAF, api)
+        result = place(scene, MASK_LEAF, f'{MASK_LEAF}/{label}/{role}', visual['position'], visual['rotation'],
+                       visual['scale'], used, srts, api)
+        pair[f'visual_{role}'] = dict(visual, **result, actor=MASK_LEAF)
+    return pair
+
+
 def runtime_air_wall(actor, source, shape, tables, resource, raw, api, *, hit_mask=None):
     # The stock air walls rely on the original scene's baked physics.
+    budget = {'instance_headroom': CAMERA_BARRIER_HEADROOM} if actor == CAMERA_BARRIER else {}
     files, _ = api.static_props.make(actor, source, shape, tables, resource, raw, api,
-                                     body_layer='GroundHighRes', body_hit_mask=hit_mask)
+                                     body_layer='GroundHighRes', body_hit_mask=hit_mask, **budget)
     path, = files
     pack = api.zstool.Sarc(files[path])
     members = {name: pack.read(name) for name in pack.names()}
@@ -205,7 +273,7 @@ def runtime_air_wall(actor, source, shape, tables, resource, raw, api, *, hit_ma
     return files
 
 
-def place_arch_door(scenes, config, model, api):
+def place_arch_door(scenes, config, model, visual, api):
     from farore_well import identity
     from lake_details import place
 
@@ -217,6 +285,7 @@ def place_arch_door(scenes, config, model, api):
     scale = [config['door_scale']] * 3
     position = api.static_props.fit(model, doorway[::2], doorway[1], rotation, scale, api)
     door = place(dynamic, ROOM_DOOR, AREA + '/Door', position, rotation, scale, used, srts, api)
+    pair = overlay_mask_pair(dynamic, 'CommunityHall/Inside', dynamic['Actors'][-1], model, visual, used, srts, api)
 
     depth = (model['ModelAabbMax']['Z'] - model['ModelAabbMin']['Z']) * scale[2]
     handles = []
@@ -224,7 +293,7 @@ def place_arch_door(scenes, config, model, api):
         position = api.local_offset(doorway, rotation, [0., 1., side * (depth / 2 + .10)])
         item = place(dynamic, EXIT, f'{EXIT}/{side}', position, [0., angle, 0.], [1.] * 3, used, srts, api)
         handles.append(item)
-    return dict(door, threshold=doorway), handles
+    return dict(door, threshold=doorway, **pair), handles
 
 
 def cover_weapon_racks(static, dynamic, config, model, api):
@@ -402,7 +471,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
     removed = clear_castle((static, dynamic))
     shells, door_asset = add_castle_assets((static, dynamic), radii, maps, shared, resource, raw, scene_path, api)
     models = {row['__RowId']: row for row in byml.loads(shared[fmt.ACTORINFO])}
-    room_door, handles = place_arch_door((static, dynamic), config, models[DOOR_MODEL], api)
+    room_door, handles = place_arch_door((static, dynamic), config, models[DOOR_MODEL], models[MASK_SOURCE], api)
     door_stop, approach = pond_zora.hall_stops(pond_route, static, room_door, api)
     gate = HALL_PAIR
     tables = {path: byml.loads(shared[path]) for path in (fmt.ACTORINFO, fmt.GAMEACTORINFO)}
@@ -513,7 +582,8 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
     check = lake['report']['pond_play_area']['door_checks'][DOOR]
     door, = [actor for actor in field_dynamic['Actors'] if actor['Hash'] == check['door']]
     x, _, z = check['position']
-    return_position = api.local_offset([x, door['Translate'][1], z], door['Rotate'], config['lake_return_offset'])
+    hinge_y = check['visual_leaf']['original_position'][1]
+    return_position = api.local_offset([x, hinge_y, z], door['Rotate'], config['lake_return_offset'])
     return_id = place_start(starts[travel.ADULT], RETURN, travel.ADULT + RETURN, field_static, field_dynamic,
                             return_position, door['Rotate'], api)
     field_used, field_srts = identity((field_static, field_dynamic))

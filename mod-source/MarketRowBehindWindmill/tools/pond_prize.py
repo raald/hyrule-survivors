@@ -134,10 +134,19 @@ def present(event, card, item, label, after):
         'IsAllSlot': False, 'ForceFadeFrame': -1., 'KeepOneTimeAnm': True, 'ASCommand': 'EvtShowItemSuccess',
         'UseAnmDriven': True, 'IsWaitEnd': False, 'ClothWarpMode': 0,
     }, show)
-    # Use the adult item-get framing relative to Link, so the custom payout
-    # can keep its own item and currency logic.
-    bag = item == ITEM
-    camera = event.action(label + 'ItemCamera', 'EventCamera', 'EventMoveToTargetPosCamera', {
+    if item in (ITEM, RED_RUPEE):
+        camera = pond_camera(event, label, pose, bag=item == ITEM)
+    else:
+        # The stock camera selects the shot and depth of field by age
+        # and pouch item. Only show the quest prop, never grant it.
+        camera = event.call(label + 'ItemCamera', 'Dm_SY_Get', 'Dm_SY_Get_Camera', {'ActorName': item}, pose)
+    model = event.action('Create' + label, 'Player_Event', 'EventCreateShowItemFromActorFileName',
+                         {'IsWaitEnd': True, 'Actor': item}, camera)
+    return event.action('Save' + label + 'Camera', 'EventCamera', 'EventTriggerCameraSavePoint', {}, model)
+
+
+def pond_camera(event, label, pose, *, bag):
+    return event.action(label + 'ItemCamera', 'EventCamera', 'EventMoveToTargetPosCamera', {
         'IsWaitEnd': True, 'MoveTime': 0, 'PosVectorSetType': 3, 'AtVectorSetType': 4,
         'Actor1ActorName': 'Player_Event', 'Actor2ActorName': 'Player_Event',
         'Actor1InstanceName': '', 'Actor2InstanceName': '',
@@ -151,9 +160,6 @@ def present(event, card, item, label, after):
         'IsLinearMove': False, 'LatShiftRange': 0., 'LongShiftRange': 0.,
         'EnableCameraAlpha': True, 'IsEnableRevertFast': False,
     }, pose)
-    model = event.action('Create' + label, 'Player_Event', 'EventCreateShowItemFromActorFileName',
-                         {'IsWaitEnd': True, 'Actor': item}, camera)
-    return event.action('Save' + label + 'Camera', 'EventCamera', 'EventTriggerCameraSavePoint', {}, model)
 
 
 def pending_reward(event, bag, rupees, otherwise=None):

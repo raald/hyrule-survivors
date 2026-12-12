@@ -203,10 +203,12 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         pointer = entry['DefaultValue']
         offset, size_locations = array(uint(pointer), 0xc1)
         location_members = list(struct.unpack_from(f'>{size_locations}I', data, offset))
+        later = {*independent_flags, *final_saved_flags, *append_saved_flags,
+                 *(name for name, donor in append_flags if donor is None)}
         for location in locations:
             name = f'IsVisitLocation.{location}'
             key = name_hash(name)
-            if name not in independent_flags and name not in final_saved_flags:
+            if name not in later:
                 add_flag(key, 8)
             location_members.append(append_record(location_members[0], Hash=name_hash(location), Value=key))
         append_array(pointer, location_members)
@@ -358,7 +360,29 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
                {'DefaultValue': name_hash(mission.NOT_STARTED), 'ResetTypeValue': 8, 'SaveFileIndex': 0}.items()):
             raise ValueError('Unexpected stock challenge step layout')
 
-        string_ids = {name: i for i, name in enumerate(strings(uint(8)))}
+        journals = mission.registered_journals()
+        stock_strings = list(strings(uint(8)))
+        string_ids = {name: i for i, name in enumerate(stock_strings)}
+        for entry in journals:
+            for name in entry.step_values:
+                string_ids.setdefault(name, len(string_ids))
+        if len(string_ids) != len(stock_strings):
+            # Replace the value table (not the sorted key table). Existing
+            # A0 references are positional, so keep every stock index fixed.
+            # The final offset marks the end of the last null-terminated string.
+            string_data = bytearray()
+            offsets = []
+            offset_base = 4 + 4 * (len(string_ids) + 1)
+            for value in string_ids:
+                offsets.append(offset_base + len(string_data))
+                string_data.extend(value.encode('utf-8') + b'\0')
+            offsets.append(offset_base + len(string_data))
+            updated.extend(b'\0' * (-len(updated) % 4))
+            struct.pack_into('>I', updated, 8, len(updated))
+            updated.extend(b'\xc2' + len(string_ids).to_bytes(3, 'big'))
+            updated.extend(struct.pack(f'>{len(offsets)}I', *offsets))
+            updated.extend(string_data)
+            updated.extend(b'\0' * (-len(updated) % 4))
         expr_pointer, expressions = table_records('BoolExp')
         donor = named_record(expressions, f'{mission.SAVE_EXPR_DONOR}_IsCompleted_Exp')
 
@@ -368,7 +392,7 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
 
         # Native BoolExp instructions read a Boolean (0), compare an enum (1, 2),
         # and combine Boolean values with AND (3), OR (4), or NOT (5) in postfix order.
-        for entry in mission.MISSIONS.values():
+        for entry in journals:
             step_hash = name_hash(entry.step_flag)
             enums.append(append_record(step, Hash=step_hash,
                                        RawValues=write_array([string_ids[name] for name in entry.step_values], 0xa0),

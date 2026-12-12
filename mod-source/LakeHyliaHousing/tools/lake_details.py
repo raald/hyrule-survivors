@@ -26,7 +26,8 @@ def place(scene, actor, label, position, rotation, scale, used, srts, api):
     return {'hash': int(actor_id), 'position': position, 'rotation': rotation, 'scale': scale}
 
 
-def make_runtime_actor(name, source, shape_name, tables, resource, raw, api, radii, *, slab_bounds=None):
+def make_runtime_actor(name, source, shape_name, tables, resource, raw, api, radii, *, slab_bounds=None,
+                       instance_headroom=2 * 1024 * 1024):
     """Keep the donor model on a stationary body with mesh or slab collision."""
     byml, fmt = api.byml, api.fmt
     native_raw, flag_raw = raw(f'Pack/Actor/{source}.pack.zs'), raw(f'Pack/Actor/{fmt.FLAG}.pack.zs')
@@ -46,7 +47,7 @@ def make_runtime_actor(name, source, shape_name, tables, resource, raw, api, rad
                 'UsePreActorRenderer': False, 'IsNotTurnToActor': False, 'IsSinglePreActorRender': False,
                 'CalcRadius': radii['calc'], 'DisplayRadius': radii['display'], 'LoadRadius': radii['load']})
     row.pop('PreActorRenderInfoHeapSize', None)
-    row['InstanceHeapSize'] = type(row['InstanceHeapSize'])(row['InstanceHeapSize'] + 2 * 1024 * 1024)
+    row['InstanceHeapSize'] = type(row['InstanceHeapSize'])(row['InstanceHeapSize'] + instance_headroom)
     tables[fmt.ACTORINFO].append(row)
     game = copy.deepcopy(next(r for r in tables[fmt.GAMEACTORINFO] if r['__RowId'] == source))
     game.update({'__RowId': name, 'IsBakeCaster': False, 'MainRigidBodyLayer': 'GroundObject'})

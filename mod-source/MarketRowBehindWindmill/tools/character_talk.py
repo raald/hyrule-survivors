@@ -35,6 +35,10 @@ SCRUB_CLIENT = f'Attention/ClientParam/{SCRUB}_EventOn.game__attention__ClientPa
 STOCK_TALK_FLOW = 'Event/EventFlow/Npc_Hylia_042_Child.bfevfl'
 
 
+def choice_period(line):
+    """Use a full stop on a selectable castle reply, even for an ask prompt."""
+    return line.rstrip().rstrip('.?!…').rstrip() + '.'
+
 def event_name(actor):
     return actor + '_Talk'
 
@@ -237,7 +241,7 @@ def name_dialogue(chart, speaker, *, cards=None):
 
 
 def bind_actor(actor, files, root, resource, raw, api, *, check=False, open_door=False, close_talk=False,
-               front_talk=False, talk_radius_scale=1.):
+               front_talk=False, talk_radius_scale=1., tight_talk=False, talk_offset=None):
     """Give a fixed actor the native Talk prompt and event request components."""
     def read_component(donor, path):
         pack = api.zstool.Sarc(raw(f'Pack/Actor/{donor}.pack.zs'))
@@ -267,6 +271,14 @@ def bind_actor(actor, files, root, resource, raw, api, *, check=False, open_door
             elif close_talk and fan['AttentionFanRadius']:
                 fan.update(AttentionFanAngle=175., AttentionFanRadius=2.4)
             fan['AttentionFanRadius'] *= talk_radius_scale
+            if talk_offset is not None:
+                fan['Offset'] = fmt.f3(talk_offset)
+            if tight_talk:
+                # The tablet donor otherwise adds the player/body size and
+                # lock-on margins to the nominal talk radius.
+                fan.update(IsIgnoreClientSize=True, IsAreaExpandFromPlayer=False, ForceEditMargin=True)
+                for key in ('AutoMarginDefault', 'AutoMarginLockOn', 'AutoMarginBoot'):
+                    fan[key] = fmt.f3([.035] * 3)
         files[talk_client] = byml.dumps({
             '$parent': fmt.work(TALK_PARENT), 'ActionType': scrub['ActionType'], 'ClientName': 'Talk',
             'CheckList': checks,

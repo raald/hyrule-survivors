@@ -1,3 +1,7 @@
 [
-  "mod-source/MarketRowBehindWindmill/tools/BFRES-LICENSE.txt"
+  "mod-source/MarketRowBehindWindmill/tools/BFRES-LICENSE.txt",
+  "mod-source/MarketRowBehindWindmill/tools/princess_plan_text/de.json",
+  "mod-source/MarketRowBehindWindmill/tools/princess_plan_text/es.json",
+  "mod-source/MarketRowBehindWindmill/tools/princess_plan_text/fr.json",
+  "mod-source/MarketRowBehindWindmill/tools/princess_plan_text/it.json"
 ]

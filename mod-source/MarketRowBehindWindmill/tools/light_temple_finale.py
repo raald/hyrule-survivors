@@ -685,7 +685,9 @@ def configure_resolve(chart, layout):
                                      boot=talk.event_name(community_hall.ARRIVE_EVENT), fade_out=False)
     finished = set_flag(event, 'ClearSealReplay', garden.epilogue.REPLAY_PENDING, False,
                         garden.clear_visit(event, travel))
-    remember = set_flag(event, 'KeepTheGardenSealed', garden.epilogue.COMPLETE, True, finished)
+    from princess_plan import begin
+
+    remember = set_flag(event, 'KeepTheGardenSealed', garden.epilogue.COMPLETE, True, begin(event, finished))
     finish = stop_sound(event, 'EndPreludeBeforeContinuing', PRELUDE_ACTOR, PRELUDE_CUE, remember)
     finish = story.fade(event, 'FadeOutBeforeContinuing', 'Out', finish, length=2)
     pond_round.choice(prompt, event, {0: finish}, labels=(1,), name='ContinueAfterTheSeal')

@@ -542,6 +542,7 @@ def build(romfs, out, *, require_lakeside_song=False):
     import build_row as api
     import carpenter_prototype
     import community_hall
+    import inside_hyrule_castle
     import mansion_garden
     import organ_room_explore
     import encounters
@@ -619,6 +620,7 @@ def build(romfs, out, *, require_lakeside_song=False):
     speaker_pages.update(light_temple.messages('en'))
     speaker_pages.update(mansion_garden.messages('en'))
     speaker_pages.update(organ_room_explore.messages('en'))
+    speaker_pages.update(inside_hyrule_castle.messages('en'))
     speaker_pages[lake_cucco_companion.ACTOR] = lake_cucco_companion.messages('en')
     speaker_pages[lake_cucco_companion.SIGN] = lake_cucco_companion.SIGN_PAGES
     waystone_config = lake_config['fairy_waystone']
@@ -654,6 +656,7 @@ def build(romfs, out, *, require_lakeside_song=False):
                         **community_hall.EVENT_DONORS,
                         **mansion_garden.EVENT_DONORS,
                         **organ_room_explore.EVENT_DONORS,
+                        **inside_hyrule_castle.EVENT_DONORS,
                         **lake_cucco_companion.EVENT_DONORS,
                         **lake_gerudo.EVENT_DONORS,
                     })
@@ -680,6 +683,11 @@ def build(romfs, out, *, require_lakeside_song=False):
                        resource, raw, scene_path, banc_path, api)
     organ_room_explore.add_visit(lake, row_config['adult_kakariko']['mansion_garden']['reset_pot'], shared,
                                 resource, raw, scene_path, banc_path, api)
+    inside_hyrule_castle.add(lake, lake_config['inside_hyrule_castle'], lake_config['radii_m'], shared,
+                            resource, raw, scene_path, banc_path, api,
+                            column_stack=lake_config['light_temple']['decoration']['gallery_column_stack'])
+    inside_hyrule_castle.kings.add_kakariko(village, scene_path, resource, api)
+    inside_hyrule_castle.kings.plan.add(village, lake, shared, resource, raw, scene_path, api)
     community_hall.restore_market_music(lake, lake_config['community_hall']['music_zone'], resource, scene_path, api)
     neighborhood.add_lake_venue_lights(lake, lake_config['community_hall']['sign_light_offset'], resource, raw, api)
     neighborhood.add_lab_wall_torch(lake, FIELD, lake_config['neighborhood']['lab_wall_torch'],

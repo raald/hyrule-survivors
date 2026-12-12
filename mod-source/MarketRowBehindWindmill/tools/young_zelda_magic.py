@@ -112,7 +112,7 @@ def attack(raw, common, zelda_outfit):
                          Index=0, Key=key, Pos=point, Rot=rotation, Scale=(scale,) * 3)
     hit = idle
     sword = sheik_blade.current_sword(graph)
-    for weapon in (*sheik_blade.SWORDS, *sheik_blade.ZELDA_BLADES.values()):
+    for weapon in (*sheik_blade.SWORDS, *sheik_blade.ZELDA_BLADES.values(), *sheik_blade.DREAM_BLADES.values()):
         hit = graph.select(sheik_blade.actor_is(graph, sword, weapon), flash, hit)
     head = graph.native(sheik_blade.PLAYER, 'QueryEquipmentUserGetStaticEquipmentGameActorLink', Slot=0)
     dressed = graph.select(sheik_blade.actor_is(graph, head, zelda_outfit), hit, idle)

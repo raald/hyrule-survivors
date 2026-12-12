@@ -60,7 +60,7 @@ def add(config, scene, tables, resource, raw, api, used, srts, *, actor=ACTOR, s
 def make_speaker(actor, native, shape_name, command, compiled, tables, resource, raw, api, *,
                  passive=False, close_talk=False, ambient_clip=None, event_performer=None,
                  animation_override=None, front_talk=False, keep_equipment=False, talk_radius_scale=1.,
-                 slink_user=None, ground_seat=None):
+                 slink_user=None, ground_seat=None, seat_clip=None, tight_talk=False):
     byml, fmt = api.byml, api.fmt
 
     def pack(name):
@@ -81,7 +81,7 @@ def make_speaker(actor, native, shape_name, command, compiled, tables, resource,
     files = {name: base.read(name) for name in base.names()}
     donor_pack = pack(native)
     required_components = {'AnimationRef', 'ASRef'}
-    if ground_seat:
+    if ground_seat or seat_clip:
         required_components.update(('ASInfoRef', 'ASOptimize'))
     if keep_equipment:
         required_components.add('EquipmentUserRef')
@@ -99,15 +99,19 @@ def make_speaker(actor, native, shape_name, command, compiled, tables, resource,
     native_as = donor_components['ASRef'].removeprefix('?')
     animation_data = donor_pack.read(animation)
     animation_param = byml.loads(animation_data)
-    if ground_seat:
-        sitter, seated_command = ground_seat
+    if ground_seat or seat_clip:
+        sitter, seated_command = ground_seat or (seat_clip[0], command)
         seat_pack = pack(sitter)
         seat = components(seat_pack, sitter, {'AnimationRef', 'ASRef'})
         native_as = seat['ASRef'][1:]
         banks = byml.loads(seat_pack.read(seat['AnimationRef'][1:]))['AnimationResources']
         # Borrow the body motion on the guest's skeleton. Grog's own model disables
         # retargeting on itself. This copy deliberately uses the normal retargeting.
-        animation_param['AnimationResources'][:0] = [{'ModelProjectName': bank['ModelProjectName']} for bank in banks]
+        inherited = [{'ModelProjectName': bank['ModelProjectName']} for bank in banks]
+        # A chair clip on the actor's own graph needs the original model,
+        # colour and animation banks, including their native retarget flags.
+        if sitter != native:
+            animation_param['AnimationResources'][:0] = inherited
         # The fixed-body speaker template omits these. Use the character's
         # own full-body slot counts, partial masks, and bone optimization.
         for key in ('ASInfoRef', 'ASOptimize'):
@@ -115,7 +119,7 @@ def make_speaker(actor, native, shape_name, command, compiled, tables, resource,
     elif animation_override:
         native_as, project = animation_override
         animation_param['AnimationResources'].append({'ModelProjectName': project})
-    if ground_seat or animation_override:
+    if ground_seat or seat_clip or animation_override:
         animation = f'Component/AnimationParam/{actor}.engine__component__AnimationParam.bgyml'
         animation_data = byml.dumps(animation_param)
         resource.need(animation, len(animation_data) + 8192)
@@ -123,8 +127,11 @@ def make_speaker(actor, native, shape_name, command, compiled, tables, resource,
     if command not in character_idle.command_roots(as_data):
         raise ValueError(f'No {command} animation for {actor}')
     as_path = native_as
-    if ground_seat:
+    if ground_seat or seat_clip:
         as_path = f'AS/{actor}.root.asb'
+        if seat_clip:
+            _, index, leaf = seat_clip
+            as_data = character_idle.direct_clip(as_data, command, index, leaf)
         as_data = character_idle.use_command_for(as_data, seated_command, ('Rest', 'Wait', 'Talk', 'TalkRest'))
         output[as_path + '.zs'] = as_data
         resource.need(as_path, max(resource.get(native_as), len(as_data)) + 8192)
@@ -157,7 +164,7 @@ def make_speaker(actor, native, shape_name, command, compiled, tables, resource,
         resource.need(performer, len(files[performer]) + 8192)
     else:
         character_talk.bind_actor(actor, files, root, resource, raw, api, close_talk=close_talk,
-                                  front_talk=front_talk, talk_radius_scale=talk_radius_scale)
+                                  front_talk=front_talk, talk_radius_scale=talk_radius_scale, tight_talk=tight_talk)
     if slink_user:
         sound = f'Component/SLink/{actor}.engine__component__SLinkParam.bgyml'
         root['Components'].update(SLinkRef='?' + sound,

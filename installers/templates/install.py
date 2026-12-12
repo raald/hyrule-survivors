@@ -163,14 +163,15 @@ def build(romfs, work, progress=None):
         (row / 'farore_well_flow.py', '--romfs', romfs, '--warp', warp),
         # The encounter compiler reads the generated warp flow and supplies the boss templates.
         (row / 'encounters.py', '--romfs', romfs),
+        (row / 'castle_models.py', '--romfs', romfs),
         (row / 'adult_world.py', '--romfs', romfs, '--out', out, '--require-lakeside-song'),
     )
     for index, (script, *args) in enumerate(steps):
-        if progress and index in (0, 7, 10):
+        if progress and index in (0, 7, 11):
             progress.show('build', {
                 0: 'Preparing character and dialogue assets',
                 7: 'Building quests and encounters',
-                10: 'Assembling mod files',
+                11: 'Assembling mod files',
             }[index])
         command = [sys.executable, '-X', 'utf8', '-B', '-u', '-c', RUN_SCRIPT, *paths, script, *args]
         # Windows can use extended paths in the absolute arguments without

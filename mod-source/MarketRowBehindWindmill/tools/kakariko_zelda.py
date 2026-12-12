@@ -77,31 +77,31 @@ SHEIK_LINES = {
         "Ganondorf knows my secret now, Link.\nTo the people of Kakariko,\nI am still Sheik.",
         "I've watched over them for years.\nI would like to tell them the truth,\nbut they have much ahead of them.",
         "They'll need to trust one another.\nIf I shake that trust now, I only\nmake the road ahead harder for them.",
-        "And as for our own plans, Link...\nWhat on earth are we supposed\nto do now?",
+        "As for us, Link... I do have one idea.\nLet me talk to Impa first.",
     ),
     'de': (
         "Ganondorf kennt mein Geheimnis, Link.\nFür die Menschen in Kakariko\nbin ich noch immer Shiek.",
         "Seit Jahren wache ich über sie.\nIch würde ihnen gern die Wahrheit\nsagen. Doch sie haben viel vor sich.",
         "Sie müssen einander vertrauen.\nWenn ich das jetzt erschüttere,\nmache ich ihnen den Weg nur schwerer.",
-        "Und was unsere Pläne angeht, Link …\nWas um alles in der Welt sollen\nwir jetzt tun?",
+        "Und wir, Link? Eine Idee hätte ich.\nLass mich erst mit Impa sprechen.",
     ),
     'es': (
         "Ganondorf ya conoce mi secreto, Link.\nPara la gente de Kakariko\nsigo siendo Sheik.",
         "Llevo años velando por ellos.\nQuisiera contarles la verdad, pero\naún les queda mucho por delante.",
         "Necesitarán confiar unos en otros.\nSi ahora siembro la duda, solo\nles haré más difícil el camino.",
-        "Y en cuanto a nuestros planes, Link...\nPor todos los cielos, ¿qué se supone\nque vamos a hacer ahora?",
+        "En cuanto a nosotros, Link...\nTengo una idea. Déjame hablar\nprimero con Impa.",
     ),
     'fr': (
         "Ganondorf connaît mon secret, Link.\nAux yeux des gens de Cocorico,\nje suis toujours Sheik.",
         "Je veille sur eux depuis des années.\nJe voudrais leur dire la vérité,\nmais ils ont fort à faire.",
         "Ils devront se faire confiance.\nSi j’ébranle cette confiance, je ne\nferai que leur compliquer la tâche.",
-        "Quant à nos propres projets, Link...\nBon sang, qu’est-ce qu’on est\ncensés faire, maintenant ?",
+        "Et nous, Link… J’ai bien une idée.\nLaisse-moi d’abord en parler à Impa.",
     ),
     'it': (
         "Ganondorf conosce il mio segreto, Link.\nPer la gente di Calbarico\nsono ancora Sheik.",
         "Veglio su di loro da anni.\nVorrei dire loro la verità, ma\nhanno ancora molto da affrontare.",
         "Dovranno fidarsi gli uni degli altri.\nSe incrino quella fiducia adesso,\nrendo solo più arduo il loro cammino.",
-        "Quanto ai nostri piani, Link...\nPer tutti i cieli, cosa dovremmo\nfare adesso?",
+        "Quanto a noi, Link... Ho un’idea.\nLascia che ne parli prima con Impa.",
     ),
 }
 
@@ -159,6 +159,7 @@ def compile_logic(romfs, destination):
     import fortress_visit as logic
     from light_temple_puzzle import FOREST_SWITCH, SPIRIT_RELAY, SPIRIT_WALL
     from mansion_garden_epilogue import COMPLETE, REPLAY_PENDING
+    from princess_plan import SHORTCUT
 
     def read(path):
         return AINB.from_binary((romfs / path).read_bytes()).as_dict()
@@ -220,10 +221,13 @@ def compile_logic(romfs, destination):
     houses = flag(flags.LOADED['B'])
     sealed = flag(COMPLETE)
     _, replay_closed = flag_states(REPLAY_PENDING)
-    postgame, guide_available = both(sealed, replay_closed)
+    _, guide_available = both(sealed, replay_closed)
     _, link_player = flag_states(outfit_state.ACTIVE)
     _, outfit_ready = flag_states(outfit_state.SWAPPING)
-    _, hide_sheik = both(postgame, link_player)
+    # The knife opens the handoff independently of the garden guide.
+    _, no_shortcut = flag_states(SHORTCUT)
+    _, handoff = both(guide_available, no_shortcut)
+    _, hide_sheik = both(handoff, link_player)
     for binding, hide in ((SHEIK, hide_sheik), (LINK, link_player)):
         # Both actors must exist during the covered handoff so the event can
         # move the incoming speaker before releasing the player.
@@ -246,6 +250,7 @@ def compile_logic(romfs, destination):
 def plateau_graph(actor, command, common):
     from light_temple_echo import Graph
     from mansion_garden_epilogue import COMPLETE, REPLAY_PENDING
+    from princess_plan import SHORTCUT
 
     data = talk.interaction_graph(actor, actor, command=command)
     graph = Graph(data, common)
@@ -260,7 +265,8 @@ def plateau_graph(actor, command, common):
         visibility = graph.select(graph.read(outfit_state.ACTIVE), show, hide)
     else:
         postgame = graph.select(graph.read(COMPLETE), graph.select(graph.read(REPLAY_PENDING), hide, show), hide)
-        visibility = graph.select(graph.read(outfit_state.ACTIVE), hide, postgame)
+        handoff = graph.select(graph.read(SHORTCUT), show, postgame)
+        visibility = graph.select(graph.read(outfit_state.ACTIVE), hide, handoff)
     timing = graph.add('UserDefined', 'OneShotChangeModelAlphaDrawTiming', props=fade, inputs={
         'Bool': [talk.input_value('IsPostEffet', True),
                  dict(talk.input_value('IsPreEffect', False), Flags=['Uses Default', 'Is Output'])],

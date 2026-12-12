@@ -42,6 +42,11 @@ LAKE_DOOR_CHECKS = {
     'PondLeftDoor': DOOR_CHECK + 'HammerHall',
     community_hall.DOOR: community_hall.ENTRY,
 }
+OUTDOOR_DOOR_ART = {
+    'LabHouseGFacade': community_hall.TREASURE_LEAF,
+    'PondLeftDoor': community_hall.MASK_LEAF,
+    community_hall.DOOR: community_hall.MASK_LEAF,
+}
 DOOR_CHECKS = tuple(actor for actor in LAKE_DOOR_CHECKS.values() if actor != community_hall.ENTRY)
 CHECK_DISTANCE = 1.1
 DOOR_LABEL = DOOR_PREVIEW + '_PondLeftDoor'
@@ -284,7 +289,8 @@ def compile_door(actor, destination, cards, configure, *, check=False, action=No
                         configure=configure)
 
 
-def door_pack(actor, tables, resource, raw, api, radii, *, check=False, open_box=False, invisible=False):
+def door_pack(actor, tables, resource, raw, api, radii, *, check=False, open_box=False, invisible=False, open_area=None,
+              check_distance=CHECK_DISTANCE, talk_area=None):
     byml, fmt = api.byml, api.fmt
     output, _ = api.static_props.make(actor, DOOR_MODEL, None, tables, resource, raw, api, radii=radii)
     path, = output
@@ -295,18 +301,19 @@ def door_pack(actor, tables, resource, raw, api, radii, *, check=False, open_box
     open_door = actor in community_hall.DOOR_ACTORS or open_box
     talk.bind_actor(actor, files, root, resource, raw, api, check=check, open_door=open_door)
     invisible = invisible or actor in DOOR_CHECKS or open_door
-    if check or open_door:
-        verb = 'Open' if open_door else 'Check'
+    if check or open_door or talk_area is not None:
+        verb = 'Open' if open_door else 'Check' if check else 'Talk'
         client_path = f'Attention/ClientParam/{actor}_{verb}.game__attention__ClientParam.bgyml'
         client = byml.loads(files[client_path])
-        if actor == community_hall.ENTRY or open_box:
+        if actor == community_hall.ENTRY or open_box or talk_area is not None:
             area, line, _ = client['CheckList']
             area['CheckType'] = byml.U32(flags.name_hash('AreaBox'))
-            # The marker is 14 cm in front of the leaf. Extend the box
-            # past the leaf face so touching it stays within Open range.
-            area['CheckTypeAreaBox'].update(ForceEditModelArea=True,
-                                            ModelMin=fmt.f3([-.78, -1.3, -.32]),
-                                            ModelMax=fmt.f3([.78, 1.3, 1.46]))
+            # The default door marker is 14 cm in front of the leaf.
+            # Custom boxes also work for model-free Talk targets.
+            lo, hi = talk_area or open_area or ((-.78, -1.3, -.32), (.78, 1.3, 1.46))
+            area['CheckTypeAreaBox'].update(ForceEditModelArea=True, ModelMin=fmt.f3(lo), ModelMax=fmt.f3(hi))
+            if open_area is not None or talk_area is not None:
+                line['CheckLine']['IsIgnoreObject'] = True
             client['CheckList'] = [area, line]
         else:
             model = next(row for row in tables[fmt.ACTORINFO] if row['__RowId'] == DOOR_MODEL)
@@ -315,18 +322,17 @@ def door_pack(actor, tables, resource, raw, api, radii, *, check=False, open_box
                 offset[1] = 1.05
             for probe in client['CheckList']:
                 fan = probe['CheckTypeAreaFan']
-                fan.update(AttentionFanRadius=CHECK_DISTANCE, AttentionFanAngle=100.,
+                fan.update(AttentionFanRadius=check_distance, AttentionFanAngle=100.,
                            AttentionFanTop=1.2, AttentionFanBottom=1.2, Offset=fmt.f3(offset),
                            IsIgnoreClientSize=True, ForceEditMargin=True)
                 for margin in ('AutoMarginDefault', 'AutoMarginLockOn', 'AutoMarginBoot'):
                     fan[margin] = fmt.f3([.05] * 3)
         files[client_path] = byml.dumps(client)
         resource.need(client_path, max(resource.get(client_path), len(files[client_path]) + 8192))
-    if invisible:
-        files.pop(root['Components'].pop('ModelInfoRef')[1:])
-        info = tables[fmt.ACTORINFO][-1]
-        for key in ('FmdbName', 'ModelProjectName', 'ModelAabbMin', 'ModelAabbMax'):
-            info.pop(key, None)
+    if invisible or actor == EXIT:
+        # Keep the Hammer Hall's existing hinge-relative prompt geometry,
+        # but display a separate leaf fitted to that same envelope.
+        community_hall.hide_model(root, files, tables[fmt.ACTORINFO][-1])
     fairy_waystone.bind_root(actor, files, root['Components'], resource, api)
     files[actor_path] = byml.dumps(root)
     data = api.zsmod.sarc_pack(files)
@@ -346,6 +352,9 @@ def add_actor_packs(maps, tables, config, resource, raw, api):
     exterior_and_exit = (EXIT, *LAKE_DOOR_CHECKS.values(), community_hall.EXIT)
     for actor in exterior_and_exit:
         maps.update(door_pack(actor, tables, resource, raw, api, radii, check=True))
+    for actor, (source, _) in community_hall.SHOP_DOOR_ART.items():
+        pack, _ = api.static_props.make(actor, source, None, tables, resource, raw, api, radii=radii)
+        maps.update(pack)
 
     for actor in (*exterior_and_exit, PAYOUT, pond_round.START, pond_round.FINISH):
         path = talk.flow_path(actor)
@@ -430,11 +439,29 @@ def door_face_offset(model, scale):
     return [(low['X'] + high['X']) / 2 * scale[0], 0., high['Z'] * scale[2]]
 
 
-def place_door_checks(static, dynamic, path, door_specs, model, api, *, hall_door_scale):
+def align_pond_frame(front, back, model, slab, fit, api):
+    # The model bounds include the protruding hardware. Use the stock slab
+    # faces as the depth reference so the visible wooden layers actually meet.
+    low, high = (model['ModelAabb' + edge] for edge in ('Min', 'Max'))
+    width_center = (low['X'] + high['X']) / 2
+    leaf_scale = front['scale']
+    sx, sy, _ = back['scale']
+    scale = [sx, sy, leaf_scale[2] * fit['pond_frame_depth_factor']]
+    offset = [(leaf_scale[0] - sx) * width_center,
+              (leaf_scale[1] - sy) * low['Y'] - fit['pond_frame_sill_drop_m'],
+              slab['Min']['Z'] * leaf_scale[2] - slab['Max']['Z'] * scale[2] + fit['pond_frame_overlap_m']]
+    rotation = front['rotation']
+    point = api.local_offset(front['position'], rotation, offset)
+    return dict(back, position=point, scale=scale,
+                bounds=api.market_groups.bounds(model, rotation, scale, point, api))
+
+
+def place_door_checks(static, dynamic, path, door_specs, models, mask_slab, fit, api, *, hall_door_scale):
     from farore_well import identity
 
     used, srts = identity((static, dynamic))
     doors = {actor['Hash']: actor for actor in dynamic['Actors'] if actor['Gyaml'] == DOOR_PREVIEW}
+    model = models[DOOR_MODEL]
 
     def leaf(label):
         source = api.windmill_elevator.fresh_id(f'{DOOR_PREVIEW}_{label}', set())
@@ -444,8 +471,10 @@ def place_door_checks(static, dynamic, path, door_specs, model, api, *, hall_doo
     for spec in door_specs:
         label = spec['id']
         door = leaf(label)
-        if label == community_hall.DOOR:
+        style = OUTDOOR_DOOR_ART.get(label)
+        if style:
             frame = leaf(label + 'Frame')
+        if label == community_hall.DOOR:
             factor = hall_door_scale / door['Scale'][0]
             for part in (door, frame):
                 old_scale = part['Scale']
@@ -459,8 +488,18 @@ def place_door_checks(static, dynamic, path, door_specs, model, api, *, hall_doo
                 part['Scale'] = new_scale
         prompts[label] = place_door_check(dynamic, LAKE_DOOR_CHECKS[label], f'{DOOR_CHECK}/{label}',
                                          door, model, used, srts, api)
-        if label == community_hall.DOOR:
+        if style:
             prompts[label]['frame'] = int(frame['Hash'])
+            source, _ = community_hall.SHOP_DOOR_ART[style]
+            donor = models[source]
+            pad = fit['wagon_frame_width_pad_m'] if label == 'LabHouseGFacade' else 0.
+            front = community_hall.shop_door_fit(door, model, donor, style, api)
+            back = community_hall.shop_door_fit(frame, model, donor, style, api, width_pad=pad)
+            if style == community_hall.MASK_LEAF:
+                back = align_pond_frame(front, back, donor, mask_slab, fit, api)
+            for role, part, fitted in (('leaf', door, front), ('frame', frame, back)):
+                part.update(Gyaml=style, Translate=fitted['position'], Scale=fitted['scale'])
+                prompts[label][f'visual_{role}'] = dict(fitted, actor=style, hash=part['Hash'])
     return prompts
 
 
@@ -598,7 +637,7 @@ def make_room(config, depth, floor_model, blocker_model, api):
 
 
 def add(lake, config, shared, resource, raw, scene_path, banc_path, api, *, outdoor_dressing, hall_door_scale):
-    from farore_well import START_POSITIONS, place_start
+    from farore_well import START_POSITIONS, identity, place_start
     from lake_details import place_points, point_template
 
     byml, fmt = api.byml, api.fmt
@@ -606,6 +645,9 @@ def add(lake, config, shared, resource, raw, scene_path, banc_path, api, *, outd
     source_path = scene_path('Market_Child', 'Static')
     stock = byml.loads(raw(source_path))
     actors = {actor['Hash']: actor for actor in stock['Actors']}
+    for source, actor_hash in community_hall.SHOP_DOOR_ART.values():
+        if actors.get(actor_hash, {}).get('Gyaml') != source:
+            raise ValueError(f'Unexpected shop door donor for {source}')
     near, far = actors[12350508777170717537], actors[10895082013164983219]
     if (near['Gyaml'], far['Gyaml'], actors[BLOCKER_HASH]['Gyaml']) != (
             'Obj_Door_ShopBombBoring', 'Obj_HrlCity_Shop_Target_A_03', BLOCKER_SOURCE):
@@ -632,6 +674,11 @@ def add(lake, config, shared, resource, raw, scene_path, banc_path, api, *, outd
 
     template = next(a for a in field_dynamic['Actors'] if a['Gyaml'] == 'StartPos' and a.get('Name') == 'EntrancePos')
     static, dynamic, report = make_room(config, depth, models[FLOOR_SOURCE], models[BLOCKER_SOURCE], api)
+    room_used, room_srts = identity((static, dynamic))
+    return_leaf, = [actor for actor in dynamic['Actors'] if actor['Hash'] == report['exit_door']['hash']]
+    report['exit_door'].update(community_hall.overlay_mask_pair(
+        dynamic, 'HammerHall/Inside', return_leaf, models[DOOR_MODEL], models[community_hall.MASK_SOURCE],
+        room_used, room_srts, api))
     fence = api.zstool.Sarc(maps[f'Pack/Actor/{pond_round.FENCE}.pack.zs'])
     fence_shape = byml.loads(fence.read(api.paths(pond_round.FENCE)['shape']))['AutoCalc']
     report['challenge'] = pond_round.place_objectives(static, dynamic, config['challenge'], report['width_m'],
@@ -652,7 +699,10 @@ def add(lake, config, shared, resource, raw, scene_path, banc_path, api, *, outd
 
     entrance, outside, reward, face_host = place_entrance(field_static, field_dynamic, door, models, config['entrance'], api)
     doors, = [group['placements'] for group in outdoor_dressing if group['asset'] == 'LabDoorPreview']
-    door_checks = place_door_checks(field_static, field_dynamic, field_paths[1], doors, models[DOOR_MODEL], api,
+    mask_pack = api.zstool.Sarc(raw(f'Pack/Actor/{community_hall.MASK_SOURCE}.pack.zs'))
+    mask_slab = byml.loads(mask_pack.read(fmt.shape_path(community_hall.MASK_SOURCE)))['AutoCalc']
+    door_checks = place_door_checks(field_static, field_dynamic, field_paths[1], doors, models, mask_slab,
+                                   config['outdoor_door_fit'], api,
                                    hall_door_scale=hall_door_scale)
     host, = [a for a in actors.values() if a['Hash'] == HOST_HASH and a['Gyaml'] == HOST_SOURCE]
     entrance['host'].update(source_actor=host['Gyaml'], source_hash=HOST_HASH, source_scene=source_path, shape=HOST_SHAPE)

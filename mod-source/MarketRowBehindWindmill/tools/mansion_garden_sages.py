@@ -82,7 +82,7 @@ def idle_command(actor, stock_idle):
     return stock_idle
 
 
-def spirit_graph(actor, command):
+def spirit_graph(actor, command, *, opacity=OPACITY):
     path = f'AI/{actor}.root.ainb'
     graph = talk.graph(path, 'Root')
     idle = character_idle.graph(command)['Nodes'][0]['Parameters']['Inputs']
@@ -97,7 +97,7 @@ def spirit_graph(actor, command):
                      dict(talk.input_value('IsPreEffect', False), Flags=['Uses Default', 'Is Output'])],
         }),
         talk.node(path, 3, 'UserDefined', 'OneShotSetGameModelAlpha', props=once,
-                  inputs={'Float': [talk.input_value('Alpha', OPACITY)]}),
+                  inputs={'Float': [talk.input_value('Alpha', opacity)]}),
         talk.node(path, 4, 'UserDefined', 'ExecuteASPlayByPlug', inputs=idle),
     ]
     return talk.add_interaction(graph, actor)

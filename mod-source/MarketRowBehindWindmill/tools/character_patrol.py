@@ -73,10 +73,10 @@ def bind_checkpoints(actor, indices, files, components, api):
     return board, table
 
 
-def graph(*, adult=False, terrace=None):
+def graph(*, adult=False, terrace=None, ambient_actor=None):
     nodes = []
     actor, legs = terrace or (character_talk.ADULT_OPERATOR if adult else character_talk.OPERATOR, 3)
-    root_name = actor if terrace else ADULT_ROOT if adult else ROOT
+    root_name = ambient_actor or (actor if terrace else ADULT_ROOT if adult else ROOT)
 
     def value(name, default):
         return {'Name': name, 'Default Value': default, 'Flags': []}
@@ -305,10 +305,10 @@ def graph(*, adult=False, terrace=None):
                           'Root Node Index': root}],
             'Nodes': nodes, 'Blackboard': {'F32': []}, 'Expressions': {}, 'Replacement Table': [], 'Modules': [],
             'Unknown Section 0x58': {}, 'Has Section 0x6C': True}
-    return character_talk.add_interaction(data, actor)
+    return data if ambient_actor else character_talk.add_interaction(data, actor)
 
 
-def render(waypoints, speed):
+def render(waypoints, speed, *, template=TEMPLATE, digest=TEMPLATE_SHA256):
     if len(waypoints) != 3 or not 0. < speed <= 1.5 or not all(math.isfinite(v) for p in waypoints for v in p):
         raise ValueError('Patrol needs three waypoints and a walking speed up to 1.5 m/s')
     values = {SPEED_SLOT: (speed, 3)}
@@ -318,7 +318,7 @@ def render(waypoints, speed):
         if end[1] != start[1] or length < .5:
             raise ValueError('Patrol legs must be level and at least half a metre long')
         values.update({slot: (v, 1) for slot, v in zip(TARGET_SLOTS[i], (end[0], end[2]))})
-    return patch_template(TEMPLATE, TEMPLATE_SHA256, values)
+    return patch_template(template, digest, values)
 
 
 def render_adult(waypoints, home_route, speed):

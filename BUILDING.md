@@ -4,6 +4,10 @@ Run the matching command from the directory containing this guide
 (`public-git-release` in the development checkout). The builders download their
 dependencies and write to `dist/` unless you pass `--out`.
 
+Keep the entire source folder together, including the four translation files
+under `mod-source/MarketRowBehindWindmill/tools/princess_plan_text/`. All four
+installers use the same generator for A Princess’s Plan.
+
 | Target | Requirements | Command | Output |
 | --- | --- | --- | --- |
 | Windows x64 executable | x64 Windows, Python 3.11 or newer, .NET Framework C# compiler | `py -3.11 installers/build_windows.py` | `HylianSurvivors-Setup.exe` |
@@ -46,3 +50,9 @@ locally from the user's own compatible game files. No ROM image, stock RomFS
 or generated mod overlay is included in this repository. The Python
 generators and configuration are in `mod-source/`. Bundled format tools
 retain their original notices.
+
+At install time, the scripts compile the event flowcharts and AI graphs and
+extract castle furnishings from the player's own Kakariko and Castle Town
+models. The installer writes these intermediate files in a temporary build
+directory. A complete RomFS includes the guardhouse model
+`Model/Land_HrlCity_PotsRoom.Land_HrlCity_PotsRoom.bfres.zs`.

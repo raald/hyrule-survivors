@@ -68,6 +68,11 @@ class Mission:
 
     def messages(self):
         messages = {'Name': self.title, COMPLETE: self.completion}
+        if not self.carpenter:
+            for stage in self.stages:
+                messages[stage.step] = stage.description
+                messages[f'{stage.step}_NextAction'] = stage.objective
+            return messages
         name = self.carpenter.encode('utf-8')
         colored_name = dialogue.colored_text(self.carpenter, OBJECTIVE_COLOR)
         for stage in self.stages:
@@ -122,6 +127,12 @@ MISSIONS = {
 }
 
 
+def registered_journals():
+    from kings_second_helping import JOURNAL
+
+    return (*MISSIONS.values(), JOURNAL)
+
+
 def row_id(name):
     return f'Work/Challenge/{name}.game__challenge__Challenge.gyml'
 
@@ -171,8 +182,10 @@ def package(resource, raw, api, *, bootup_updates=None):
     registry = api.byml.loads(stock_registry)
     donor, = [row for row in registry if row['__RowId'] == row_id('SubEvent_GetMelodySun')]
     ready, active = donor['Steps']
-    for journal in MISSIONS.values():
-        steps = [dict(active, Name=stage.step, ForceProgressGameData='' if stage.notify else journal.gate(stage))
+    for journal in registered_journals():
+        # Scripted stages advance through events and have no automatic gate.
+        steps = [dict(active, Name=stage.step,
+                      ForceProgressGameData=journal.gate(stage) if stage.requirements and not stage.notify else '')
                  for stage in journal.stages]
         registry.append(dict(donor, __RowId=row_id(journal.name), Steps=[ready, *steps]))
     registry.sort(key=lambda row: row['__RowId'])
@@ -188,7 +201,7 @@ def package(resource, raw, api, *, bootup_updates=None):
     menu = api.byml.loads(stock_menu)
     slots = menu['ChallengeMenuParamArray']
     side_quest, = [slot for slot in slots if slot['ChallengeShort'] == 'SubEvent_GetStormSong']
-    for journal in MISSIONS.values():
+    for journal in registered_journals():
         slots.append(dict(side_quest, ChallengeShort=journal.name, ActorPos={'X': journal.slot_x, 'Y': -.395}))
     files[MENU] = api.byml.dumps(menu)
     # Longshot rc.5 booted and showed the new entry with this extra parse space.

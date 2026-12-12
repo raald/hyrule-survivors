@@ -152,13 +152,13 @@ def stalchild_battle(templates):
     return graph.binary()
 
 
-def keep_stalchild_above_ground(source, components, param, private, *, battle):
+def keep_stalchild_above_ground(source, components, param, private, *, battle, actor=STALCHILD_ACTOR):
     from ainb import AINB
     from pathlib import Path
 
     def hold_ground(binary):
         graph = AINB.from_binary(binary).as_dict()
-        graph['Filename'] = f'{STALCHILD_ACTOR}.action.root'
+        graph['Filename'] = f'{actor}.action.root'
         graph['Blackboard'] = graph['Blackboard'] or {'F32': []}
         roots = {command['Name']: command['Root Node Index'] for command in graph['Commands']}
         graph['Nodes'][roots['Disappear']]['Name'] = graph['Nodes'][roots['Wait']]['Name']
@@ -173,7 +173,8 @@ def keep_stalchild_above_ground(source, components, param, private, *, battle):
         path = land_battle['ActionSeqContainer'].removeprefix('Work/').removesuffix('.gyml') + '.bgyml'
 
         def sequence(data):
-            data['ActionSeqs'][1]['AinPath'] = f'Work/AI/Root/{Path(STALCHILD_BATTLE).stem}.ain'
+            battle_name = Path(STALCHILD_BATTLE).stem.replace(STALCHILD_ACTOR, actor)
+            data['ActionSeqs'][1]['AinPath'] = f'Work/AI/Root/{battle_name}.ain'
 
         land_battle['ActionSeqContainer'] = 'Work/' + param(path, sequence).removesuffix('.bgyml') + '.gyml'
 

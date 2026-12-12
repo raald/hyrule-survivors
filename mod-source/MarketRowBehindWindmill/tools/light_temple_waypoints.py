@@ -66,6 +66,7 @@ def append_save_checks(graph, root, romfs, areas):
     # Clear any previous event starter or native dungeon room before the custom floor loads.
     clear = tuple(add_node(graph, native[i])['Node Index'] for i in (13, 16, 18))
     from light_temple_finale import AREA as finale_garden, RECOVER as finale_recovery
+    import inside_hyrule_castle
     import organ_room_explore
     import mansion_garden as garden
 
@@ -73,6 +74,7 @@ def append_save_checks(graph, root, romfs, areas):
     checks[finale_garden] = finale_recovery
     checks[garden.AREA] = garden.SAVE_RETURN
     checks[organ_room_explore.AREA] = organ_room_explore.ARRIVE
+    checks.update(dict.fromkeys(inside_hyrule_castle.AREAS, inside_hyrule_castle.ARRIVE))
     for area, flow in checks.items():
         reserve = add_node(graph, native[15])
         reserve['Parameters']['Inputs']['String'][1]['Default Value'] = talk.event_name(flow)

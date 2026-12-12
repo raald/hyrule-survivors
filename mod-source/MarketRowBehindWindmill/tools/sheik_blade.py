@@ -9,6 +9,7 @@ DAGGER_MODEL = f'Model/Npc_Hylia_WU_Sheik.{DAGGER}.bfres.zs'
 SWORDS = (travel.MASTER_SWORD, travel.KOKIRI_SWORD)
 ZELDA_BLADES = {stock: stock + '_HousingZelda' for stock in SWORDS}
 ZELDA_PACKS = tuple(f'Pack/Actor/{name}.pack.zs' for name in ZELDA_BLADES.values())
+DREAM_BLADES = {stock: stock + '_CastleDreamLight' for stock in SWORDS}
 ATTACKS = tuple(f'AI/Player.action.{action}.module.ainb'
                 for action in ('basicattack', 'chargeattack', 'dodgeattack', 'jumpattack'))
 HIDDEN = 'Housing_YoungZeldaSwordHidden'
@@ -25,6 +26,8 @@ DRAWN_DONOR = 'Player.sub.action.hookshot.module'
 
 
 def build_weapon(raw, tables, resources, api, *, stock=travel.KOKIRI_SWORD, name=ACTOR):
+    import kings_second_helping_dreams as dreams
+
     native = raw(f'Pack/Actor/{stock}.pack.zs')
     donor = api.zstool.Sarc(native)
     files = {path: donor.read(path) for path in donor.names()}
@@ -45,7 +48,7 @@ def build_weapon(raw, tables, resources, api, *, stock=travel.KOKIRI_SWORD, name
         files[model_path] = model_data
         tracked.append(model_path)
     else:
-        if name not in ZELDA_BLADES.values() or stock != travel.MASTER_SWORD:
+        if name not in (*ZELDA_BLADES.values(), *DREAM_BLADES.values()) or stock != travel.MASTER_SWORD:
             raise ValueError(f'Unexpected Zelda magic weapon donor: {name} from {stock}')
         # AtSound dispatches the swing to the weapon actor's SLink user.
         # The private magic actors need no sword whoosh. Leave both retail
@@ -56,6 +59,10 @@ def build_weapon(raw, tables, resources, api, *, stock=travel.KOKIRI_SWORD, name
     # An empty reference is treated as a fallback by the equipment binder.
     # Give all three routes an explicit sheath actor with no visible model.
     weapon = api.byml.loads(files.pop(components['WeaponRef'][1:]))
+    if name in DREAM_BLADES.values():
+        # Match the ordinary young Zelda proxy's reach and bite, but
+        # triple the real attack instead of speeding up damage animations.
+        weapon['BaseAttack'] = type(weapon['BaseAttack'])(weapon['BaseAttack'] * dreams.THREEFOLD_LIGHT)
     hidden = api.fmt.work(api.fmt.actor_path(INVISIBLE_SHEATH))
     weapon.update(SheathName=hidden, ReplaceSheathName=hidden, ReplaceSheathNameBindZ=hidden)
     weapon_path = f'Component/WeaponParam/{name}.game__component__WeaponParam.bgyml'
@@ -141,6 +148,9 @@ def sword_visible(graph, visible):
 
 def refresh(graph, outfits, zelda_head):
     """Fit the live melee slot to the outfit and restore the pouch selection on exit."""
+    from carpenter_construction import CURRENT_BANC
+    import kings_second_helping_dreams as dreams
+
     sword = current_sword(graph)
     idle = graph.dummy()
     settled = graph.native(PLAYER, 'ExecuteEquipmentUserWaitCreationFinishedAll')
@@ -156,7 +166,7 @@ def refresh(graph, outfits, zelda_head):
     restore = graph.native(PLAYER, 'OneShotPlayerEquipDynamicEquipmentFromGameData', EquipmentSlot=SWORD_SLOT)
     restore_stock = graph.sequence(restore, settled, sword_visible(graph, True), graph.write(HIDDEN, False))
     remove = idle
-    for name in (ACTOR, *ZELDA_BLADES.values()):
+    for name in (ACTOR, *ZELDA_BLADES.values(), *DREAM_BLADES.values()):
         remove = graph.select(actor_is(graph, sword, name), restore_stock, remove, hold=True)
     substitute = equip(ACTOR)
     install = graph.select(actor_is(graph, sword, ACTOR), idle, remove, hold=True)
@@ -166,11 +176,26 @@ def refresh(graph, outfits, zelda_head):
 
     selected = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
                             GameDataFullName=travel.EQUIPPED_SWORD)
-    cases = []
+    ordinary_cases, dream_cases = [], []
     for stock, name in ZELDA_BLADES.items():
-        fit = graph.select(actor_is(graph, sword, stock), equip(name), remove, hold=True)
-        cases.append((stock, graph.select(actor_is(graph, sword, name), idle, fit, hold=True)))
-    if_zelda = graph.select(zelda_head, graph.select_text(selected, cases, remove), remove, hold=True)
+        dream = DREAM_BLADES[stock]
+        fit = graph.select(actor_is(graph, sword, dream), equip(name),
+                           graph.select(actor_is(graph, sword, stock), equip(name), remove, hold=True), hold=True)
+        ordinary = graph.select(actor_is(graph, sword, name), idle, fit, hold=True)
+        dream_fit = graph.select(actor_is(graph, sword, dream), idle, equip(dream), hold=True)
+        ordinary_cases.append((stock, ordinary))
+        dream_cases.append((stock, dream_fit))
+    # Give a borrowed move-set even if the player entered without a sword.
+    fallback = DREAM_BLADES[travel.KOKIRI_SWORD]
+    loan = graph.select(actor_is(graph, sword, fallback), idle, equip(fallback), hold=True)
+    ordinary = graph.select_text(selected, ordinary_cases, remove)
+    dream_gear = graph.select_text(selected, dream_cases, loan)
+    current_banc = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
+                                GameDataFullName=CURRENT_BANC)
+    combat_night = graph.select_text(current_banc,
+                    [(dreams.AREAS[name], dream_gear) for name in dreams.COMBAT_ROSTERS], ordinary)
+    mode = graph.select(graph.read(dreams.COMBAT_ACTIVE), combat_night, ordinary, hold=True)
+    if_zelda = graph.select(zelda_head, mode, remove, hold=True)
     child = graph.select(graph.native(PLAYER, 'QueryIsPlayerChild'), if_zelda, if_sheik, hold=True)
     # Do not replace gear while a cutscene owns the player.
     event = graph.native('Area.root', 'QueryIsPlayingMainEvent')
@@ -195,7 +220,7 @@ def outfit_visibility(graph, player_pack, outfits, zelda_worn, main_event):
     proxy = graph.select(actor_is(graph, sword, ACTOR), dagger, restore, hold=True)
     adult = with_adult_sheik(graph, outfits, proxy, restore)
     swords_only = restore
-    for actor in (*SWORDS, *ZELDA_BLADES.values()):
+    for actor in (*SWORDS, *ZELDA_BLADES.values(), *DREAM_BLADES.values()):
         swords_only = graph.select(actor_is(graph, sword, actor), hide, swords_only, hold=True)
     outfit = graph.select(zelda_worn, swords_only, restore, hold=True)
     as_child = graph.select(graph.native(PLAYER, 'QueryIsPlayerChild'), outfit, restore, hold=True)

@@ -23,8 +23,22 @@ NAMES = ('TempleArrival', 'EchoCreated', 'HallArrival', 'HammerStart',
          'AdultDeku', 'DarkLinkHit', 'MegBattle', 'KakarikoBuilt', 'LakeBuilt')
 STALCHILDREN = 'Stalchildren'
 FIX_SEAL = 'FixSeal'
-INDICES = {**dict(zip(NAMES, range(503, 512), strict=True)), STALCHILDREN: 502, FIX_SEAL: 501}
-COMBAT_MESSAGES = {'EchoCreated', 'HammerStart', 'AdultDeku', 'DarkLinkHit', 'MegBattle', STALCHILDREN}
+CASTLE_DINNER = 'CastleDinner'
+CASTLE_NIGHTMARE = 'CastleNightmare'
+CASTLE_ALERT = 'CastleInspectorAlert'
+DESERT_GUARDIAN = 'DesertFountainGuardian'
+# Unpopulated stock entries, with no request nodes in the stock scene logic.
+CASTLE_LINES = {
+    'CastleAppleClue': (428, 'Kit’s by the library. He wanted to see you.'),
+    'CastlePassClue': (429, 'Mae can get Bram to write us a pass.'),
+    'CastleStoresClue': (430, 'Wait for her to turn. Then go!'),
+    CASTLE_DINNER: (431, 'They’re waiting by the throne, Zelda.'),
+}
+INDICES = {**dict(zip(NAMES, range(503, 512), strict=True)), STALCHILDREN: 502, FIX_SEAL: 501,
+           CASTLE_NIGHTMARE: 432, CASTLE_ALERT: 433, DESERT_GUARDIAN: 434,
+           **{key: index for key, (index, _) in CASTLE_LINES.items()}}
+COMBAT_MESSAGES = {'EchoCreated', 'HammerStart', 'AdultDeku', 'DarkLinkHit', 'MegBattle', STALCHILDREN,
+                   CASTLE_NIGHTMARE, CASTLE_ALERT, DESERT_GUARDIAN}
 SEAL_LINE = {
     'en': 'Fix the loose seal!', 'de': 'Erneuere das brüchige Siegel!', 'fr': 'Répare le sceau qui faiblit !',
     'es': '¡Repara el sello debilitado!', 'it': 'Ripara il sigillo indebolito!',
@@ -38,7 +52,7 @@ SPIN_ATTACK = {
     'pl': 'ATAK OBROTOWY!', 'pt': 'ATAQUE GIRATÓRIO!', 'ru': 'АТАКА С ВРАЩЕНИЕМ!',
     'ja': '回転斬り！', 'ko': '회전베기!', 'CNzh': '回旋斩！', 'TWzh': '迴旋斬！',
 }
-SCENES = ('TempleArrival', 'HallArrival', 'AdultDeku', 'KakarikoBuilt', 'LakeBuilt')
+SCENES = ('TempleArrival', 'HallArrival', 'AdultDeku', 'KakarikoBuilt', 'LakeBuilt', *CASTLE_LINES)
 MODULES = {key: f'Logic/HousingNavi_{key}.logic.module.ainb' for key in SCENES}
 LINES = {
     'en': ('So this is the Temple of Light', "The sage heard you!", 'He built all this in one day?!',
@@ -93,6 +107,7 @@ def read_flag(key):
 
 def messages(files, locale):
     from housing_localization import GHOSTS
+    from princess_plan_localization import localize
 
     def native(table, entry):
         labels, texts, *_ = dialogue.message_index(files[table])
@@ -104,8 +119,15 @@ def messages(files, locale):
     meg = meg.removeprefix(titles.get(locale, ''))
     lines = LINES[locale] if locale in LINES else LINES[locale[2:]]
     existing = {label(key): line.format(deku=tree, meg=meg) for key, line in zip(NAMES, lines, strict=True)}
+    story = localize(locale[-2:], 'Navi', {
+        CASTLE_NIGHTMARE: 'Is this... a nightmare?',
+        CASTLE_ALERT: 'She’s looking this way! Quick, hide!',
+        DESERT_GUARDIAN: 'Let Nayru have a word with them.',
+        **{key: wording for key, (_, wording) in CASTLE_LINES.items()},
+    })
     return {**existing, label(STALCHILDREN): SPIN_ATTACK.get(locale, SPIN_ATTACK.get(locale[2:], SPIN_ATTACK['en'])),
-            label(FIX_SEAL): SEAL_LINE.get(locale, SEAL_LINE.get(locale[2:], SEAL_LINE['en']))}
+            label(FIX_SEAL): SEAL_LINE.get(locale, SEAL_LINE.get(locale[2:], SEAL_LINE['en'])),
+            **{label(key): wording for key, wording in story.items()}}
 
 
 def update_registry(binary, paths, api):
@@ -151,8 +173,10 @@ def add_parameters(maps, resource, raw, api):
                     IsSetReadFlagIfNoRequest=False, IsSetReadFlagIfDestruction=False)
         if combat:
             data.update(IsCancelAtEnemyAttention=False, IsIgnoreInterval=True)
-        if key == FIX_SEAL:
+        if key == FIX_SEAL or key in CASTLE_LINES:
             data['IsIgnoreInterval'] = True
+        if key in CASTLE_LINES:
+            data['IsDisplayDuringAttention'] = True
         files[path] = api.byml.dumps(data)
         resource.need(path, max(resource.get(PILLAR), len(files[path])) + 4096)
     registry = raw(REGISTRY)
@@ -220,6 +244,15 @@ def compile_scenes(romfs, destination):
             built = combine(either, first, second)
             wants_comment = combine(both, wants_comment, built)
 
+        if key in CASTLE_LINES:
+            _, _, _, required, before = castle_cues()[key]
+            for point in required:
+                wants_comment = combine(both, wants_comment, get(point))
+            for point in before:
+                reached = get(point)
+                not_yet = combine(both, reached, reached, output='False')
+                wants_comment = combine(both, wants_comment, not_yet)
+
         anchor = logic.add_node(graph, donor['Nodes'][1])
         anchor.update(Queries=[], Plugs={})
         anchor['Properties']['String'][0]['Default Value'] = ANCHOR
@@ -242,6 +275,18 @@ def compile_scenes(romfs, destination):
         (destination / Path(path).name).write_bytes(data)
 
 
+def castle_cues():
+    from castle_bedroom import WAKE as CASTLE_WAKE
+    import kings_second_helping as q
+
+    return {
+        'CastleAppleClue': (q.TIME2, q.actor('Kit'), 'Kit', (q.STARTED,), (q.PUMPKIN_CLUE, q.PLAN)),
+        'CastlePassClue': (q.TIME3, q.actor('Bram'), 'Bram', (q.PUMPKIN,), (q.PASS,)),
+        'CastleStoresClue': (q.TIME3, q.patrols.ACTORS['Vara'], 'Vara', (q.patrols.SPICE,), (q.STEW,)),
+        CASTLE_DINNER: (q.TIME4, 'StartPos', CASTLE_WAKE, (q.FEAST,), (q.AUDIENCE,)),
+    }
+
+
 def add_scenes(village, lake, resource, raw, scene_path, api):
     from adult_world import FIELD, KAKARIKO
     from community_hall import AREA, ARRIVAL as HALL_START
@@ -255,7 +300,8 @@ def add_scenes(village, lake, resource, raw, scene_path, api):
                 ((lake,), (AREA,), 'HallArrival', 'StartPos', HALL_START),
                 ((village, lake), (DEKU,), 'AdultDeku', 'StartPos', 'Entrance'),
                 ((village,), KAKARIKO, 'KakarikoBuilt', 'StartPos', 'HitTargetStartPos'),
-                ((lake,), (FIELD,), 'LakeBuilt', cauldron['actor'], None))
+                ((lake,), (FIELD,), 'LakeBuilt', cauldron['actor'], None),
+                *(((lake,), (area,), key, donor, name) for key, (area, donor, name, _, _) in castle_cues().items()))
     for editions, areas, key, donor, name in settings:
         module = MODULES[key]
         binary = (talk.ASSETS / Path(module).name).read_bytes()
@@ -271,7 +317,8 @@ def add_scenes(village, lake, resource, raw, scene_path, api):
                 source, = [a for a in movement['Actors'] if a['Gyaml'] == donor and a.get('Name') == name
                            and (key != 'LakeBuilt' or a['Hash'] == cauldron['hash'])]
                 used, srts = identity((scene, movement))
-                anchor = place(scene, 'DestinationAnchor', f'{area}/{ANCHOR}', source['Translate'], [0.] * 3,
+                suffix = '/' + key if key in CASTLE_LINES and key != CASTLE_DINNER else ''
+                anchor = place(scene, 'DestinationAnchor', f'{area}/{ANCHOR}{suffix}', source['Translate'], [0.] * 3,
                                [1.] * 3, used, srts, api)
                 groups = scene.setdefault('AiGroups', [])
                 id_ = api.windmill_elevator.fresh_id(f'{area}/{label(key)}', used)

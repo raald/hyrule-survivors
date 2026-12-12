@@ -1,7 +1,8 @@
-/dist/
+# The public repository contains installer sources only.
+*.bfres
+*.zs
+*.ainb
+*.bfevfl
 __pycache__/
-*.py[cod]
-/.venv/
-/.DS_Store
-/lookup-src/
-/lookup-scr/
+*.pyc
+/dist/

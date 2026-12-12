@@ -192,6 +192,8 @@ def add_arrivals(raw, resource, scene_path, api, archery, ferry, courtyard, well
 
 def add_events(maps, resource, api, speaker_pages, event_donors, *, additional_flows=()):
     from light_temple_finale import ESCAPE
+    from castle_bedroom import register_event_dependencies
+    import kings_second_helping as kings
 
     registrations = {
         flow.WELL_ARRIVE: 'FaroreWindArrive',
@@ -230,6 +232,9 @@ def add_events(maps, resource, api, speaker_pages, event_donors, *, additional_f
                     row['EventBaseSetting'] = rows['FaroreWindArrive']['EventBaseSetting']
             elif name in speakers:
                 row.pop('SubFlowList', None)
+            register_event_dependencies(name, row, rows[donor], path)
+            if path != talk.SETTINGS:
+                kings.register_event_dependencies(name, row, rows[donor])
             if name in rows:
                 raise ValueError(f'Event already exists in {path}: {name}')
             rows[name] = row
@@ -242,6 +247,7 @@ def add_events(maps, resource, api, speaker_pages, event_donors, *, additional_f
 
 def add_text(maps, resource, api, speaker_pages, lake_speakers):
     import community_hall
+    import inside_hyrule_castle
     import organ_room_explore
     import housing_localization as localized
     import lake_cucco_companion
@@ -262,7 +268,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         pages if isinstance(pages, dict) else talk.pages_table(pages)) for actor, pages in speaker_pages.items()}
     intro = f'{talk.message_file(carpenter_tent.INTRO)}.msbt'
     private_tables[intro] = dialogue.make_message_table({'Relocated': carpenter_tent.LINE})
-    for journal in mission.MISSIONS.values():
+    for journal in mission.registered_journals():
         private_tables[journal.message_path] = dialogue.make_message_table(journal.messages())
     # These speaker tables are present in the archived child overlays.
     # Replace them in the combined adult build, alongside the quest text.
@@ -294,20 +300,24 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         for name, labels in additions.items():
             if name == community_hall.LOCATION_MESSAGES:
                 titles = light_temple.LOCATION_TITLES
-                labels = labels | {light_temple.LOCATION: titles.get(language, titles['en'])}
+                labels = labels | {light_temple.LOCATION: titles.get(language, titles['en']),
+                                   inside_hyrule_castle.AREA: inside_hyrule_castle.title(language),
+                                   **inside_hyrule_castle.kings.map_labels(language)}
             files[name] = dialogue.append_message_labels(files[name], labels)
         files[dialogue.POUCH_MESSAGES] = pond_prize.update_bag_captions(files[dialogue.POUCH_MESSAGES], dialogue)
         files.update(replacements)
         if private_tables.keys() & files.keys():
             raise ValueError('Private dialogue would replace an existing message table')
         files.update(private_tables)
+        story = inside_hyrule_castle.kings
+        files[story.JOURNAL.message_path] = dialogue.make_message_table(story.journal_messages(language))
         locale = Path(path).name.split('.')[0]
         files[navi_balloon.CHAT] = dialogue.append_message_labels(
             files[navi_balloon.CHAT], navi_balloon.messages(files, locale))
         files[fairy_waystone.MESSAGE] = dialogue.make_message_table(fairy_waystone.messages(language))
         sites = (pond_playarea.messages(language) | pond_tower.messages(language)
                  | light_temple.messages(language, locale=locale) | mansion_garden.messages(language)
-                 | organ_room_explore.messages(language))
+                 | organ_room_explore.messages(language) | inside_hyrule_castle.messages(language))
         sites[kakariko_gate_greeting.FLOW] = kakariko_gate_greeting.messages(language)
         sites[lake_cucco_companion.ACTOR] = lake_cucco_companion.messages(locale)
         for speaker, pages in sites.items():
@@ -317,6 +327,10 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         names = {pond_playarea.HOST + '_Name': pond_playarea.host_name(language),
                  pond_tower.HOST + '_Name': pond_tower.host_name(language),
                  mansion_garden.zelda.LINK + '_Name': mansion_garden.zelda.LINK_NAME.get(language, 'Link')}
+        names.update(inside_hyrule_castle.visitors.names(language))
+        names.update(story.names(language))
+        kitchen = inside_hyrule_castle.kitchen
+        names[kitchen.COOK + '_Name'] = kitchen.TEXT.get(language, kitchen.TEXT['en'])[0]
         files[localized.NPC_NAMES] = dialogue.append_message_labels(files[localized.NPC_NAMES], names)
         for name, size in before.items():
             delta[name] = max(delta[name], len(files[name]) - size)
@@ -633,6 +647,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
         fire_chest, test_pedestals, well_encounter, extra_speaker_pages, waystone_config, event_donors):
     """Put the quest into both compatible Longshot packages."""
     import community_hall
+    import inside_hyrule_castle
     import organ_room_explore
     import mansion_garden
     import pond_prize
@@ -807,6 +822,19 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
     stock_records = api.zstool.Byml(stock_game_data).root['Data']['BoolExp']
     stock_expressions = {entry['Hash'] for entry in stock_records}
     schedule_expressions = {lake_epona.PONY_AT_RANCH: lake_epona.ranch_expression(stock_records)}
+    schedule_expressions[inside_hyrule_castle.royal_entry.PRESENCE] = inside_hyrule_castle.royal_entry.expression()
+    royal = inside_hyrule_castle.royal_entry
+    kings = inside_hyrule_castle.kings
+    active_outing = [(0, flags.name_hash(kings.STARTED)), (0, flags.name_hash(kings.OUTSIDE)), (3,)]
+    quest_grounds = [*royal.expression(), *active_outing, (3,)]
+    delivery_day = [*quest_grounds, (0, flags.name_hash(kings.BACKSTEP)), (3,),
+                    (0, flags.name_hash(kings.PREPARATION)), (5,), (3,)]
+    schedule_expressions.update(kings.plan.expressions())
+    schedule_expressions[kings.QUEST_GROUNDS] = quest_grounds
+    schedule_expressions[kings.DAY_ONE_DELIVERIES] = delivery_day
+    schedule_expressions[kings.PUMPKIN_WINDOW] = [*delivery_day, (0, flags.name_hash(kings.PUMPKIN)), (5,), (3,)]
+    schedule_expressions[kings.HEDGE_GATE_WINDOW] = [*royal.expression(), *active_outing, (5,), (3,)]
+    schedule_expressions[royal.ESCORT_LINK] = royal.escort_story_expression()
     schedule_expressions[lake_cucco_companion.FIELD_PRESENCE] = [
         *flags.lab_medallion_terms('Spirit'), (0, flags.name_hash(lake_cucco_companion.FOLLOWING)), (4,)]
     for guard, pages in guard_dialogue.items():
@@ -866,8 +894,9 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                                           light_temple.combat.phantom.HIT_STREAK,
                                           *mansion_garden.finale.AMMO_STOCK.values(),
                                           *mansion_garden.zelda.outfit_state.TRANSIENT_INTS, lake_cucco_companion.RIDING_GEAR),
-                          defeat_counters=pond_round.DEFEAT_KEYS,
-                          locations=(hall_area, mansion_garden.AREA, light_temple.LOCATION),
+                          defeat_counters=(*pond_round.DEFEAT_KEYS, *kings.dreams.SKELETON_ACTORS.values(),
+                                           *kings.plan.DEFEAT_ACTORS),
+                          locations=(hall_area, mansion_garden.AREA, light_temple.LOCATION, inside_hyrule_castle.AREA),
                           independent_flags=(flags.HALL_CLOCK_SHIFTED, *light_temple.SAVED_FLAGS,
                                              *mansion_garden.sages.FLAGS, light_temple.combat.PHANTOM.flag,
                                              *light_temple.realm.LEGACY_FLAGS, *light_temple.PROGRESS_FLAGS,
@@ -891,7 +920,18 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                                                                     lake_epona.RETIRED_LAKE_FLAG,
                                                                     sheik_blade.HIDE_MASTER_SHEATH))
                           + ((lake_cucco_companion.FOLLOWING, None),)
-                          + tuple((name, lake_cucco_companion.FLAG_DONOR) for name in lake_cucco_companion.TRANSIENT_FLAGS))
+                          + tuple((name, lake_cucco_companion.FLAG_DONOR) for name in lake_cucco_companion.TRANSIENT_FLAGS)
+                          + ((inside_hyrule_castle.VISITED, None),)
+                          + tuple((name, None) for name in inside_hyrule_castle.kitchen.SAVE_FLAGS)
+                          + ((inside_hyrule_castle.bedroom.READY, light_temple.echo.FLAG_DONOR),)
+                          + tuple((name, None) for name in kings.OLD_SAVED_FLAGS)
+                          + ((inside_hyrule_castle.bedroom.SONG_GLOW, light_temple.echo.FLAG_DONOR),)
+                          + tuple((name, None) for name in kings.NEW_SAVED_FLAGS)
+                          + ((inside_hyrule_castle.bed_glow.PRESENTING, light_temple.echo.FLAG_DONOR),
+                             (kings.dreams.COMBAT_REVEAL, light_temple.echo.FLAG_DONOR))
+                          # Match the guardians' unsaved defeat counters. The echo
+                          # template survives loading another save in the same process.
+                          + tuple((key, shadow_ferry.DEPARTURE_FLAG) for key in kings.plan.TRANSIENT))
     files.update({FLOW: (talk.ASSETS / flow.ASSET).read_bytes(), flags.PATH: game_data,
                   construction.ON_LOAD: (talk.ASSETS / flow.ARRIVAL_SEQUENCE).read_bytes(),
                   prototype.POUCH_ACTOR_INFO: registry})
@@ -916,7 +956,9 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                             additional_flows=(fortress_visit.CHILD_CAPTAIN,
                                               *arrivals, *light_temple.FLOWS,
                                               *community_hall.FLOWS, *mansion_garden.FLOWS,
-                                              *organ_room_explore.FLOWS)))
+                                              *organ_room_explore.FLOWS, *inside_hyrule_castle.FLOWS,
+                                              *inside_hyrule_castle.kings.SYSTEM_FLOWS,
+                                              *inside_hyrule_castle.royal_entry.PACK_ACTORS)))
     lake['report']['carpenter_prototype']['dialogue'] = prototype.ADULT_CAMP_PAGES['lake']
     lake_speakers = [lake['report'][name] for name in ('mask_hint_man', 'itchy_woman', 'wounded_soldier')]
     files.update(add_text(l_maps, resource, api, speaker_pages, lake_speakers))

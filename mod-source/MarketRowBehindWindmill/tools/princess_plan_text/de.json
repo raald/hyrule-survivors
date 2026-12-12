@@ -1,0 +1,577 @@
+{
+  "Mare": {
+    "Comfort1": "Braves Mädchen. Etwas Schlimmes muss passiert sein. Du würdest Vater nie zurücklassen."
+  },
+  "Kit": {
+    "Spice1": "Robert gab Euch einen Pass? Gut. Hier sind Hannes’ Gewürze. Die Gerudo haben mich damit zweimal zurückgeschickt.",
+    "Spice2": "Schaut eine her, versteckt Euch hinter einer Säule, bis sie sich abwendet. Der Pass ist für die Küchenwache.",
+    "GotSpice1": "Du hast das Gewürzpäckchen erhalten!",
+    "SpiceAgain1": "Habt Ihr das Päckchen noch? Vorsicht an den Ecken vor und hinter dem Thronsaal. An beiden steht eine Wache.",
+    "NeedPass1": "Fragt erst Mae im Thronsaal. Ohne ihr Wort stellt Robert keinen Pass aus. Die Gewürze bleiben hier.",
+    "NeedBram1": "Mae ist einverstanden? Holt den Pass bei Robert am großen Tor. Ich warte hier mit Hannes’ Gewürzen.",
+    "Delivered1": "Wie seid Ihr an allen vieren vorbeigekommen, ohne zu niesen? Ich kam nur bis zur ersten Säule.",
+    "Warning1": "Hannes bat mich, einen Kürbis zu markieren. Ich ritzte die Schale ein. Noch ehe ich das Messer ablegte, war der Schnitt zu.",
+    "0001": "Du hast nichts gegessen.",
+    "Warning3": "Nein, Prinzessin. Der Mann vom See hat ihn mitgenommen. Er ist beim Sofa in der Bibliothek.",
+    "Warning4": "Mir geht’s gut. Ihr saht aus, als müsstet Ihr das hören.",
+    "0002": "Das musste ich.",
+    "WarningAgain1": "Der Schnitt schloss sich, ich schwör’s. Fragt den Forscher beim Sofa in der Bibliothek.",
+    "Safe1": "Hannes sagt, beim nächsten tut’s auch eine Schnur.",
+    "Library1": "Meine kleine Schwester macht die Ketten der Zugbrücke nach. Ich trage sie über jede Pfütze der Stadt. Ich bin die Brücke.",
+    "Feast1": "Morgen zeig ich meiner Schwester, wie die Zugbrücke hochgeht. Kommt Ihr mit? Dann seid Ihr mal die Brücke.",
+    "0003": "Sehr gern.",
+    "Home1": "Ihr seid zurück! Ich musste meiner Schwester versprechen, dass Ihr diesmal die Zugbrücke seid. Habt Ihr kräftige Arme?"
+  },
+  "Scientist": {
+    "Early1": "Hört erst Kits Bericht, dann meinen. Fragt ihn am Eingang der Bibliothek nach dem Kürbis.",
+    "Deduction1": "Was ist laut Kit mit dem Schnitt im Kürbis passiert?",
+    "Wrong1": "Warum kam er dann zu mir gerannt? Denkt an den Moment, als er das Messer weglegte.",
+    "Warning1": "Gut, dass ich ihn verbrannt habe. Er wuchs auf verfluchten Feldern jenseits Hyrules. Selbst die Kerne tragen den Fluch.",
+    "0001": "Er war fürs Ragout.",
+    "Warning3": "Kochen hilft nichts. Eine Familie teilte sich abends einen Topf. Morgens war keiner mehr da, um die Ernte einzubringen.",
+    "0002": "Wann kam er an?",
+    "Warning5": "Gestern früh. Das Obst lag draußen ums Eck am Schlosstor. Heute habe ich vorsichtshalber alles verbrannt.",
+    "Warning6": "Gestern... Zelda, wenn wir einen Tag zurückreisen, kommen wir noch vor dem Feuer an.",
+    "0003": "Also vor dem Frühstück.",
+    "Repeat1": "Von der gestrigen Lieferung ist nichts übrig. Schließt sich je wieder ein Schnitt so, lasst die Finger von den Kernen.",
+    "Home1": "Prinzessin! Ein Glas Wasser aus dem See. Haltet es gegen das Licht. Seht Ihr, wie viel Leben hineinpasst?",
+    "0101": "Er wuchs wieder zu.",
+    "0102": "Er blieb offen."
+  },
+  "Eda": {
+    "Warning1": "Euer Pferdebuch ist gerettet. Der Forscher sitzt beim Sofa. Er hat mir versprochen, dass für heute Schluss ist mit dem Feuer.",
+    "Deliveries1": "Sie haben alle meine Karten mitgenommen. Sogar die, die Ihr mit sechs gezeichnet habt.",
+    "0001": "Mit dem Seeungeheuer.",
+    "Deliveries3": "Genau die. Sie suchen Euren Vater, Liebes. Heute lacht keiner über ein Seeungeheuer.",
+    "Feast1": "Ich fand die Karte, die Ihr mit sechs gezeichnet habt. Euer Vater liebte das Seeungeheuer. Ganz sein Onkel, meinte er.",
+    "Home1": "Willkommen daheim, Liebes. Im Pferdebuch liegt noch Euer Lesezeichen. Das Band ist schon ganz dünn."
+  },
+  "Len": {
+    "Deliveries1": "Seit Tagesanbruch flicke ich Stiefel. Die Reiter Eures Vaters laufen die Sohlen schneller durch, als ich nähen kann.",
+    "0001": "Sie suchen zu Fuß.",
+    "Deliveries3": "Jeden Graben. Seine Stute stand bei den Obstkisten. Zum Haupttor raus, dann an der Mauer entlang um die Ecke.",
+    "Feast1": "Der halbe Saal trägt meine Schuhe. Am Klang der Absätze höre ich, wer gerade tanzt.",
+    "Home1": "Diese Schritte kenne ich doch! Kommt her, Prinzessin. Zeigt mal, was von den Sohlen noch übrig ist."
+  },
+  "Mae": {
+    "Mare1": "Ich sortierte draußen Äpfel, da stupste mich etwas an die Schulter. Eures Vaters Stute, frech wie immer.",
+    "0001": "Ganz allein.",
+    "Mare3": "Ich hatte Eurem Vater schon eine gute Minute lang die Apfelpreise erklärt, bevor ich auf die Idee kam, aufzusehen.",
+    "Mare4": "Talons Obst steht noch draußen, an der Mauer gleich ums Eck. Morgen lasse ich es hereinholen.",
+    "Found1": "Zwei Äpfel liegen für morgen bereit. Bringt sie ihn heim, bekommt sie beide.",
+    "Approval1": "Ganondorf ließ heute früh fragen, ob Ihr ihn morgen anstelle Eures Vaters empfangt.",
+    "0002": "Wir haben nichts gesagt.",
+    "Approval3": "Dass der König vermisst wird? Nein. Ich schrieb die Einladung selbst. Darin steht, Euer Vater empfängt ihn.",
+    "0003": "Ich mache es.",
+    "Approval5": "Dann am Thron. Sobald er den Eid geleistet hat, könnt Ihr mir den Rest überlassen.",
+    "0004": "Lass mich ihn bedienen.",
+    "Approval7": "Ihr wollt auch beim Essen helfen? Gut. Sagt Robert, ich bin einverstanden. Er schreibt Euch einen Küchenpass.",
+    "Report1": "Da seid Ihr ja. Wie lief es bei Hannes?",
+    "0005": "Sein Ragout ist fertig.",
+    "Report3": "Noch etwas, Liebes. Wenn wir bis morgen Abend nichts hören... soll ich für Euren Vater mitdecken?",
+    "0006": "Gleich neben mir.",
+    "Report5": "Darum kümmere ich mich selbst. Nun geht schon. Wir sehen uns morgen am Thron.",
+    "Reported1": "Euer Vater sitzt neben Euch. Robert setzt mir keinen anderen dorthin.",
+    "ApprovalAgain1": "Robert steht am Haupttor. Sagt ihm, Ihr dürft in der Küche helfen. Ich erlaube es.",
+    "PassIssued1": "Kit ist mit Hannes’ Gewürzen zurück in der Bibliothek, zwischen den Regalen. Holt sie vor dem Gang zur Küche.",
+    "Carrying1": "Durch Festsaal und Vorratskammer direkt zu Hannes. Gebt auf die Gerudo acht, Liebes.",
+    "Feast1": "Ich hielt Eurem Vater den Platz frei. Robert wollte den Stuhl wegnehmen. Ein einziges Mal.",
+    "Home1": "Da seid Ihr ja, Liebes! Ständig fand ich Gründe, am Tor vorbeizugehen. Darf ich Euch drücken?"
+  },
+  "Bram": {
+    "First1": "Dreimal habe ich die Sitzordnung gemacht. Jedes Mal bleibt ein Stuhl übrig.",
+    "0001": "Zähl dich mit, Robert.",
+    "First3": "Ach. Daran liegt’s. Ich bin so ans Stehen gewöhnt.",
+    "Early1": "Mit Maes Zustimmung kann ich Euch einen Küchenpass ausstellen. Fragt sie im Thronsaal, zur Bibliothek hin.",
+    "Pass1": "Mae hat Ja gesagt? Ausgezeichnet. Hier ist Euer Küchenpass.",
+    "Pass2": "Spart Euch einen Weg. Holt erst die Gewürze bei Kit zwischen den Bücherregalen. Dann zeigt den Pass an der Küchentür.",
+    "Pass3": "Und schont das Kleid, Prinzessin.",
+    "0002": "Das ist waschbar.",
+    "GotPass1": "Du hast den Küchenpass erhalten!",
+    "FetchFirst1": "Kit hat die Gewürze in der Bibliothek. Spart Euch den zweiten Weg, Prinzessin.",
+    "PassAgain1": "Die Wache steht in der Vorratskammer vor der Küche. Zeigt ihr Euren Pass.",
+    "Admitted1": "Hinter der Vorratskammer ist Hannes’ Küche. Geht nur. Als ich zuletzt einen Deckel hob, hat er mich rausgejagt.",
+    "Ready1": "Das duftet! Weiß Mae schon Bescheid? Sie läuft noch ein Loch in den Teppich.",
+    "Finished1": "Diesmal musste ich auf Maes Geheiß zuerst meinen eigenen Namen aufschreiben.",
+    "Expecting1": "Ich halte Euch einen Platz frei, Prinzessin. Er wartet am Thron.",
+    "Feast1": "Nun sitze ich beim eigenen Fest und stehe ständig auf, um zu sehen, ob mir etwas fehlt.",
+    "Home1": "Prinzessin! Ein Gedeck mehr fürs Abendessen. Eigentlich zwei. Ich habe mich schon wieder vergessen."
+  },
+  "PantryGuard": {
+    "Closed1": "Der Flügel bleibt bis morgen zu. Robert zählt noch Stühle. An Pässe hat er bestimmt noch gar nicht gedacht.",
+    "Admit1": "Roberts Siegel. Herein! Die Prinzessin selbst hilft beim Essen. Das glauben mir meine Mädchen nie.",
+    "Admitted1": "Nur herein, Prinzessin. Hannes erwartet Euch.",
+    "GetSpice1": "Ich halte die Küche offen. Kit musste mit den Gewürzen zurück in die Bibliothek. Sucht zwischen den Regalen.",
+    "NoPass1": "Die Pässe stellt Robert aus. Ohne einen davon darf ich die Küche nicht einmal für Euch öffnen.",
+    "Feast1": "Hannes hat alles im Griff. Viel Vergnügen, Prinzessin.",
+    "Home1": "Willkommen daheim! Meine Mädchen werden fragen, was Ihr gesagt habt. Könntet Ihr jede mit Namen grüßen?"
+  },
+  "Toma": {
+    "First1": "Als ich hereinkam, hatte ich zwei Kekse, Prinzessin.",
+    "0001": "Ich war ganz leise.",
+    "First3": "Ich weiß. Deshalb brachte ich zwei mit.",
+    "Agree1": "Ah, meine Gewürze! Robert sagt, Ihr bedient Ganondorf. Hier ist eine Schürze. Die schleift wohl am Boden.",
+    "0002": "Binde sie höher.",
+    "Agree3": "So. Womit wollt Ihr anfangen?",
+    "0003": "Mit Ganondorfs Ragout.",
+    "Agree5": "Ein eigener Topf für ihn? Dann würzt Ihr den kleinen. Aus meinem bekommen alle anderen.",
+    "FindPumpkin1": "Wir brauchen erst die Kürbiskerne, Prinzessin.",
+    "FindSpice1": "Die Kerne habt Ihr. Kit hat meine Gewürze in der Bibliothek. Vorsicht vor den Gerudo auf dem Rückweg.",
+    "Private1": "Der kleine Topf ist nur für Ganondorf. Zelda... wenn du die Kerne hineingibst, erlebt er den Morgen nicht mehr.",
+    "Commit1": "Ich habe die Kürbiskerne in sein Ragout getan.",
+    "Commit2": "Ich bleibe bei dir. Komm, Mae wartet im Thronsaal.",
+    "KeepStew1": "Der Deckel bleibt drauf. Sagt Ihr Mae, dass alles bereit ist? Sie ist im Thronsaal.",
+    "Covered1": "Geht nur, Prinzessin. Den Abwasch schaffe ich allein.",
+    "BeforeServing1": "Eure Schale steht seiner gegenüber. Eure ist aus meinem Topf. Seine ist die einzige aus Eurem.",
+    "Feast1": "Hängt die Schürze auf, Prinzessin. Den Rest mache ich.",
+    "Home1": "Endlich zurück! Zwei Kekse liegen zum Abkühlen da. Fehlt gleich einer, weiß ich, Ihr seid wirklich zu Hause.",
+    "0101": "Kerne hineingeben.",
+    "0102": "Noch nicht."
+  },
+  "Nima": {
+    "Inspection1": "Euer Verwalter wollte die Bank für mich versetzen lassen. Ich fragte, wer darunter steckt. Seitdem schweigt er."
+  },
+  "Suri": {
+    "Inspection1": "Der Koch schickte einen Jungen mit einer zugedeckten Schüssel. Leer. Er wollte sehen, ob ich nachsehe."
+  },
+  "Vara": {
+    "Inspection1": "Hauptfrau Vara, Prinzessin. Mein König will vor seiner Ankunft jede Tür geprüft wissen. Ihr empfangt ihn morgen?",
+    "0001": "An Vaters Stelle.",
+    "Inspection3": "Dann morgen am Thron. Bis dahin kommt hier kein Päckchen durch. Einen Burschen schickten wir schon zweimal zurück.",
+    "Audience1": "Geht nur. Er wartet auf Eure Audienz, Prinzessin.",
+    "Feast1": "Den ganzen Tag bewache ich Türen. Wenn heute Abend nichts mehr passiert, habe ich meine Arbeit getan."
+  },
+  "Zali": {
+    "Inspection1": "Ist hinter jedem Regal ein Gang oder nur hinter dem, wo es zieht?",
+    "0001": "Nur ein loser Stein.",
+    "Inspection3": "Gut. Eine Tür weniger. Sagt dem Jungen mit den Gewürzen, hinter einem Stuhl sehe ich ihn immer noch.",
+    "Feast1": "Ich dachte, Eure Wache freut sich über die offenen Türen. Er sagt, jetzt muss er auf noch mehr aufpassen."
+  },
+  "HallGuard": {
+    "AtStores1": "Zur Küche durch die Vorratskammer, Prinzessin. Zum Thronsaal zurück durch den Festsaal.",
+    "First1": "Nichts Neues, Prinzessin. Wir lassen die Lampen in den Fenstern brennen, damit der König heimfindet.",
+    "Deliveries1": "Sie suchen jetzt jenseits des Flusses. Etwas frische Luft würde Euch vielleicht guttun, Prinzessin.",
+    "Prep1": "Robert hat eine Wache vor der Küche aufgestellt. Zeigt dort Euren Pass.",
+    "Feast1": "Noch keine Nachricht vom König. Ganondorf kniet vor dem Thron, Prinzessin. Schon eine ganze Weile.",
+    "Dinner1": "Er ging zum Festsaal voraus. Zweimal sah er zu dem Fenster zurück.",
+    "Quiet1": "Ein schöner Abend, Prinzessin. Ich höre die Frösche im Hof.",
+    "Home1": "Schön, Euch zu sehen! Für Euch brannte immer ein Licht im Fenster. Ich sage der Nachtwache Bescheid."
+  },
+  "Holt": {
+    "Greeting1": "Willkommen zurück, Prinzessin! Das ganze Schloss hat auf dieses Tor gelauscht.",
+    "Deliveries1": "Die Stute des Königs fraß Talons Äpfel. Folgt der Mauer um die Ecke. Das Obst liegt bei den Kisten.",
+    "Search1": "Wir waren die ganze Nacht unterwegs. Ich wünschte, ich hätte bessere Nachrichten. Am Fluss verloren sogar die Hunde seine Spur.",
+    "Inspection1": "Vara fragte, wie viele von uns während der Suche hierbleiben. Ich sagte, Rechnen sei nie meine Stärke gewesen.",
+    "Feast1": "Ein frisches Pferd steht gesattelt bereit. Finden sie Euren Vater, wisst Ihr es, ehe die Glocke läutet."
+  },
+  "GateGuard": {
+    "Greeting1": "Schön, dass Ihr wieder da seid! Vorsicht, die Stufe. Heute früh hat’s den Hauptmann erwischt.",
+    "Deliveries1": "Wir fragten heute früh jeden Reiter. Niemand hat Euren Vater fortreiten sehen.",
+    "Search1": "Kein Wort in der Stadt. Wenn jemand fragt, ist der König auf der Jagd. Gäb ich doch einen Monatssold, wenn’s wahr wäre.",
+    "Inspection1": "Eine Gerudo fragte, wo das Pferd des Königs hereinkam. Ich dachte, nur die Wache wüsste davon.",
+    "Feast1": "Nach dem letzten Gast sollen wir schließen, sagt der Hauptmann. Holt und ich finden, einer fehlt noch."
+  },
+  "Tess": {
+    "Call1": "Ich habe nach der Stute gepfiffen. Zweimal kurz, einmal lang. Genau wie Euer Vater.",
+    "0001": "Du bist zu gut, Tess.",
+    "Call3": "Ihr meint... oh! Der letzte Ton ist bei ihm zu tief. Ich versuch’s.",
+    "Watch1": "Ich pfiff wie Euer Vater, den letzten Ton zu tief. Die Stute kam sofort. Dann sah sie über meine Schulter.",
+    "Feast1": "Sie wünschen den Königsmarsch. Bis er da ist, spiele ich etwas anderes. Er pfeift so gern mit.",
+    "Home1": "Prinzessin! Zweimal kurz, einmal lang. Habt Ihr mich nach Euch pfeifen hören?"
+  },
+  "Lysa": {
+    "Feast1": "Orla hat mir für heute Goldborte in den Kragen genäht. Hätte sie die doch außen angenäht.",
+    "Home1": "Zum Glück seid Ihr wieder da! Kratzt Ihr mich zwischen den Schulterblättern? Etwas weiter links..."
+  },
+  "Orla": {
+    "Feast1": "Seht nur Lysa. Sie fasst den ganzen Abend an ihren Kragen. Ich wusste, er würde ihr gefallen.",
+    "Home1": "Dreht Euch mal, Prinzessin. Ihr seid gewachsen! Wie schön, endlich wieder einen Saum auszulassen."
+  },
+  "Pell": {
+    "Feast1": "Sie versprach mir den nächsten Tanz. Vor drei Tänzen. Ich glaube, die beiden hören nicht, wenn die Musik aufhört.",
+    "Home1": "Gerade rechtzeitig! Der erste Tanz gehört Euch, Prinzessin. Schont meine Zehen, ja?"
+  },
+  "Noll": {
+    "Feast1": "Ich höre ständig Pferde auf der Straße. Dabei klopft nur Len mit dem Fuß den Takt.",
+    "Home1": "Ich hörte das Tor und rannte bis hierher. Seht nur, ganz außer Atem. Willkommen daheim!"
+  },
+  "Sela": {
+    "Feast1": "Wie konnten sie ihn nur reinlassen?\nDieser blöde schöne Ganondorf.",
+    "Home1": "Prinzessin! Ich wollte kein Aufhebens machen. Ach, kommt her. Lasst Euch anschauen."
+  },
+  "Impa": {
+    "Feast1": "Zwei Reiter warten an der Zugbrücke. Wenn sie deinen Vater finden, kommen sie sofort zu mir.",
+    "Feast2": "Komm mal her, Kind. Lass dich ansehen.",
+    "Home1": "Willkommen daheim, Kind. Setz dich ein wenig zu mir. Wenn du so weit bist, erzählst du mir, wo du warst."
+  },
+  "Audience": {
+    "Welcome1": "Ich, Ganondorf, König der Gerudo, schwöre dem König von Hyrule die Treue...",
+    "Welcome2": "...solange er auf diesem Thron sitzt.",
+    "0001": "Der Thron ist leer.",
+    "Welcome4": "In der Tat.",
+    "Welcome5": "Wer hat Euch gesagt, dass mein Vater verschwunden ist?",
+    "Welcome6": "Glaubtet Ihr, man könne nur von einer Seite durch das Fenster sehen, Prinzessin?",
+    "0002": "Ihr habt uns gesehen.",
+    "Welcome8": "Euch und einen Jungen mit grüner Mütze. Sollen meine Wachen ihn herbringen?",
+    "0003": "Lasst ihn in Ruhe.",
+    "Welcome10": "Na also. Einen Moment lang dachte ich, Ihr hättet keine Angst vor mir.",
+    "Welcome11": "Erhebt Euch, Ganondorf. Der Platz meines Vaters beim Essen ist vergeben. Ihr sitzt mir gegenüber."
+  },
+  "Ganondorf": {
+    "Dinner1": "Ihr habt Eurem Vater einen Platz freigehalten, wie ich sehe.",
+    "0001": "Bis er heimkehrt.",
+    "Dinner3": "Ich könnte einige meiner Wachen aussenden, ihn zu suchen.",
+    "Dinner4": "Ihr könntet mir sagen, wohin ich meine schicken soll.",
+    "Dinner5": "Als Junge ging ich mit meiner Mutter zwei Tage zu Fuß, um Wasser zu holen.",
+    "Dinner6": "Ich dachte, so weit ist es eben bis zum Wasser.",
+    "Dinner7": "Dann brachte Euer Vater mich hierher. Das Erste, was er mir zeigte, war sein Springbrunnen.",
+    "Dinner8": "Darin ließ ich Schiffchen schwimmen. Nussschalen mit Blättern als Segeln.",
+    "Dinner9": "Ich bat ihn, diesseits des Passes einen Brunnen graben zu dürfen.",
+    "Dinner10": "Er sagte Nein. Dann schenkte er mir einen Silberbecher, und wir tranken auf den Frieden zwischen unseren Völkern.",
+    "Dinner11": "Es war falsch von ihm, Euch das abzuschlagen.",
+    "Dinner12": "Gewährt Ihr mir also meinen Brunnen, kleine Königin?",
+    "Dinner13": "Ja. Und freies Geleit dorthin.",
+    "Dinner14": "Behaltet ihn. Ich will den Fluss.",
+    "Dinner15": "Die Kinder Hyrules sollen zwei Tage durch den Staub gehen und mich dann um einen Schluck Wasser anflehen.",
+    "Dinner16": "Und wenn sie vor Euch stehen, was gebt Ihr ihnen?",
+    "Dinner17": "Ich habe den Becher noch.",
+    "Dinner18": "Hört nur. In stillen Nächten hört man Eure Musik bis hinauf zum Pass.",
+    "Dinner19": "Wie wenig Ihr aus der anderen Richtung hört.",
+    "Dinner20": "Seht Ihr die beiden dort tanzen?",
+    "Dinner21": "Eine Reiterin aus der Gerudo-Festung stürzte auf dem Weg nach Hyrule-Stadt in den Fluss.",
+    "Dinner22": "Diese Frau warf ihr ein Seil zu. Ihr Tanzpartner war der Erste, der mit anzog.",
+    "Dinner23": "Als ich ankam, zog schon die halbe Stadt mit.",
+    "Dinner24": "Niemand fragte, auf welcher Seite sie stand. Das hat unser Frieden uns geschenkt.",
+    "Dinner25": "Ein Seil und ein wenig Güte. Glaubt Ihr, mehr braucht es nicht, um Frieden zu halten?",
+    "Dinner26": "Nein. Ich weiß, was Frieden kostet.",
+    "Dinner27": "Und was hat er Euch je gekostet, Prinzessin?",
+    "Dinner28": "Ihr habt mich nach dem Jungen am Fenster gefragt.",
+    "Dinner29": "Was ist mit ihm?",
+    "Dinner30": "Er heißt Link. Ich bat ihn, mir zu helfen, Hyrule zu retten.",
+    "Dinner31": "Er schloss für einen Augenblick die Augen. Als er sie öffnete, waren sieben Jahre vergangen.",
+    "Dinner32": "Ich sah, wie er auf seine Hände schaute. Er drehte sie immer wieder um.",
+    "Dinner33": "Heute Morgen sah ich ein Kind an diesem Fenster.",
+    "0002": "Ich auch.",
+    "Dinner35": "Ich sah ihn seine ganze Kindheit hergeben, damit andere Kinder Tag für Tag groß werden konnten.",
+    "Dinner36": "Ganz wie Euer Vater. Ihr bekommt Euren Frieden. Den Preis zahlt ein anderer.",
+    "Dinner37": "Ja. Ich habe ihn darum gebeten.",
+    "Dinner38": "Ich werde ihn nicht noch einmal bitten.",
+    "Dinner39": "Wie auch immer.",
+    "Dinner40": "Eines muss ich zugeben.\nDas Ragout ist vorzüglich.\nEure Diener haben gute Arbeit geleistet.",
+    "Dinner41": "Eigentlich habe ich das hier nur für Euch gekocht.",
+    "Dinner42": "Dass ein Kind so gut kochen kann, hätte ich nicht gedacht.",
+    "0003": "Ich bin kein Kind.",
+    "Dinner44": "Ach nein?",
+    "Dinner45": "Und ich erkenne ein Ungeheuer, wenn ich eines sehe.",
+    "Dinner46": "Was willst du damit sagen, du verwöhnte kleine Göre?",
+    "Dinner47": "Schon gut. Seine Herrschaft ist gerade zu Ende gegangen.",
+    "Dinner48": "Noch bevor sie begann.",
+    "Aside1": "Ich folgte den Spuren deines Vaters bis zum Fluss. Sein Mantel hing im Schilf.",
+    "Aside2": "Hast du unter der Brücke nachgesehen?",
+    "Aside3": "Ja. Woher wusstest du, wo ich suchen würde?",
+    "Aside4": "Ich musste am Ufer warten. Du bist dreimal hineingegangen.",
+    "Aside5": "Ich war allein.",
+    "Aside6": "Beim dritten Mal konntest du deinen Mantel nicht mehr schließen. Ich musste es für dich tun.",
+    "Aside7": "Gestern Abend saß ich an deinem Bett, bis du eingeschlafen bist.",
+    "Aside8": "Wie viele Jahre ist das für dich her?",
+    "0004": "Sieben.",
+    "Aside10": "Und habe ich dir in all der Zeit je beigebracht, mich anzulügen?",
+    "Aside11": "Du hast mir beigebracht, es gut zu machen.",
+    "Aside12": "Dann sieh mich an und sag mir, dass unser Gast diesen Saal lebend verlässt.",
+    "Aside13": "Wenn ich dir jedes Kind zurückgeben könnte, das wir begraben haben, würdest du nach dem Preis fragen?",
+    "Aside14": "Ich würde fragen, wessen Kind ich an ihrer Stelle begraben muss.",
+    "Aside15": "Ich möchte immer noch, dass du mir sagst, dass ich das Richtige tue.",
+    "Aside16": "Ich weiß. Daran erkenne ich dich.",
+    "Aside17": "Dieser Tag könnte Geschichte schreiben, Zelda. Die Männer deines Vaters schreiben auf, was immer du ihnen sagst.",
+    "0005": "Schreiben wir unsere eigene.",
+    "After1": "...",
+    "Return1": "Der Plan der Prinzessin ist vollendet.",
+    "0101": "Zurück nach Kakariko."
+  },
+  "Rook": {
+    "AKit1": "Geradeaus durch die Waffenkammer. Kit wartet am Eingang der Bibliothek. Er möchte mit Euch über Hannes’ Kürbis sprechen.",
+    "AScientist1": "Der Forscher ist beim Sofa in der Bibliothek. Eda hat ihm weitere Versuche in der Nähe ihrer Bücher verboten.",
+    "ADone1": "Das Obst kam gestern früh. Wollt Ihr Euch hinlegen? Gibt es Nachricht von Eurem Vater, wecke ich Euch.",
+    "BCrates1": "Impa sucht Euren Vater. Seine Stute steht bei den Obstkisten, vor dem Haupttor gleich um die Ecke.",
+    "BDone1": "Noch keine Spur vom König. Ruht Euch etwas aus, Prinzessin. Ich halte die Ohren offen.",
+    "CMae1": "Mae ist im Thronsaal, zur Bibliothek hin. Sie hat einen Brief von Ganondorf. Ihr solltet hören, was drinsteht.",
+    "CBram1": "Robert steht am Haupttor. Wenn Mae Euch schickt, hat er einen Pass für Euch.",
+    "CEntry1": "Ich würde erst Kits Päckchen in der Bibliothek holen. Von der Küche ist es weit zurück.",
+    "CSpice1": "Kit ist zwischen den Bücherregalen. Mit dem Päckchen dürft Ihr Euch von den Gerudo nicht sehen lassen.",
+    "CAdmit1": "Das Päckchen noch da? Wartet, bis sie sich abwenden. Durch Festsaal und Vorratskammer. An der Küche den Pass zeigen.",
+    "CStew1": "Zu Kit müsst Ihr nicht mehr. Haltet das Päckchen bis hinter den Festsaal verborgen. Hannes ist hinter der Vorratskammer.",
+    "CReport1": "Mae ist noch im Thronsaal. Wenn Ihr in der Küche fertig seid, möchte sie das wissen.",
+    "CDone1": "Morgen kommen sie zuerst in den Thronsaal. Falls Ihr mich braucht, bin ich hier.",
+    "DWelcome1": "Keine Nachricht von Eurem Vater. Ganondorf ist am Thron. Wenn Ihr wollt, lasse ich ihn noch etwas warten.",
+    "DServe1": "Durch die Ostgalerie zum Festsaal. Er sitzt am vorderen Ende der Tafel. Ich bin hier, wenn Ihr zurückkommt.",
+    "DEnd1": "Euer Platz ist noch frei, Prinzessin. Genau ihm gegenüber.",
+    "DQuiet1": "Zu Bett, Prinzessin? Ich bleibe hier. Wie immer.",
+    "Home1": "Da seid Ihr ja! Den ganzen Morgen übte ich meinen strengen Blick. Hat ja viel genützt."
+  },
+  "BedroomExitIntro": {
+    "Opening1": "Gäbe es Neuigkeiten, hätte ich Euch geweckt, Prinzessin.",
+    "0001": "Sag es mir trotzdem.",
+    "Opening3": "Euer Vater wird noch immer vermisst. Seine Stute kam gestern früh allein heim. Wir sandten Reiter in alle Winkel des Reichs.",
+    "Opening4": "Impa sucht Euren Vater. Sie sagte, sie würde ihn selbst heimbringen.",
+    "Opening5": "Morgen öffnet drüben der Festsaal. Sagen wir das Fest ab, weiß ganz Hyrule, dass er verschwunden ist.",
+    "0002": "Ganondorf wird es wissen.",
+    "Opening7": "Falls er es nicht schon weiß. In zwei Tagen ist er hier.",
+    "Opening8": "Kit wartet am Eingang der Bibliothek. Es geht um einen Kürbis. So viel Angst vor Gemüse habe ich noch nie erlebt."
+  },
+  "InspectionWarning": {
+    "Warning1": "Ein Wort, Prinzessin. Seht Ihr die Frau an den Regalen?",
+    "Warning2": "Ihre sechste Runde durch die Bibliothek. Bei der fünften musste ich die Stiefel ausziehen.",
+    "0001": "Sie sucht etwas.",
+    "Warning4": "Alles, was ihrem König schaden könnte. Bis zum Essen wollen die Gerudo das Schloss zum sichersten Ort Hyrules machen.",
+    "Warning5": "Kit haben sie wegen eines Päckchens Gewürze zweimal zurückgeschickt. Ein Küchenpass hilft Euch da nicht.",
+    "Warning6": "Falls Ihr also etwas vorhabt, von dem ich lieber nichts weiß... Lasst Euch mit dem Päckchen nicht sehen.",
+    "Warning7": "Sie bringen Euch direkt zu mir. Und dann muss ich fragen."
+  },
+  "MaeSeated": {
+    "Feast1": "Ich hielt Eurem Vater den Platz frei. Robert wollte den Stuhl wegnehmen. Ein einziges Mal."
+  },
+  "BramSeated": {
+    "Feast1": "Nun sitze ich beim eigenen Fest und stehe ständig auf, um zu sehen, ob mir etwas fehlt.",
+    "Expecting1": "Ich halte Euch einen Platz frei, Prinzessin. Er wartet am Thron."
+  },
+  "KakarikoSleep": {
+    "Opening1": "Bereit, Zelda? Ich bin auf der anderen Seite bei dir.",
+    "0001": "Los geht’s.",
+    "Resume": "Zu welchem Tag soll Zelda zurückkehren?",
+    "Locked": "Shiek spürt hier etwas Wärme. Impa ist unten.",
+    "Trials": "Shiek braucht noch das Licht aller drei Quellen.",
+    "TalkToImpa": "Shiek sollte unten mit Impa sprechen.",
+    "0002": "In Kakariko bleiben.",
+    "0003": "Tag 1.",
+    "0004": "Tag 2.",
+    "0005": "Tag 3.",
+    "0006": "Tag 4."
+  },
+  "Bed": {
+    "Hint": "Spielt Zeldas Wiegenlied am Triforce, um den Weg zu öffnen, Prinzessin.",
+    "Leave": "Zelda kann hier durch die Zeit reisen. Wohin soll sie gehen?",
+    "Wait": "Zelda kann hier durch die Zeit reisen. Heute gibt es noch etwas zu erledigen.",
+    "0001": "Zurück nach Kakariko.",
+    "0002": "Abbrechen.",
+    "0003": "Tag 1.",
+    "0004": "Tag 2.",
+    "0005": "Tag 3.",
+    "0006": "Tag 4."
+  },
+  "MemoryBedroom": {
+    "Thought1": "Bevor ich lesen konnte, konnte ich still sein. Meine Lehrer schickten mich in den Pausen her. Sie dachten, ich schlief.",
+    "Thought2": "Manchmal lag ich reglos da, nur um zu sehen, wie lange ich niemand sein durfte."
+  },
+  "MemoryWestArmory": {
+    "Thought1": "Der Hauptmann ließ mich einmal einen Schild halten. Ich war so klein, er musste ihn von mir herunterheben.",
+    "Thought2": "Jahre später sah ich einen ebenso kleinen Jungen einem toten Soldaten den Schild abnehmen. Mir fehlten die Worte."
+  },
+  "MemoryLibrary": {
+    "Thought1": "Ich musste alle Könige Hyrules abschreiben. Eda schob mir immer ein Pferdebuch unter das Buch, aus dem ich abschrieb.",
+    "Thought2": "In der Nacht unserer Flucht ritt ich mit Impa. Bis Kakariko dachte ich nur daran, dass ich das Buch noch hatte."
+  },
+  "MemoryWestGallery": {
+    "Thought1": "Finde die Steine. Öffne das Tor. Bei mir klang es so einfach. Er glaubte mir jedes Wort.",
+    "Thought2": "Ich habe ihn nicht ein einziges Mal gefragt, ob er Angst hatte."
+  },
+  "MemoryEntrance": {
+    "Thought1": "Im Winter wartete hier eine Frau bis zur Nacht. Um einen Stiefel hatte sie Stoff gewickelt, gegen den Schnee.",
+    "Thought2": "Dreimal ging ich an ihr vorbei. Man hatte mir gesagt, für Bittsteller gebe es eine feste Reihenfolge."
+  },
+  "MemoryThrone": {
+    "Thought1": "Ich wollte, dass Vater mir glaubte. Als er es nicht tat, erzählte ich ihm nicht mehr, was ich vorhatte.",
+    "Thought2": "Auf meine Bitte öffnete Link das Zeitportal. Sieben Jahre dachte ich darüber nach, wen ich sonst hätte fragen können."
+  },
+  "MemoryCourtyard": {
+    "Thought1": "Kits Schwester ahmte die Ketten der Zugbrücke perfekt nach. Er senkte die ausgebreiteten Arme, damit sie hinüberkam.",
+    "Thought2": "Als das Schloss fiel, hörte ich sie auf der Straße. Immer wieder hielt sie inne und horchte, ob er kam.",
+    "Thought3": "Ich blieb bei ihr, bis es dunkel wurde."
+  },
+  "MemoryEastGallery": {
+    "Thought1": "Zweimal kurz, einmal lang. Wenn Vater seine Stute rief, war der letzte Ton immer zu tief.",
+    "Thought2": "Sieben Jahre später pfiff in Kakariko ein Mann so. Ich rannte durchs ganze Dorf, um sein Gesicht zu sehen."
+  },
+  "MemoryBallroom": {
+    "Thought1": "Robert vergaß immer, sich mitzuzählen. Ich zeigte auf den leeren Stuhl, und er spielte den völlig Überraschten.",
+    "Thought2": "Beim ersten Abendessen in Kakariko deckte Mae für ihn mit. Den ganzen Winter ließ sie das Gedeck stehen."
+  },
+  "MemoryEastArmory": {
+    "Thought1": "Hier lagen die Winterdecken. Ich versteckte mich im Stapel, wenn ich eigentlich Unterricht hatte.",
+    "Thought2": "Jahre später hatten wir drei für einen ganzen Saal. Ich verschenkte meine und lag wach. Wie fühlte sich Wärme noch mal an?"
+  },
+  "MemoryStores": {
+    "Thought1": "Hannes ließ immer zwei Kekse abkühlen. Einen zum Stehlen und einen, um mich beim Stehlen zu erwischen.",
+    "Thought2": "Er wusste es. Natürlich wusste er es."
+  },
+  "MemoryKitchen": {
+    "Thought1": "Letztes Mal schickte ich Link. Ich sehe ihn noch vor mir, wie er darauf wartet, dass ich ihm den Weg zeige.",
+    "Thought2": "Niemand bittet mich darum. Niemand wird mir sagen, ich hätte richtig gehandelt.",
+    "Thought3": "Irgendwo in der Stadt wartet ein kleines Mädchen, dass Kit heimkommt. Diesmal kommt er.",
+    "Thought4": "Morgen decke ich für Ganondorf. Wenn er isst, bin ich dabei."
+  },
+  "Plan.Impa": {
+    "Link": "Danke, Link. Aber was ich zu sagen habe, ist für Shiek bestimmt. Sie ist draußen. Schickst du sie herein?",
+    "First1": "Den Blick kenne ich. Du hast einen Plan, Kind. Ich auch. Weißt du noch, wie wir früher zusammen das Wiegenlied summten?",
+    "First2": "Eine Quelle speist den Fluss hinter dem Dorf der Zoras. Eine andere liegt jenseits der Wüste beim Wüstenkoloss.",
+    "First3": "Die dritte findest du hoch über Kakariko, auf dem windigen Gipfel des Todesbergs.",
+    "First4": "Besuche die drei Quellen, Kind. Bring ihr Licht mit nach Hause.",
+    "First5": "Steig zu Fuß hinauf. Fürs Innere fehlt dir die Ausrüstung. Links Gewand passt nur Link. Versuch es gar nicht erst.",
+    "Waiting": "Die Flussquelle, die ferne Wüste und der windige Gipfel des Todesbergs. Ich warte hier auf dich.",
+    "River": "Diesmal hast du vom Fluss beide Stiefel mitgebracht. Den anderen fand ich damals nie.",
+    "Desert": "Einmal hast du gefragt, wo der Sand aufhört. Als ich es nicht wusste, hast du Proviant für uns beide gepackt.",
+    "Ruins": "Und der Berg... Du bist immer auf meine Schultern geklettert, um den Rauch über den Dächern zu sehen.",
+    "Missing1": "Der Wüstenkoloss und der windige Gipfel des Todesbergs warten noch.",
+    "Missing2": "Noch zwei Quellen. Der Ursprung des Flusses und der windige Gipfel des Todesbergs.",
+    "Missing3": "Noch eine. Steig auf den windigen Gipfel des Todesbergs. Vom Dorf aus kannst du ihn sehen.",
+    "Missing4": "Geh zur Flussquelle und zum Wüstenkoloss am anderen Ende der Wüste.",
+    "Missing5": "Nur noch der Wüstenkoloss. Pass auf, dass dir kein Sand in die Stiefel kommt.",
+    "Missing6": "Folge dem Fluss bis zur Quelle hinter dem Dorf der Zoras. Das ist die letzte.",
+    "Learn1": "Sieh dir deine Hände an. Wenn du dich früher in den Schlaf gesummt hast, sah ich dieses Licht unter deiner Tür.",
+    "Learn2": "Geh nach oben zu meinem Bett. Denk an einen Morgen im Schloss. Lass dich vom Licht zu diesem Tag zurücktragen.",
+    "Learn3": "Du brauchst mir nicht zu sagen, was du vorhast. Aber du kannst jederzeit nach Hause kommen.",
+    "Ready": "Mein Bett steht noch oben. Wenn du bereit bist, lass dich vom Licht zurückbringen.",
+    "Returned": "In der Kanne ist noch Tee, wenn du magst."
+  },
+  "Plan.KnifeCheck": {
+    "Start": "„Der Plan der Prinzessin“ als Shiek beginnen?",
+    "Restart": "„Der Plan der Prinzessin“ als Shiek neu starten? Der Eintrag und alle Fortschritte an Quellen und im Schloss werden gelöscht.",
+    "0001": "Ja.",
+    "0002": "Nein.",
+    "Replay": "„Der Plan der Prinzessin“ neu starten? Der Tagebucheintrag wird zurückgesetzt. Wo möchtest du beginnen?",
+    "0003": "Von Anfang an.",
+    "0004": "Schloss · Tag 2.",
+    "0005": "Abbrechen."
+  },
+  "Plan.RiverVictory": {
+    "Cleansed1": "Eine Quelle gereinigt.",
+    "Cleansed2": "Zwei Quellen gereinigt.",
+    "Cleansed3": "Drei Quellen gereinigt.\nKehre zu Impa zurück."
+  },
+  "Plan.DesertVictory": {
+    "Cleansed1": "Eine Quelle gereinigt.",
+    "Cleansed2": "Zwei Quellen gereinigt.",
+    "Cleansed3": "Drei Quellen gereinigt.\nKehre zu Impa zurück."
+  },
+  "Plan.RuinsVictory": {
+    "Cleansed1": "Eine Quelle gereinigt.",
+    "Cleansed2": "Zwei Quellen gereinigt.",
+    "Cleansed3": "Drei Quellen gereinigt.\nKehre zu Impa zurück."
+  },
+  "CaughtOnInspection": {
+    "SentBack": "Prinzessin! Ich habe das Päckchen gesehen. Bringt es bitte ins Ruhezimmer zurück. Befehl des Hauptmanns."
+  },
+  "DeliveryCratePumpkin": {
+    "Mare1": "Hier haben sie heute früh die Stute deines Vaters gefunden, Zelda. Ob sie auf ihn gewartet hat?",
+    "Search": "Unter den Äpfeln liegen zwölf Kürbisse. Alle sehen unversehrt aus.",
+    "Scar": "Keine einzige Narbe. Was sagte Kit noch über den Schnitt?",
+    "Cut": "Der erste Schnitt bleibt offen. Der zweite auch. Beim dritten Kürbis schließt sich die Schale unter deinem Daumen.",
+    "Seeds": "Du holst ein paar Kerne heraus. Als du den Kürbis zurücklegst, ist vom Schnitt nichts mehr zu sehen.",
+    "Find": "Du hast Kürbiskerne gefunden!",
+    "0001": "Nach einer Narbe suchen.",
+    "0002": "Leicht einritzen.",
+    "0003": "In Ruhe lassen.",
+    "0004": "Ich warte auch noch."
+  },
+  "Homecoming": {
+    "Home": "Du bist zu Hause, Kind.",
+    "Reply": "Das bin ich.",
+    "Spoon": "Den ganzen Rückweg hörte ich, wie sein Löffel gegen die Schale schlug.",
+    "EmptyChair": "Nach allem, was er dir angetan hat, hast du dich ihm gegenübergesetzt. Neben dir der leere Stuhl deines Vaters.",
+    "LittleGirl": "Er dachte, er täte einem kleinen Mädchen einen Gefallen.",
+    "Outwitted": "Und du hast ihn in dem Glauben gelassen. Du hast ihn überlistet, Zelda. Von dir könnte ich noch lernen.",
+    "Trembling": "Ich musste meine Hände unter dem Tisch verstecken. Sie hörten nicht auf zu zittern.",
+    "Strength": "Ich weiß, was es dich gekostet hat, sitzen zu bleiben. So viel Kraft habe ich noch nie gesehen.",
+    "Hands": "Ich muss immer an Links Hände denken. Vielleicht kann er diesmal zusehen, wie sie wachsen.",
+    "Peace": "Und vielleicht finden wir jetzt auch ein wenig Frieden.",
+    "Unwritten": "So viele werden nie erfahren, was in jener Nacht geschah.",
+    "Remember": "Ich werde mich erinnern, Zelda. Wir beide wollten doch unsere eigene Geschichte schreiben, oder?",
+    "Stay": "Impa... kann ich eine Weile hierbleiben?",
+    "Always": "Darum musstest du nie bitten."
+  },
+  "Map": {
+    "Time02": "Tag 1 · Die Lieferung",
+    "Time03": "Tag 2 · Die Warnung",
+    "Time04": "Tag 3 · Vorbereitungen",
+    "Time05": "Tag 4 · Das Festmahl",
+    "DreamSkeletons": "Albtraum · Das Klappern",
+    "DreamRedeads": "Albtraum · Die Stille",
+    "DreamMemory": "Das leere Schloss"
+  },
+  "Journal": {
+    "Name": "Der Plan der Prinzessin",
+    "Complete": "Tag 4 · Das Festmahl · 3/3 · Abgeschlossen",
+    "PrincessPlanMeetImpa": "Impa ist unten in ihrem Haus in Kakariko. Draußen können Link und Shiek die Plätze tauschen.",
+    "PrincessPlanMeetImpa_NextAction": "Sprich als Shiek mit Impa.",
+    "PrincessPlanFountains0": "Quellen gereinigt · 0/3\nImpa braucht das Licht der Quelle der Zoras, des Wüstenkolosses und des windigen Gipfels des Todesbergs.",
+    "PrincessPlanFountains0_NextAction": "Besuche die drei Quellen.",
+    "PrincessPlanFountains1": "Quellen gereinigt · 1/3\nImpa braucht das Licht der Quelle der Zoras, des Wüstenkolosses und des windigen Gipfels des Todesbergs.",
+    "PrincessPlanFountains1_NextAction": "Besuche die beiden übrigen Quellen.",
+    "PrincessPlanFountains2": "Quellen gereinigt · 2/3\nImpa braucht das Licht der Quelle der Zoras, des Wüstenkolosses und des windigen Gipfels des Todesbergs.",
+    "PrincessPlanFountains2_NextAction": "Besuche die letzte Quelle.",
+    "PrincessPlanReturnToImpa": "Quellen gereinigt · 3/3\nShiek trägt das Licht aller drei Quellen. Kehre zu Impa in Kakariko zurück.",
+    "PrincessPlanReturnToImpa_NextAction": "Bring Impa das Licht.",
+    "PrincessPlanUseImpasBed": "Impa zeigte Shiek den Weg in die Vergangenheit. Ruh dich oben in Impas Bett in Kakariko aus.",
+    "PrincessPlanUseImpasBed_NextAction": "Reise zurück zum Schloss Hyrule.",
+    "Step01": "Tag 2 · Die Warnung · 0/2\nKit hat in Hannes’ Küche etwas Seltsames gesehen. Er wartet hinter der Waffenkammer am Eingang der Bibliothek.",
+    "Step01_NextAction": "Frag Kit nach dem Kürbis.",
+    "CastleRev5AScientist1": "Tag 2 · Die Warnung · 1/2\nDer Forscher steht beim Sofa in der Bibliothek. Erzähl ihm, was mit dem Schnitt in Hannes’ Kürbis geschah.",
+    "CastleRev5AScientist1_NextAction": "Befrage den Forscher.",
+    "CastleRev5ADone1": "Tag 2 · Die Warnung · 2/2\nDas Obst kam gestern früh. Das Bett im Ruhezimmer bringt dich zur Lieferung zurück.",
+    "CastleRev5ADone1_NextAction": "Reise zu Tag 1 zurück.",
+    "CastleDreamSkeletons": "Albtraum · Das Klappern\nDurchsuche die Schlossräume und beide überdachten Gänge am Hof.",
+    "CastleDreamSkeletons_NextAction": "Bring die Knochen zum Schweigen.",
+    "CastleRev5BCrates0": "Tag 1 · Die Lieferung · 0/1\nVerlasse den Thronsaal durchs Haupttor. Untersuche das Obst an der Mauer gleich um die Ecke.",
+    "CastleRev5BCrates0_NextAction": "Untersuche die Obstlieferung.",
+    "CastleRev5BDone1": "Tag 1 · Die Lieferung · 1/1\nDu hast die Kerne. Ruh dich im Ruhezimmer aus, um zum Tag vor dem Fest zu reisen.",
+    "CastleRev5BDone1_NextAction": "Reise zu Tag 3.",
+    "CastleDreamRedeads": "Albtraum · Die Stille\nDie Toten lauern in den Sälen, den Nebenräumen und beiden überdachten Gängen am Hof.",
+    "CastleDreamRedeads_NextAction": "Befreie das Schloss von den Remorts.",
+    "CastleRev5CMae0": "Tag 3 · Vorbereitungen · 0/2\nFrag Mae im Thronsaal auf der Seite der Bibliothek nach Ganondorfs Empfang.",
+    "CastleRev5CMae0_NextAction": "Sprich mit Mae.",
+    "CastleRev5CBram0": "Tag 3 · Vorbereitungen · 0/2\nHol dir bei Robert am Haupttor im Thronsaal den Küchenpass.",
+    "CastleRev5CBram0_NextAction": "Hol den Küchenpass.",
+    "CastleRev5CEntry1": "Tag 3 · Vorbereitungen · 1/2\nHol die Gewürze bei Kit zwischen den Bücherregalen. Zeig dann den Pass an der Küchentür.",
+    "CastleRev5CEntry1_NextAction": "Hol die Gewürze und betritt die Küche.",
+    "CastleRev5CSpice1": "Tag 3 · Vorbereitungen · 1/2\nSuche Kit zwischen den Bücherregalen. Auf dem Rückweg dürfen die Gerudo die Gewürze nicht sehen.",
+    "CastleRev5CSpice1_NextAction": "Hol die Gewürze bei Kit.",
+    "CastleRev5CAdmit1": "Tag 3 · Vorbereitungen · 1/2\nSchleich an den Gerudo vorbei. Zeig hinter Festsaal und Vorratskammer den Pass an der Küchentür.",
+    "CastleRev5CAdmit1_NextAction": "Erreiche unbemerkt die Küche.",
+    "CastleRev5CStew1": "Tag 3 · Vorbereitungen · 1/2\nBring Hannes die Kerne und Gewürze in die Küche. Lass dich von den Gerudo nicht sehen.",
+    "CastleRev5CStew1_NextAction": "Hilf Hannes beim Ragout.",
+    "CastleRev5CReport1": "Tag 3 · Vorbereitungen · 1/2\nSag Mae im Thronsaal auf der Seite der Bibliothek, dass das Ragout fertig ist.",
+    "CastleRev5CReport1_NextAction": "Gib Mae Bescheid.",
+    "CastleRev5CDone3": "Tag 3 · Vorbereitungen · 2/2\nDas Essen ist fertig. Ruh dich bis zu Ganondorfs Ankunft im Ruhezimmer aus.",
+    "CastleRev5CDone3_NextAction": "Reise zu Tag 4.",
+    "CastleDreamMemory": "Das leere Schloss\nBesuche alle Zimmer, beide Galerien und den Hof. Nach den übrigen Erinnerungen öffnet sich die Küche.",
+    "CastleDreamMemory_NextAction": "Erinnere dich an die Menschen im Schloss.",
+    "CastleDreamFindKitchen": "Das leere Schloss\nDer Weg durch die Vorratskammer ist frei. Eine letzte Erinnerung wartet an Hannes’ Kessel.",
+    "CastleDreamFindKitchen_NextAction": "Kehre in die Küche zurück.",
+    "CastleRev5DWelcome0": "Tag 4 · Das Festmahl · 0/3\nDer König wird noch immer vermisst. Ganondorf wartet am leeren Thron auf seine Audienz.",
+    "CastleRev5DWelcome0_NextAction": "Empfange Ganondorf.",
+    "CastleRev5DServe1": "Tag 4 · Das Festmahl · 1/3\nFolge der Ostgalerie zum Festsaal. Dein Platz ist gegenüber von Ganondorf.",
+    "CastleRev5DServe1_NextAction": "Nimm am Festmahl teil.",
+    "CastleRev5DEnd3": "Tag 4 · Das Festmahl · 2/3\nGanondorf hat das Ragout gekostet. Bleib im Festsaal am Tisch und hör dir seine Antwort an.",
+    "CastleRev5DEnd3_NextAction": "Beende das Mahl mit Ganondorf."
+  },
+  "Navi": {
+    "CastleAppleClue": "Kit wartet an der Bibliothek auf dich.",
+    "CastlePassClue": "Mit Maes Hilfe gibt Robert uns den Pass.",
+    "CastleStoresClue": "Warte, bis sie sich umdreht. Dann los!",
+    "CastleDinner": "Sie warten am Thron, Zelda.",
+    "CastleNightmare": "Ist das... ein Albtraum?",
+    "CastleInspectorAlert": "Sie schaut her! Schnell, versteck dich!",
+    "DesertFountainGuardian": "Überlass die mal Nayru."
+  },
+  "Names": {
+    "Rook": "Raald",
+    "Toma": "Hannes",
+    "Bram": "Robert",
+    "PantryGuard": "Küchenwache",
+    "HallGuard": "Saalwache",
+    "GateGuard": "Torwache",
+    "Scientist": "Forscher vom See"
+  },
+  "Sleep": {
+    "Locked": "Dieses Bett ruht still. Shieks Reise beginnt in Kakariko."
+  }
+}

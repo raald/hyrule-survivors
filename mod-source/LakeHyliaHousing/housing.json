@@ -8,6 +8,12 @@
   "adult_pond_gable_lantern_shift_m": 2.3,
   "pond_play_area": {
     "width_m": 14.0,
+    "outdoor_door_fit": {
+      "wagon_frame_width_pad_m": 0.05,
+      "pond_frame_depth_factor": 3.0,
+      "pond_frame_sill_drop_m": 0.05,
+      "pond_frame_overlap_m": 0.03
+    },
     "blocker_travel_m": 3.8,
     "blocker_speed_mps": 1.45,
     "blocker_pause_frames": 30.0,
@@ -1164,6 +1170,196 @@
     "epona": {
       "ranch_pony_hash": 5507208887077695592,
       "waystone_tektite_hashes": [14450946057863118756, 6759147724194592675]
+    }
+  },
+  "inside_hyrule_castle": {
+    "omit_courtyard_vault_bricks": true,
+    "courtyard_ceiling_patches": {"panel_depth": 0.035,
+                                 "vault_top_y": 14.27, "shade_side_inset_m": 0.35,
+                                 "shade_rear_inset_m": 1.0, "shade_yard_extension_m": 3.0,
+                                 "shade_hall_widen_m": 3.5},
+    "side_offsets_x": [17.5, 12.3],
+    "gallery_edges_z": [-43.19, -26.6, -0.45],
+    "corner_start_z": -17.25,
+    "corner_inner_x": 2.95,
+    "threshold_floor_bands": 7,
+    "basin_size_xz": [24.9, 25.25],
+    "side_corridor_props": {
+      "west": [
+        ["CushionedChair", "NearChair", 4.0, 0.13, -17.0, 1.0, 0.0],
+        ["FruitCrateStack", "FruitStack", 6.4, 0.11, 0.0, 0.86, 0.0],
+        ["CushionedChair", "FarChair", 8.95, 0.19, 13.0, 1.0, 0.0],
+        ["CushionedChair", "MiddleChair", 11.6, 0.15, 41.0, 1.0, 0.0],
+        ["ApothecaryShelf", "Cabinet", 16.25, 0.08, 0.0, 0.88, 0.0],
+        ["CushionedChair", "HallChair", 20.0, 0.17, 58.0, 1.0, 0.0]
+      ],
+      "east": [
+        ["RoundShield", "NearShield", 3.95, 0.055, -90.0, 1.18, 1.65],
+        ["CushionedChair", "NearChair", 4.1, 0.15, 222.0, 1.0, 0.0],
+        ["RoundShield", "FarShield", 7.95, 0.055, -90.0, 1.12, 1.68],
+        ["RoundShield", "GalleryShieldA", 11.95, 0.055, -90.0, 1.18, 1.65],
+        ["RoundShield", "GalleryShieldC", 19.95, 0.055, -90.0, 1.18, 1.65],
+        ["CushionedChair", "DoorSideChair", 6.7, 0.18, 234.0, 1.0, 0.0],
+        ["SupplyCases", "Cases", 8.7, 0.12, 8.0, 0.96, 0.0],
+        ["ProvisionBarrel", "Barrel", 10.36, 0.15, -12.0, 0.91, 0.0],
+        ["CushionedChair", "MiddleChair", 13.2, 0.16, 215.0, 1.0, 0.0],
+        ["CushionedChair", "HallChair", 18.4, 0.14, 228.0, 1.0, 0.0]
+      ]
+    },
+    "treasury_bedroom": {"bed_scale": 0.9, "platform_inset_m": 0.23},
+    "treasury_kitchen": {"cauldron_scale": 0.845, "cook_offset_from_mark_xz": [-0.44, -3.08],
+                         "spare_offset_xz": [1.85, 1.38]},
+    "war_room": {"table": [0.0, 2.55, -90, 1.24], "table_drop_m": 0.23,
+                 "stools": [[-2.0, 2.55, 80, 1.05], [2.0, 2.55, -80, 1.05]],
+                 "wall_plane_m": 6.90, "rack_scale": 0.936,
+                 "racks": [[225, 0.55, 0.30], [135, -0.55, 0.30],
+                           [315, -0.50, 0.33], [45, 0.50, 0.33]],
+                 "crates": [[-2.55, -4.65, 12, 0.91], [-1.25, -4.55, -4, 0.84],
+                            [3.4, 4.12, -9, 0.91], [2.05, 4.16, 8, 0.84]],
+                 "bazaar_stand": {"crate": [0.22, -4.22, -9, 0.784], "barrel": [1.73, -4.90, 8, 0.91],
+                                  "spear_sink_m": 0.70, "spear_scale": [0.58, 0.94, 0.79]},
+                 "shield_wall": [
+                   ["Shield", 180, -1.72, 0.045, 2.05, 1.46],
+                   ["Shield", 180, 1.72, 0.045, 2.05, 1.46],
+                   ["BazaarIronDisplay", 0, 0, 0.045, 2.72, 0.92],
+                   ["BazaarIronDisplay", 315, 0.65, 0.045, 2.85, 0.88],
+                   ["BazaarIronDisplay", 45, -0.65, 0.045, 2.85, 0.88]
+                 ]},
+    "throne_room": {
+      "reading_rug_scale": 0.984,
+      "reading_chair": [-33.68, -18.81, -121, 0.91],
+      "middle_rug_scale": 1.0,
+      "flower_vase_scale": 1.036,
+      "planter_green_lift_m": 0.10,
+      "library_planters": {"rows": [0, 2], "distance_m": 0.50, "scale": 0.72},
+      "flowers_at_dais": [["ThroneNorth", 8.7, -37.98, -14], ["ThroneSouth", 8.7, -31.32, 13]],
+      "flowers_in_wings": [
+        ["LibraryApproach", "West", -31.15, -15.85, 14],
+        ["FestiveAlcove", "East", 24.00, -22.30, -24],
+        ["EastParlor", "East", 36.50, -15.55, 37],
+        ["WestHallGreen", "West", -46.85, -24.25, 16, 0.78],
+        ["EastHallGreen", "East", 46.25, -26.20, -19, 0.84]
+      ],
+      "milk_jars": [
+        ["RoyalEntryJar", "ApothecaryGlazedJar", "Main", -4.85, -41.45, 28, 0.90],
+        ["LibraryHallJar", "ApothecaryBulkJar", "West", -47.20, -32.85, 14, 0.92],
+        ["ReadingParlorJar", "ApothecaryGlazedJar", "West", -33.00, -15.05, -19, 0.88],
+        ["FestiveHallJar", "ApothecaryBulkJar", "East", 44.80, -36.40, 13, 0.90],
+        ["EastHallJar", "ApothecaryGlazedJar", "East", 47.15, -23.15, -21, 0.87],
+        ["EastParlorJar", "ApothecaryBulkJar", "East", 30.40, -15.30, 16, 0.90]
+      ],
+      "storage_wall_plane_m": 6.90,
+      "storage": [
+        ["LibraryCabinet", "Bookcase", 180, 0.18, 0.27, 0, 0.88],
+        ["RoyalPorcelain", "DishCupboard", 45, 0.07, 0.29, -90, 0.86],
+        ["PresentationCabinet", "ImpaCupboard", 135, 0.78, 0.32, -90, 0.92],
+        ["ApothecaryCabinet", "ApothecaryShelf", 0, -0.55, 0.27, 90, 0.88]
+      ],
+      "storage_supplies": [
+        ["DeliveryCases", "SupplyCases", 225, -0.40, 0.31, 0, 0.95],
+        ["FruitDelivery", "FruitCrateStack", 315, 0.06, 0.31, 90, 0.85],
+        ["CratePile", "Crate", 180, 2.45, 0.72, -4, 0.86],
+        ["ProvisionCaskA", "ProvisionBarrel", 0, 1.25, 0.31, 9, 0.94],
+        ["ProvisionCaskB", "ProvisionBarrel", 0, 2.43, 0.75, -19, 0.79],
+        ["ServiceWorktable", "ApothecaryWorktable", 135, -1.04, 0.42, 180, 0.704]
+      ],
+      "crate_lids": [["CratePile", "UpperCrate", 0.021, -0.028, 9.0, 0.59]],
+      "benches": {"shield_positions": [1, 2], "wall_gap_m": 0.38, "scale": 1.20,
+                  "chairs": [[-2.0, 35, 0.92], [2.05, 52, 0.92]]},
+      "on_cabinet": [
+        ["GlazedJug", "ImpaJug", -0.20, 0.04, 14, 0.72],
+        ["GuestBooks", "ImpaBooks", 0.17, 0.0, 90, 0.34]
+      ]
+    },
+    "floor_dressing": {
+      "pots": [
+        ["BedOppositeWest", -72.31, -25.45, 0.95], ["BedOppositeEast", -70.98, -25.45, 0.95],
+        ["LibraryWallA", -40.0, -42.1, 0.95], ["LibraryWallB", -40.0, -39.55, 0.85],
+        ["ReadingWallA", -36.56, -15.17, 0.85], ["ReadingWallB", -32.24, -15.17, 1.0],
+        ["EastHallWallA", 43.20, -22.13, 1.0], ["EastHallWallB", 46.25, -22.13, 0.91]
+      ]
+    },
+    "hall_prototype": {
+      "gallery_cap": {"height": 5.15, "z": -24.55, "post_diameter": 1.06, "wall_depth": 0.96,
+                      "wall_tapestryward_m": 0.40, "post_wingward_m": 1.0,
+                      "corner_post_wingward_m": 0.32, "corner_wall_trim_m": 0.0, "corner_return_trim_m": 0.62,
+                      "backing_depth": 0.44, "backing_end_z": -27.65,
+                      "backing_south_m": 1.0, "backing_clearance_m": 0.02},
+      "courtyard_enclosure": {
+        "arch_wall_height": 14.24, "pier_wall_height": 13.8, "stone_depth": 0.68,
+        "side_wood_edge_offset": 0.48, "side_roomward_m": 0.40,
+        "side_window_z": [-16.05, -8.78], "side_window_half_m": 1.49,
+        "side_window_edge_inset_m": 0.26, "side_window_head_drop_m": 0.08,
+        "diagonal_yardward_m": 0.10,
+        "diagonal_end_overlap_m": 0.42, "diagonal_wing_overlap_m": 0.90,
+        "central_window_halves_m": [0.57, 0.60],
+        "central_straight_inset_m": [-0.10, 0.10], "central_arch_inset_m": [0.00, 0.20],
+        "central_head_drop_m": 0.67, "central_end_overlap_m": 0.28,
+        "central_roomward_m": 0.05, "central_end_trim_m": 0.15,
+        "banner_panel_depth": 0.30
+      },
+      "water_temple_finish": {"surface_depth_ratio": 0.01},
+      "wall_height": 7.55,
+      "brick_pitch": 3.65,
+      "wall_depth": 0.8,
+      "wall_setback_m": 0.10,
+      "roof_floor_pitch": 5.2,
+      "wing_depth": 32.0,
+      "wing_z": [-38.1, -21.1],
+      "entry_z": [-34.2, -25.0],
+      "alcoves": {"span_u": [8.4, 23.6], "mouth_u": [9.5, 22.5], "depth": 7.0},
+      "exhibits": {
+        "spirit": {"round_offset_m": 5.05, "scale": 0.71}
+      },
+      "furnishing": {
+        "throne": [11.55, -34.65],
+        "throne_dais": {"platform_x": [9.6, 13.5], "half_width": 2.52, "step_height": 0.18,
+                        "tread_depth": 0.52, "tread_width": 3.2, "wall_height": 0.40,
+                        "cap_height": 0.10, "wall_thickness": 0.34, "rail_scale": 0.55,
+                        "frame_scale": 1.56, "upholstery_forward_m": 0.17, "upholstery_seat_m": 0.43,
+                        "chair_offset_m": 0.88, "seat_setback_m": 0.15,
+                        "cushion_scale": 0.90, "cushion_lift_m": 0.05,
+                        "floor_torches_xz": [[10.55, -37.98], [10.55, -31.32], [-17.18, -40.65]]},
+        "dining": [33.15, -40.90],
+        "library_rows": [-36.45, -33.4, -30.4],
+        "library_center_z": -39.46,
+        "library_scale": 1.2,
+        "library_banner_wall_fraction": 0.35,
+        "tea_groups": [
+          ["East/South", 28.45, -17.90, 4], ["East/South", 38.05, -17.95, 4],
+          ["East/Middle", 24.73, -32.72, 5], ["East/Middle", 35.30, -30.54, 5],
+          ["East/Middle", 42.55, -32.67, 5]
+        ],
+        "pennant_heights": {"North": [5.42, 4.98, 5.25], "South": [5.31, 4.88, 5.48]},
+        "room_pieces": {
+          "East/North": [["DishCupboard", 27.40, -44.03, 90, 0.92], ["Hearth", 39.60, -44.04, 0, 0.90]],
+          "West/South": [["ApothecaryShelf", -38.65, -15.10, 90, 0.91], ["Bookcase", -29.20, -14.98, 180, 1.0],
+                         ["Hearth", -34.55, -15.24, 180, 1.0], ["Sofa", -39.12, -18.25, 180, 1.0],
+                         ["ApothecaryWorktable", -35.47, -18.23, 90, 0.88], ["CushionedChair", -33.80, -17.40, -135, 0.91]],
+          "East/South": [["Hearth", 34.58, -15.24, 180, 1.0]]
+        },
+        "barrel_tables": [["West/Library", -27.13, -44.10, 4], ["West/South", -39.62, -16.14, 14],
+                          ["East/South", 39.73, -15.56, -9]],
+        "treasury_storage": [["Crate", -1.6, 8.1, -6, 0.77], ["Crate", -0.54, 8.31, 8, 0.80],
+                             ["Barrel", 0.65, 8.5, -12, 0.91], ["WhitePot", 1.53, 8.34, 4, 0.9],
+                             ["WhitePot", 2.19, 7.81, -11, 0.79], ["Crate", 2.95, 8.48, 7, 0.64]],
+        "clutter_clusters": {
+          "West/Main": [[-14.6, -40.0, "pb"]],
+          "East/Main": [[14.8, -39.9, "pp"]],
+          "West/Hall": [[26.9, -35.6, "bp"]],
+          "East/Hall": [[28.7, -35.6, "pc"]],
+          "West/South": [[22.8, -14.95, "p"]],
+          "East/South": [[22.0, -15.43, "pp"]]
+        }
+      },
+      "colonnade": {"u": [10.1, 16.0, 21.9, 27.9], "offset_z": 5.2, "diameter": 1.18},
+      "trial_landing": {"door_u": 35.0, "connector_width": 3.8, "ceiling_height": 5.2, "portal_clear": [1.64, 3.24],
+                        "lab_enabled": false, "lab_water": false},
+      "door_z": -43.02,
+      "frame_scale": [1.1, 0.9, 0.72],
+      "door_scale": [1.1, 0.9, 0.86],
+      "door_refit": {"scale": 0.9, "arrival_offset_xz": [0.55, 3.5]},
+      "door_route": [-29.3, -37.65, -41.55]
     }
   },
   "adult_mask_hint_man": {

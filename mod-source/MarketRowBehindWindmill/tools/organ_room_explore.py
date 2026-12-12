@@ -45,7 +45,7 @@ TEXT = {
 
 def messages(language):
     prompt, leave, cancel = TEXT.get(language, TEXT['en'])
-    return {RETURN_POT: {'Prompt': prompt, '0001': leave, '0002': cancel}}
+    return {RETURN_POT: {'Prompt': prompt, '0001': talk.choice_period(leave), '0002': talk.choice_period(cancel)}}
 
 
 def configure(chart):

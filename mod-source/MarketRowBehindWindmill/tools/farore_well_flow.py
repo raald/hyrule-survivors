@@ -521,6 +521,7 @@ def encode_warp(flow):
 def compile_arrival_sequence(romfs, courtyard_room):
     import carpenter_construction as construction
     import community_hall
+    import inside_hyrule_castle
     import lake_cucco_companion
     import organ_room_explore
     import light_temple
@@ -533,11 +534,15 @@ def compile_arrival_sequence(romfs, courtyard_room):
                                               (forest.CHILD_START, courtyard_room),
                                               (quest.DEKU_BOSS_DOOR_START, quest.DEKU_BOSS_DOOR_ROOM)),
                                drain_repair=True, hall_light=construction.LIGHT_SCENE.format(community_hall.AREA),
+                               # A trip to town or Time 0 ends a dated outing. Preserve the
+                               # marker across garden saves and the Day 1 bed preview.
+                               clear_on_entry=dict.fromkeys(('Market_Child', inside_hyrule_castle.AREA),
+                                                            inside_hyrule_castle.kings.OUTSIDE),
                                reset_flags=(*outfit_state.TRANSIENT_FLAGS, sheik_blade.HIDE_MASTER_SHEATH,
                                             *lake_cucco_companion.TRANSIENT_FLAGS),
                                no_autosave=(mansion_garden.AREA, community_hall.AREA,
                                             *light_temple.AREAS, light_temple.realm.AREA, mansion_garden.finale.AREA,
-                                            organ_room_explore.AREA))
+                                            organ_room_explore.AREA, *inside_hyrule_castle.AREAS))
 
 
 def compile_assets(romfs, source):
@@ -545,6 +550,7 @@ def compile_assets(romfs, source):
 
     import build_row as api
     import bowling_schedule
+    import inside_hyrule_castle
     import organ_room_explore
     import carpenter_tent
     import fortress_visit
@@ -570,6 +576,8 @@ def compile_assets(romfs, source):
     lake_config = json.loads((api.MOD.parent / 'LakeHyliaHousing/housing.json').read_text())
     pond_playarea.compile_assets(romfs, talk.ASSETS)
     organ_room_explore.compile_assets(talk.ASSETS)
+    inside_hyrule_castle.compile_assets(talk.ASSETS, romfs)
+    inside_hyrule_castle.royal_entry.compile_assets(romfs, talk.ASSETS)
     hall_guests.compile_assets(lake_config['hall_guests'], talk.ASSETS)
     pond_zora.compile_assets(lake_config['pond_zora_route'], talk.ASSETS)
     pond_zora.compile_presence(romfs, lake_config['pond_zora_route'], talk.ASSETS)

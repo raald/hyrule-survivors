@@ -89,6 +89,9 @@ def only_speaker(event, other):
 def wear(event, name, armor, *, active, before=None):
     from light_temple import wait
     from light_temple_realm_story import bind_nearest
+    from mansion_garden_epilogue import COMPLETE
+    from princess_plan import begin
+    from kings_second_helping import flag
 
     incoming, outgoing = (zelda.LINK, zelda.SHEIK) if active else (zelda.SHEIK, zelda.LINK)
     bind_nearest(event, incoming)
@@ -97,6 +100,9 @@ def wear(event, name, armor, *, active, before=None):
                            'EventTriggerSendReserveCameraResetMessageToPlayerCamera',
                            {'CameraResetPolicy': 1, 'CameraResetInterpolateCountScale': 0.},
                            wait(event, f'{name}SettleHandoff', 8, show))
+    if active:
+        # Recognize an older sealed save that skipped the new Continue cue.
+        refresh = flag(event, name + 'GardenWasSealed', COMPLETE, begin(event, refresh, prefix=name), refresh)
     complete = state.write_flag(event, f'{name}EndSwap', state.SWAPPING, False, refresh)
     complete = state.write_flag(event, f'{name}ResetOutfitTracking', state.TRACKING, False, complete)
     selected = state.write_flag(event, f'{name}SetMode', state.ACTIVE, active, complete)
@@ -313,7 +319,7 @@ def add(package, stock, model=None):
                    + max(resources.get(state.MENU_SEQUENCE) - len(original_menu), 8192))
     output[sheik_blade.PACK] = sheik_blade.build_weapon(native_resource, tables, resources, api)
     output[sheik_blade.INVISIBLE_PACK] = sheik_blade.build_invisible_sheath(native_resource, tables, resources, api)
-    for actor in sheik_blade.ZELDA_BLADES.values():
+    for actor in (*sheik_blade.ZELDA_BLADES.values(), *sheik_blade.DREAM_BLADES.values()):
         output[f'Pack/Actor/{actor}.pack.zs'] = sheik_blade.build_weapon(
             native_resource, tables, resources, api, stock=MASTER_SWORD, name=actor)
     common = api.zstool.Sarc(read(stock, 'Pack/AI.Global.Product.111.pack.zs'))

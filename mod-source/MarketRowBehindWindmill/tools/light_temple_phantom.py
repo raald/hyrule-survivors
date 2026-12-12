@@ -780,12 +780,19 @@ def prepare_cutscene_poses(maps, tables, resource, raw, api):
         prepare_pose_actor(name, STANDING_AS, standing, 0., maps, tables, resource, raw, api)
 
 
-def prepare_pose_actor(name, as_path, animations, play_rate, maps, tables, resource, raw, api):
+def prepare_pose_actor(name, as_path, animations, play_rate, maps, tables, resource, raw, api, *, talk_root=None, collision_bounds=None, tight_talk=False,
+                       talk_radius_scale=1., talk_offset=None):
     from ainb import AINB
     from light_temple import EVENT_NPC, SAGES
 
-    packs, _ = api.static_props.make(name, APPEARANCE, None, tables, resource, raw, api,
-                                    radii={'calc': 24., 'display': 32., 'load': 48.})
+    radii = {'calc': 24., 'display': 32., 'load': 48.}
+    if collision_bounds is None:
+        packs, _ = api.static_props.make(name, APPEARANCE, None, tables, resource, raw, api, radii=radii)
+    else:
+        from lake_details import make_runtime_actor
+
+        packs, _, _ = make_runtime_actor(name, APPEARANCE, None, tables, resource, raw, api, radii,
+                                         slab_bounds=collision_bounds)
     path, data = next(iter(packs.items()))
     stock = api.zstool.Sarc(data)
     files = {entry: stock.read(entry) for entry in stock.names()}
@@ -799,14 +806,20 @@ def prepare_pose_actor(name, as_path, animations, play_rate, maps, tables, resou
         performer = api.zstool.Sarc(raw(f'Pack/Actor/{SAGES[0][1]}.pack.zs'))
         files[EVENT_NPC] = performer.read(EVENT_NPC)
         actor['Components']['EventPerformerRef'] = '?' + EVENT_NPC
+    if talk_root is not None:
+        import character_talk as talk
+        talk.bind_actor(name, files, actor, resource, raw, api, close_talk=True,
+                        talk_radius_scale=talk_radius_scale, tight_talk=tight_talk, talk_offset=talk_offset)
     files[actor_path] = api.byml.dumps(actor)
     files[anim_path] = api.byml.dumps({'AnimationResources': animations})
     files[ai_info] = api.byml.dumps({'RootAIRef': f'Work/AI/Root/{Path(ai_root).stem}.ain'})
-    idle = character_idle.graph('Wait')
-    idle['Filename'] = Path(ai_root).stem
-    rate, = [pin for pin in idle['Nodes'][0]['Parameters']['Inputs']['Float'] if pin['Name'] == 'PlayRate']
-    rate['Default Value'] = play_rate
-    files[ai_root] = AINB.from_dict(idle).to_binary()
+    if talk_root is None:
+        idle = character_idle.graph('Wait')
+        idle['Filename'] = Path(ai_root).stem
+        rate, = [pin for pin in idle['Nodes'][0]['Parameters']['Inputs']['Float'] if pin['Name'] == 'PlayRate']
+        rate['Default Value'] = play_rate
+        talk_root = AINB.from_dict(idle).to_binary()
+    files[ai_root] = talk_root
     for entry in (actor_path, anim_path, ai_info, ai_root):
         resource.need(entry, len(files[entry]) + 8192)
     row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == name)
