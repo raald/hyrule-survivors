@@ -277,7 +277,7 @@ EPISODES = {
             ('Ganondorf', 'What of him?'),
             ('Zelda', 'His name is Link. I asked him to help me save Hyrule.'),
             ('Zelda', 'He closed his eyes for a moment. When he opened them, seven years had gone by.'),
-            ('Zelda', 'I saw him look down at his hands. He kept turning them over and over.'),
+            ('Zelda', 'I noticed Link never stopped looking at his own hands. Because they were not his hands.'),
             ('Ganondorf', 'I saw a child at that window this morning.'),
             ('Zelda', 'So did I.'),
             ('Zelda', 'I saw him give up his whole childhood so other children could grow up one day at a time.'),

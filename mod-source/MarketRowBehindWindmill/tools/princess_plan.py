@@ -26,7 +26,8 @@ KNIFE, KNIFE_CHECK = TAG + 'Knife', TAG + 'KnifeCheck'
 KNIFE_ARRIVAL = TAG + 'KnifeArrival'
 CASTLE_REPLAY = TAG + 'CastleReplay'
 WALLMASTER_LOGIC = 'Logic/InsideGanonCastle_Level_Room_15_Prefab_3c3b.logic.module.ainb'
-WALLMASTER_RETURN = 'Enemy_Wallmaster_ReturnToEntrance'
+WALLMASTER_RETURN = TAG + 'WallmasterReturn'
+CRATER_START = 'PrincessPlanCraterReturn'
 DRY_FLOOR = 'RuinsLandingArea'
 CHAMBER = 'RuinsChamber'
 # Base_A_05 is 23.425 m down the aisle. Its stairs top out at local
@@ -143,7 +144,7 @@ CHILD_TRIALS = tuple(replace(t, area=t.area.removesuffix('_Adult') + '_Child', p
 DEFEAT_ACTORS = (*(trial.former_guardian for trial in TRIALS),
                  *(g.actor for trial in TRIALS if trial.legacy_counter for g in trial.field))
 SAVED = (BEGUN, LESSON, READY, *(trial.clear for trial in TRIALS))
-FLOWS = (KNIFE_CHECK, KNIFE_ARRIVAL, CASTLE_REPLAY,
+FLOWS = (KNIFE_CHECK, KNIFE_ARRIVAL, CASTLE_REPLAY, WALLMASTER_RETURN,
          *(flow for trial in TRIALS for flow in (trial.song, trial.result, trial.reveal) if flow))
 GLOW, ABSORB = TAG + 'SealLight', TAG + 'SheikLight'
 REVEAL_DUE = TAG + 'RevealDue'
@@ -234,6 +235,7 @@ def event_donors():
     from castle_bedroom import SONG_EVENT
 
     return {talk.event_name(flow): 'FaroreWindArrive' for flow in FLOWS} | {
+        talk.event_name(WALLMASTER_RETURN): 'Enemy_Wallmaster_ReturnToEntrance'} | {
         talk.event_name(trial.song): SONG_EVENT for trial in TRIALS}
 
 
@@ -657,6 +659,15 @@ def compile_trial(romfs, destination, trial):
     graph.write(destination / Path(trial.logic).name)
 
 
+def configure_wallmaster_return(chart):
+    from light_temple_realm_story import finish
+
+    event = travel.EventGraph(chart)
+    child, adult = (pond_round.change_scene(event, 'Return' + age, 'DeathMountainCrater_' + age, CRATER_START)
+                    for age in ('Child', 'Adult'))
+    finish(chart, travel.select_era(event, 'CraterEra', child, adult))
+
+
 def compile_assets(romfs, destination):
     import build_row as api
     from adult_world import scene_path
@@ -670,6 +681,7 @@ def compile_assets(romfs, destination):
     def raw(path):
         return api.zsmod.unzs((romfs / path).read_bytes(), dictionaries)[0]
 
+    talk.compile_assets(WALLMASTER_RETURN, destination, '', (), configure=configure_wallmaster_return)
     compile_door(KNIFE_CHECK, destination, ('Start', 'Restart', 'Replay'), configure_knife, check=True)
     (destination / Path(talk.flow_path(CASTLE_REPLAY)).name).write_bytes(
         outfit.arrival_flow(CASTLE_REPLAY, outfit.dress_child, before_reveal=restart_castle_journal))
@@ -813,6 +825,25 @@ def add(village, lake, shared, resource, raw, scene_path, api):
         for guardian in trial.field:
             key, pack = prepare_enemy(trial, guardian, tables, resource, raw, api)
             maps[key] = pack
+    # Leave ordinary arrivals untouched. Walk three metres along the stock
+    # entrance heading, then turn Sheik back toward the summit cave.
+    for age in ('Child', 'Adult'):
+        area = 'DeathMountainCrater_' + age
+        path = scene_path(area, 'Dynamic')
+        old = maps.get(path) or raw(path)
+        scene = api.byml.loads(old)
+        used, srts = identity((scene, api.byml.loads(raw(scene_path(area, 'Static')))))
+        entry, = (a for a in scene['Actors'] if a.get('Name') == 'Crater_MountainTrailSide'
+                  and a['Gyaml'] == 'StartPos')
+        x, y, z = entry['Translate']
+        # Stock rotation is (pi, angle, pi), equivalent to yaw pi - angle.
+        yaw = -entry['Rotate'][1]
+        position = [x - 3. * math.sin(yaw), y, z - 3. * math.cos(yaw)]
+        place(scene, 'StartPos', CRATER_START, position, [0., yaw, 0.], [1.] * 3, used, srts, api)
+        scene['Actors'][-1]['Name'] = CRATER_START
+        maps[path] = api.byml.dumps(scene)
+        resource.need(path, resource.get(path) + len(maps[path]) - len(old) + 8192)
+
     for trial in (*TRIALS, *CHILD_TRIALS):
         paths = {layer: scene_path(trial.area, layer) for layer in ('Static', 'Dynamic')}
         scenes = {layer: api.byml.loads(maps.get(path) or raw(path)) for layer, path in paths.items()}
@@ -837,8 +868,7 @@ def add(village, lake, shared, resource, raw, scene_path, api):
             native['Name'] = guardian.actor
             native['Dynamic'] = {'Drop__DropTable': 'None'}
             if trial.label == 'Ruins':
-                # Use the stock room-independent boot event and native warning.
-                native['Dynamic']['Wallmaster_BootEventName'] = WALLMASTER_RETURN
+                native['Dynamic']['Wallmaster_BootEventName'] = talk.event_name(WALLMASTER_RETURN)
             else:
                 native['Dynamic'].update(IsStartForceBattle=True, BattlePresentation_OverriteBattlePresentation='EnemyCommon')
             fighters.append(dict(fighter, actor=guardian.actor, counter=guardian.counter,
