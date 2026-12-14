@@ -161,7 +161,7 @@ CARD_TEXT = {
     'First2': 'One spring feeds the river beyond Zora’s Domain. Another lies across the wasteland, at the Desert Colossus.',
     'First3': 'For the third, look high above Kakariko, on Death Mountain’s windy summit.',
     'First4': 'Visit the three springs, child. Bring their light home with you.',
-    'First5': 'I’d climb the mountain on foot. You lack the gear to go inside. Link’s tunic only fits Link. Don’t try to wear it.',
+    'First5': 'You can wear Link’s tunics. The Goron Tunic shields you from heat. The Zora Tunic lets you breathe underwater.',
     'Waiting': 'The river’s source, the far desert and Death Mountain’s windy summit. I’ll be here when you return.',
     'River': 'You came back from the river with both boots on this time. I never did find the other one.',
     'Desert': 'You once asked me where the sand ended. When I said I didn’t know, you packed us both a lunch.',

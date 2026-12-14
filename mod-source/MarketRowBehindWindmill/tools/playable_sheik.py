@@ -234,6 +234,11 @@ def add(package, stock, model=None):
         resources.need(path, max(len(raw), resources.get(reference_path)) + 2 * 1024 * 1024)
         output[path] = raw
 
+    for variant, color in sheik_outfit_model.TUNIC_COLORS.items():
+        path = f'Model/{variant}.{variant}.bfres.zs'
+        output[path] = sheik_outfit_model.tint_suit(output[MODEL_PATH], variant, color)
+        resources.need(path, max(resources.get(MODEL_PATH), len(output[path]) + 2 * 1024 * 1024))
+
     def unpack(data):
         sarc = api.zstool.Sarc(data)
         return {key: sarc.read(key) for key in sarc.names()}
@@ -247,7 +252,7 @@ def add(package, stock, model=None):
     armor_pouch = plain['PouchContentRef'][1:]
     adult_bounds = ((-.79, -.11, -.38), (.79, 1.80, .31))
     child_bounds = ((-.58, -.16, -.45), (.58, 1.28, .32))
-    costumes = [(tunic, outfit, MODEL, zelda.SHEIK_SOURCE, adult_bounds)
+    costumes = [(tunic, outfit, outfit, zelda.SHEIK_SOURCE, adult_bounds)
                 for tunic, outfit in OUTFITS.items()]
     # The live child renders the fitted full-body model on the head attachment.
     costumes.append((CHILD_HEAD, CHILD_MODEL, CHILD_MODEL, 'Npc_Hylia_Zelda_Child', child_bounds))
@@ -313,10 +318,6 @@ def add(package, stock, model=None):
         rows.append(row)
 
     native_resource = lambda path: read(stock, path)
-    original_menu = native_resource(state.MENU_SEQUENCE)
-    output[state.MENU_SEQUENCE] = state.mark_inventory_return(original_menu)
-    resources.need(state.MENU_SEQUENCE, len(output[state.MENU_SEQUENCE])
-                   + max(resources.get(state.MENU_SEQUENCE) - len(original_menu), 8192))
     output[sheik_blade.PACK] = sheik_blade.build_weapon(native_resource, tables, resources, api)
     output[sheik_blade.INVISIBLE_PACK] = sheik_blade.build_invisible_sheath(native_resource, tables, resources, api)
     for actor in (*sheik_blade.ZELDA_BLADES.values(), *sheik_blade.DREAM_BLADES.values()):

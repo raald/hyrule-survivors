@@ -349,6 +349,10 @@ class Model:
         """Default value of a shader parameter of a material (by the parameter's 64-bit
         key), unpacked with `fmt` from the material's parameter data; None if the
         material's shader has no such parameter."""
+        offset = self.shader_param_offset(material, key, fmt)
+        return None if offset is None else struct.unpack_from(fmt, self.f.data, offset)
+
+    def shader_param_offset(self, material, key, fmt):
         f = self.f
         fmat = f.u64(self.off + 0x38) + self.material_names.index(material) * MATERIAL_SIZE
         refl = f.u64(f.u64(fmat + 0x10))
@@ -358,7 +362,7 @@ class Model:
             if f.u64(arr + k * 0x18 + 8) == key:
                 off = struct.unpack_from("<H", f.data, arr + k * 0x18 + 0x10)[0]
                 assert off + struct.calcsize(fmt) <= size
-                return struct.unpack_from(fmt, f.data, f.u64(fmat + 0x58) + off)
+                return f.u64(fmat + 0x58) + off
         return None
 
     def set_skeleton(self, bones, remap):

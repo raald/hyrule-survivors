@@ -25,9 +25,22 @@ COLUMN_LOD = 1
 LAMP = TEMPLE_DECOR['Chandelier']
 COLUMN_SOURCE = 'Land_GreatFairyFountain_Pillar_A_01'
 LAMP_SOURCE = 'Land_ForestTemple_Lamp_C_01'
-PACK_ACTORS = (PANEL, BRICK, FRAME, DOOR, HANDLE, DECK, COLUMN, *trial.PACK_ACTORS, *furnishings.PACK_ACTORS,
-               *exhibits.PACK_ACTORS)
+# The room finishes are visual only. Keep the floor slabs, window seals
+# and solid roof decks independent of the shapes of the decorative models.
+FOREST_ARCH = TAG + '_ForestArch'
+BALLROOM_TILE = TAG + '_GanonTile'
+WOOD_PANEL = TAG + '_ForestPedestal'
+FINISHES = (FOREST_ARCH, BALLROOM_TILE, WOOD_PANEL)
+RELIEF = .035
+PACK_ACTORS = (PANEL, BRICK, FRAME, DOOR, HANDLE, DECK, COLUMN, *FINISHES, *trial.PACK_ACTORS,
+               *furnishings.PACK_ACTORS, *exhibits.PACK_ACTORS)
 DONORS = {
+    FOREST_ARCH: ('Land_ForestTemple_Arch_A_02', 'Banc/ForestTemple/ForestTemple_Dynamic.bcett.byml.zs',
+                  11870182210203191235),
+    BALLROOM_TILE: ('Obj_InsideGanonCastle_BrokenFloor_A_01',
+                    'Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs', 12725936198988656586),
+    WOOD_PANEL: ('Land_ForestTemple_TBoxPedestal_A_01', 'Banc/ForestTemple/ForestTemple_Dynamic.bcett.byml.zs',
+                 3225366418172461643),
     BRICK: ('Land_WaterTemple_DecoBrickWall_A_01', 'Banc/WaterTemple/WaterTemple_Dynamic.bcett.byml.zs',
             16814221437361620631),
     DECK: (hall.FLOOR_SOURCE, 'Banc/ShadowTemple/ShadowTemple_Dynamic.bcett.byml.zs', hall.FLOOR_HASH),
@@ -127,6 +140,9 @@ def prepare(maps, tables, resource, raw, api, *, lab_enabled, surface_depth):
             resource.need(pack_path, len(output[pack_path]) + 65536)
             item = dict(actor=actor, source_actor=source, collision_shape=shape_path,
                         physical=True, native_bounds=slab)
+        elif actor in FINISHES:
+            output, item = api.static_props.make(actor, source, None, tables, resource, raw, api,
+                                                 radii=radii, instance_headroom=REPEATED_PROP_HEADROOM)
         else:
             output, item = api.static_props.make(actor, source, source + '__Physical',
                                                  tables, resource, raw, api, radii=radii)
@@ -171,7 +187,7 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
     x, _, z = source['Translate']
     pivot = [x, floor, z]
     outer, inner = layout['side_offsets_x']
-    back_v, _, end_v = layout['gallery_edges_z']
+    back_v, hall_front, end_v = layout['gallery_edges_z']
     height = config['wall_height']
     depth = config['wing_depth']
     setback = config['wall_setback_m']
@@ -200,7 +216,8 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
 
     walls, camera_boxes, turned_camera, columns = {}, {}, {}, {}
 
-    def wall(label, a, b, *, actor=BRICK, faces=(-1, 1), h=None, thickness=None, base=0., original_span=None):
+    def wall(label, a, b, *, actor=BRICK, faces=(-1, 1), h=None, thickness=None, base=0., original_span=None,
+             sink_to_fit=False, panel_count=None):
         dx, dz = (end - start for start, end in zip(a, b, strict=True))
         length = math.hypot(dx, dz)
         if length <= 0.:
@@ -208,8 +225,8 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
         model = models[DONORS[actor][0]]
         # Refitting a window scales the original panels without creating
         # or dropping actors if the new span crosses a brick-pitch boundary.
-        steps = math.ceil((abs(original_span) if original_span is not None else length)
-                          / config['brick_pitch']) if actor == BRICK else 1
+        span = abs(original_span) if original_span is not None else length
+        steps = panel_count or (math.ceil(span / config['brick_pitch']) if actor == BRICK else 1)
         pitch = length / steps
         thickness = config['wall_depth'] if thickness is None else thickness
         yaw = math.atan2(-dz, dx)
@@ -220,6 +237,13 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
         depth_ratio = surface_depth if brick else 1.
         scale = [dest / native for dest, native in zip((pitch, wall_h, leaf_depth * depth_ratio),
                                                        size(model), strict=True)]
+        if sink_to_fit:
+            # Keep each brick face at its native aspect. Bury the excess
+            # below the floor while keeping the top at its intended height.
+            scale[1] = scale[0]
+            base += wall_h - size(model)[1] * scale[1]
+            if base > 0.:
+                raise ValueError(f'Natural brick panel stops above the floor at {label}')
         offsets = {side: side * (leaf_depth / 2 if len(faces) == 2 else 0.) for side in faces}
         collision_model = {f'ModelAabb{edge.title()}': dict(zip('XYZ', v, strict=True))
                            for edge, v in assets[actor]['native_bounds'].items()}
@@ -254,6 +278,8 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
                                                                          [1.] * 3, spot, api))
         else:
             camera_boxes[label] = extent(panels)
+            if sink_to_fit:
+                camera_boxes[label][0][1] = floor
         return panels
 
     def bands(low, high, *, pitch_multiplier=1.):
@@ -261,19 +287,87 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
         edges = [low + (high - low) * i / count for i in range(count + 1)]
         return zip(edges, edges[1:])
 
-    def tiles(label, bounds_x, bounds_z, *, roof=None, top=0.):
-        model = models[hall.FLOOR_SOURCE]
+    def tile(actor, label, bx, bz, bottom, thickness, *, inverted=False):
+        model = models[hall.FLOOR_SOURCE if actor == floor_asset.PAVING else DONORS[actor][0]]
+        span = (bx[1] - bx[0], thickness, bz[1] - bz[0])
+        scale = [v / native for v, native in zip(span, size(model), strict=True)]
+        return fit(static, actor, label, model, at([sum(bx) / 2, bottom, sum(bz) / 2]),
+                   [math.pi if inverted else 0., 0., 0.], scale)
+
+    def tiles(label, bounds_x, bounds_z, *, roof=None, top=0., finish=None):
         layer = 'Ceiling' if roof is not None else 'Floor'
-        thickness = .22
-        result = []
-        for i, (a, b) in enumerate(bands(*bounds_x)):
-            for j, (c, d) in enumerate(bands(*bounds_z)):
-                scale = [v / native for v, native in zip((b - a, thickness, d - c), size(model), strict=True)]
-                center = at([(a + b) / 2, roof if roof is not None else top - thickness, (c + d) / 2])
-                result.append(fit(static, floor_asset.PAVING if roof is None else DECK,
-                                  f'{layer}/{label}/{i}/{j}', model, center,
-                                  [math.pi if roof is not None else 0., 0., 0.], scale))
-        return result
+        actor = DECK if roof is not None else finish or floor_asset.PAVING
+        thickness = RELIEF if finish else .22
+        bottom = roof if roof is not None else top - thickness
+        return [tile(actor, f'{layer}/{label}/{i}/{j}', bx, bz, bottom, thickness, inverted=roof is not None)
+                for i, bx in enumerate(bands(*bounds_x)) for j, bz in enumerate(bands(*bounds_z))]
+
+    def library_ceiling(decks):
+        # Mount the decorative faces 6 mm below the original solid deck.
+        panels = []
+        for i, deck in enumerate(decks):
+            lo, hi = (deck['bounds'][edge] for edge in ('min', 'max'))
+            bx, bz = (lo[0] - x, hi[0] - x), (lo[2] - z, hi[2] - z)
+            if wing_min < sum(bz) / 2 < wing_max:
+                # The chandeliers hang on the middle seam. Move just the
+                # interior edges toward the shelves, keeping the alcoves fixed.
+                shift = (bz[1] - bz[0]) / 2
+                bz = (max(wing_min, bz[0] - shift),
+                      wing_max if math.isclose(bz[1], wing_max) else bz[1] - shift)
+            panels.append(tile(WOOD_PANEL, f'CeilingFinish/West/{i}', bx, bz, height - RELIEF - .006, RELIEF,
+                               inverted=True))
+        return panels
+
+    def ballroom_grid(start):
+        # Match the six columns of the original solid roof. Use their
+        # width on both axes, with a row centered on the chandelier line
+        # instead of a seam. The two outside half rows run under the walls.
+        columns = list(bands(start, depth))
+        pitch = columns[0][1] - start
+        half_rows = math.ceil((wing_max - center_v) / pitch - .5)
+        reach = math.ceil((wing_max - center_v + alcove['depth']) / pitch - .5)
+        for i, (a, b) in enumerate(columns):
+            # Continue the same grid through the alcove mouths, without
+            # laying a second surface over the back and front rows.
+            rows = reach if a < bay_b and b > bay_a else half_rows
+            for j in range(-rows, rows + 1):
+                bz = center_v + (j - .5) * pitch, center_v + (j + .5) * pitch
+                yield f'{i}/{j}', (outer + a, outer + b), bz
+
+    def entrance_grid(sign, start):
+        # Four half-ballroom squares span the two stones along the gallery
+        # wall and the crossing into the wing. Work back from the jamb so
+        # that the motifs meet at the same seam on either side of the post.
+        a, b = next(bands(start, depth))
+        pitch = (b - a) / 2
+        edge = outer + start
+        join = edge - 4 * pitch
+        side = 'Left' if sign < 0 else 'Right'
+        corner, stones = [], []
+
+        def square(i, j, actor):
+            u, v = join - i * pitch, hall_front + j * pitch
+            bx = sorted((sign * (u - pitch), sign * u))
+            label = f'Floor/{side}Threshold/{i}/{j}'
+            return tile(actor, label, bx, (v, v + pitch), -RELIEF, RELIEF)
+
+        # Keep the last cell below the center window. On later rows that
+        # cell sat entirely in the yard. Continue the pattern one column
+        # into the parquet instead, past the gallery post.
+        rows = round((layout['corner_start_z'] - hall_front) / pitch)
+        for j in range(rows):
+            first, stop = (0, rows + 1) if j == 0 else (-1, rows - j)
+            corner.extend(square(i, j, BALLROOM_TILE) for i in range(first, stop))
+
+        # Carry the two stones along the gallery wall across the opening.
+        # Extra rows run under the checkerboard lip and the far wall.
+        back_rows = round((hall_front - wing_min) / pitch)
+        front_rows = math.ceil((wing_max - hall_front) / pitch)
+        for j in range(-back_rows, front_rows):
+            stones.extend(square(i, j, floor_asset.PAVING) for i in (-4, -3))
+        stones.append(square(-1, 0, floor_asset.PAVING))
+        stones.extend(square(-2, j, floor_asset.PAVING) for j in range(rows))
+        return corner, stones, hall_front - back_rows * pitch
 
     def column(label, spot, diameter, top):
         model = models[COLUMN_SOURCE]
@@ -354,7 +448,7 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
         return place_barrier(dynamic, PLAYER_BARRIER, f'{TAG}/Window/{name}',
                              bounds, used, srts, api)
 
-    def arch(name, span, center, halves, project, thickness, top, *, original_span, original_half,
+    def arch(name, span, center, halves, project, thickness, top, *, original_span,
              arch_head=head, straight_inset=(0., 0.), arch_inset=(0., 0.)):
         # Fit cheeks tightly around the real arch outline, not the rectangular
         # bounds of the loose ornaments surrounding its mesh.
@@ -362,32 +456,48 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
         left_half, right_half = halves
         if not left < center - left_half < center + right_half < right or not 0. < sill < arch_head < top:
             raise ValueError(f'Invalid arch reveal {name}')
-        sides = []
+        sides, arch_tiles = [], {}
         lower, upper = f'{name}/Sill', f'{name}/Head'
-        old_left, old_right = original_span
-        wall(lower, project(left), project(right), h=sill, thickness=thickness, original_span=old_right - old_left)
+        # Full-height jambs and a narrow sill preserve the natural brick
+        # proportions. Only the space inside the jambs needs short courses.
+        jamb_l = center - left_half + straight_inset[0]
+        jamb_r = center + right_half - straight_inset[1]
+        wall(lower, project(jamb_l), project(jamb_r), h=sill, thickness=thickness, sink_to_fit=True)
         wall(upper, project(left), project(right), h=top - arch_head, base=arch_head, thickness=thickness,
-             original_span=old_right - old_left)
-        ranges = [(0., .61, 1.), (.61, .73, .94), (.73, .83, .82),
-                  (.83, .91, .66), (.91, .965, .48), (.965, 1., .28)]
-        aperture = []
-        for row, (lower_y, upper_y, fraction) in enumerate(ranges):
+             original_span=original_span[1] - original_span[0])
+        aperture = [[jamb_l, jamb_r]]
+        for side, a, b in (('Left', left, jamb_l), ('Right', jamb_r, right)):
+            tag = f'{name}/{side}/0'
+            wall(tag, project(a), project(b), h=arch_head, thickness=thickness, sink_to_fit=True)
+            sides.append(tag)
+        ranges = [(.61, .73, .94), (.73, .83, .82), (.83, .91, .66),
+                  (.91, .965, .48), (.965, 1., .28)]
+        # Rotate the Shadow Temple face upright. Its local X and Z span
+        # just the exposed step, with no surplus behind the jamb or header.
+        model = models[hall.FLOOR_SOURCE]
+        width, depth, rise = size(model)
+        front = project(center)[1] - thickness / 2
+        for row, (lower_y, upper_y, fraction) in enumerate(ranges, 1):
             y = sill + lower_y * (arch_head - sill)
             h = (upper_y - lower_y) * (arch_head - sill)
-            negative, positive = arch_inset if row else straight_inset
-            wall_left = center - left_half * fraction + negative
-            wall_right = center + right_half * fraction - positive
-            if not left < wall_left < wall_right < right:
+            wall_left = center - left_half * fraction + arch_inset[0]
+            wall_right = center + right_half * fraction - arch_inset[1]
+            if not jamb_l < wall_left < wall_right < jamb_r:
                 raise ValueError(f'Window course {row} has no usable opening in {name}')
             aperture.append([wall_left, wall_right])
-            for side, a, b, old_span in (
-                ('Left', left, wall_left, center - original_half * fraction - old_left),
-                ('Right', wall_right, right, old_right - center - original_half * fraction),
-            ):
+            for side, a, b in (('Left', jamb_l, wall_left), ('Right', wall_right, jamb_r)):
                 tag = f'{name}/{side}/{row}'
-                wall(tag, project(a), project(b), base=y, h=h, thickness=thickness, original_span=old_span)
+                panel = fit(static, floor_asset.PAVING, f'Wall/{tag}/Tile', model,
+                            at([(a + b) / 2, y, front + depth / 2]), [-math.pi / 2, 0., 0.],
+                            [(b - a) / width, 1., h / rise])
+                # Retain just the room-side collision and the full camera stop.
+                solid = floor_asset.slab(static, f'Window/{tag}', (x + a, x + b),
+                                         (z + front, z + front + thickness / 2), floor + y + h,
+                                         used, srts, api, thickness=h)
+                camera_boxes[tag] = (at([a, y, front]), at([b, y + h, front + thickness]))
+                arch_tiles[tag] = dict(tile=panel, support=solid)
                 sides.append(tag)
-        return dict(sill=lower, head=upper, cheeks=sides, aperture=aperture,
+        return dict(sill=lower, head=upper, cheeks=sides, aperture=aperture, arch_tiles=arch_tiles,
                     clear_width=aperture[0][1] - aperture[0][0], opening_y=[floor + sill, floor + arch_head])
 
     center_x = (window_hi[0] + window_lo[0]) / 2 - x
@@ -397,16 +507,17 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
     shift = enclosure['central_roomward_m']
     central = arch('Courtyard/CenterWindow', (-extent_x, extent_x), center_x, center_halves,
                    lambda t: [t, (join_v + frame_back) / 2 - shift], frame_back - join_v,
-                   enclosure['arch_wall_height'], original_span=(-edge_x, edge_x), original_half=1.30,
+                   enclosure['arch_wall_height'], original_span=(-edge_x, edge_x),
                    arch_head=head - enclosure['central_head_drop_m'],
                    straight_inset=enclosure['central_straight_inset_m'], arch_inset=enclosure['central_arch_inset_m'])
     # +Z looks into the yard, which already has its original stone surface.
-    central['yard_faces'] = [p['hash'] for name in (central['sill'], central['head'], *central['cheeks'])
+    central['yard_faces'] = [p['hash'] for name in (central['sill'], central['head'], *central['cheeks'][:2])
                              for p in walls[name] if math.cos(p['rotation'][1]) > 0.]
     central_plane = z + air['min'][2]
     # Block the approach to the sill itself, including the climb from below.
     # This player-only volume leaves the courtyard sightline clear.
-    sill_min, sill_max = extent(walls[central['sill']])
+    lower_runs = [central['sill'], *central['cheeks'][:2]]
+    sill_min, sill_max = extent([p for run in lower_runs for p in walls[run]])
     center_seal = seal('Center', ([sill_min[0] - .06, floor - .10, sill_min[2] - .16],
                                   [sill_max[0] + .06, floor + vault_y, central_plane + .09]))
     closure = dict(window=window['Hash'], opening=window_box, central=central, stock_collision=native,
@@ -530,6 +641,9 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
                            inside=-1, h=height, thickness=cap['backing_depth'])
         landing_post = post('MainOpeningPost', back_u - inset, stop_v + inset, cap['post_diameter'], height)
         wing_edge = back_u + cap['backing_depth'] / 2
+        corner_faces, entry_faces, entry_back = entrance_grid(sign, wing_edge)
+        gallery.setdefault('corner_tiles', {})[name] = corner_faces
+        gallery.setdefault('entry_tiles', {})[name] = entry_faces
         throat_v = cap['z'] - 1.30
         corner_u = max(2.80, back_u + cap['backing_depth'] / 2 + .12)
         # The castle already shows its native rear wall here. Continue the
@@ -561,45 +675,92 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
 
         front_z, rear_z = enclosure['side_window_z']
         side_center = (front_z + rear_z) / 2
-        side_half = enclosure['side_window_half_m']
-        inset = (enclosure['side_window_edge_inset_m'],) * 2
-        profile = arch(f'Courtyard/{name}/SideWindow', (front_z, rear_z), side_center, (side_half, side_half),
-                       lambda t: [sign * wood_center, t], side_depth, enclosure['pier_wall_height'],
-                       original_span=(front_z, rear_z), original_half=2.12,
-                       arch_head=head - enclosure['side_window_head_drop_m'], straight_inset=inset, arch_inset=inset)
-        side_half = profile['clear_width'] / 2
-        near = f'Courtyard/{name}/NearCheek'
-        far = f'Courtyard/{name}/FarCheek'
-        wall(near, [sign * wood_center, bend_v], [sign * wood_center, front_z],
-             h=enclosure['pier_wall_height'], thickness=side_depth)
-        wall(far, [sign * wood_center, rear_z], [sign * wood_center, end_v],
-             h=enclosure['pier_wall_height'], thickness=side_depth)
-        # These runs go from low to high Z: the -X leaf is inside on West,
-        # and the +X leaf is inside on East. The stock yard already has stone.
-        flank = [profile['sill'], profile['head'], *profile['cheeks'], near, far]
-        yard_faces = [panel['hash'] for name in flank for panel in walls[name]
-                      if math.sin(panel['rotation'][1]) * sign < 0.]
+        side_half = enclosure['side_window_half_m'] - enclosure['side_window_edge_inset_m']
+        lo, hi = side_center - side_half, side_center + side_half
+        opening_head = head - enclosure['side_window_head_drop_m']
+        # Retain the tested spring heights and the original lower sill.
+        spring = sill + .61 * (opening_head - sill)
+        wood_base = spring + .10
+        top = enclosure['side_wood_top_m']
+        if not bend_v < lo < hi < end_v or not sill < spring < wood_base < top:
+            raise ValueError(f'Invalid side window dimensions for {name}')
+        prefix = f'Courtyard/{name}/SideWindow'
+        near, far, lower = (f'{prefix}/{part}' for part in ('Near', 'Far', 'Sill'))
+        panels = []
+        wood = models[DONORS[WOOD_PANEL][0]]
+        for label, a, b in ((near, bend_v, lo), (far, hi, end_v), (lower, lo, hi)):
+            # Divide only the long run toward the small doors. Keep a
+            # continuous wood panel and camera stop across the join.
+            wall(label, [sign * wood_center, a], [sign * wood_center, b], faces=(-sign,),
+                 h=sill if label == lower else wood_base, thickness=side_depth,
+                 sink_to_fit=label == lower, panel_count=2 if label == far else 1)
+            if label == lower:
+                continue
+            camera_boxes[label][1][1] = floor + top
+            # Turn the pedestal's decorated top toward the room. Its face
+            # and the wooden arch meet the front of the bricks exactly.
+            span = (top - wood_base, RELIEF, b - a)
+            scale = [v / native for v, native in zip(span, size(wood), strict=True)]
+            panels.append(fit(static, WOOD_PANEL, label + '/Wood', wood,
+                              at([sign * (wood_edge - RELIEF / 2), wood_base, (a + b) / 2]),
+                              [0., 0., -sign * math.pi / 2], scale))
+
+        arch_model = models[DONORS[FOREST_ARCH][0]]
+        span = (hi - lo, top - wood_base, .10)
+        scale = [v / native for v, native in zip(span, size(arch_model), strict=True)]
+        wood_trim = fit(static, FOREST_ARCH, f'Courtyard/{name}/ArchTrim', arch_model,
+                        at([sign * (wood_edge - span[2] / 2), wood_base, side_center]),
+                        [0., sign * math.pi / 2, 0.], scale)
+        # Preserve the camera stop above the opening without visible masonry.
+        header = prefix + '/Header'
+        x0, x1 = sorted((sign * (wood_edge - side_depth), sign * wood_edge))
+        camera_boxes[header] = (at([x0, opening_head, lo]), at([x1, top, hi]))
+        profile = dict(sill=lower, head=header, clear_width=hi - lo, opening_y=[floor + sill, floor + opening_head],
+                       wood_trim=wood_trim, wood_panels=panels)
         pane_x = x + sign * air['max'][0]
         closure['seals'][name] = seal(name, ([pane_x - .09, floor + sill - .06, z + side_center - side_half - .06],
                                              [pane_x + .09, floor + head + .06, z + side_center + side_half + .06]))
         closure['sides'][name] = dict(profile, near=near, far=far, banner=banner, banner_panel=banner_report,
-                                       yard_faces=yard_faces,
                                        wood_edge=x + sign * wood_edge,
                                        opening_z=[z + side_center - side_half, z + side_center + side_half])
 
-        floors, paving = [], []
+        floors, paving, backings = [], [], []
 
-        def paved_floor(label, bx, bz, *, top=0.):
-            # Keep the visible tile grid. A single rectangle carries the
-            # whole room instead of each engraved panel being a physics body.
-            paving.extend(tiles(label, bx, bz, top=top))
+        ballroom = name == 'East'
+
+        def support(label, bx, bz, *, top=0.):
             floors.append(floor_asset.slab(static, f'Wing/{label}', (x + bx[0], x + bx[1]),
                                            (z + bz[0], z + bz[1]), floor + top, used, srts, api))
 
-        paved_floor(name, xspan(0., depth), (wing_min, wing_max))
-        wing_roof = tiles(name, xspan(wing_edge, depth), (wing_min, wing_max), roof=height)
+        def backing(label, bx, bz, top=0.):
+            backings.append(tile(floor_asset.PAVING, f'FloorBacking/{label}', bx, bz, top - .10, .04))
+
+        def paved_floor(label, bx, bz, *, top=0.):
+            support(label, bx, bz, top=top)
+            paving.extend(tiles(label, bx, bz, top=top))
+
+        main_z = (wing_min, wing_max)
+        support(name, xspan(0., depth), main_z)
+        wing_roof = tiles(name, xspan(wing_edge, depth), main_z, roof=height)
         ceiling = list(wing_roof)
-        paved_floor(name + '/OpenCorner', xspan(0., corner_u), (back_v, wing_min))
+        if ballroom:
+            backing(name, xspan(wing_edge, depth), main_z)
+            finished_ceiling = []
+            for key, bx, bz in ballroom_grid(wing_edge):
+                paving.append(tile(BALLROOM_TILE, f'Floor/East/{key}', bx, bz, -RELIEF, RELIEF))
+                finished_ceiling.append(tile(BALLROOM_TILE, f'CeilingFinish/East/{key}', bx, bz,
+                                             height - RELIEF - .006, RELIEF, inverted=True))
+        else:
+            paving.extend(tiles(name, xspan(wing_edge, depth), main_z))
+
+        # End the corner face at the first square under the jamb. Leave
+        # the small overlap of the solid supports inside the wall.
+        corner = name + '/OpenCorner'
+        support(corner, xspan(0., corner_u), (back_v, wing_min))
+        paving.extend(tiles(corner, xspan(0., wing_edge), (back_v, entry_back),
+                            finish=BALLROOM_TILE if ballroom else None))
+        if ballroom:
+            backing(corner, xspan(0., corner_u), (back_v, wing_min))
         shades = [shade(name, xspan(0., depth), (wing_min, wing_max), height),
                   shade(name + '/OpenCorner', xspan(0., corner_u), (back_v, wing_min), height)]
         corner_path = [point(u, v) for u, v in ((-3.1, -39.5), (-1.3, -39.5), (-1.3, -32.5), (-3.1, -32.5))]
@@ -630,7 +791,11 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
                 run(side + 'MouthNearReturn', (bay_a, wall_v), (mouth_a, wall_v)),
                 run(side + 'MouthFarReturn', (mouth_b, wall_v), (bay_b, wall_v)),
             ]
-            paved_floor(name + '/' + side, xspan(bay_a, bay_b), bz)
+            if ballroom:
+                support(name + '/' + side, xspan(bay_a, bay_b), bz)
+                backing(name + '/' + side, xspan(bay_a, bay_b), bz)
+            else:
+                paved_floor(name + '/' + side, xspan(bay_a, bay_b), bz)
             ceiling += tiles(name + '/' + side, xspan(bay_a, bay_b), bz, roof=height)
             shades.append(shade(name + '/' + side, xspan(bay_a, bay_b), bz, height))
             for i, u in enumerate((mouth_a, mouth_b)):
@@ -640,6 +805,9 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
                 fills.append(at([px, 3.75, pz]))
             path = approach + [(12.8, center_v)] + [(12.8, v), (15.9, outer_v - direction * 2.0)]
             routes[f'{name}/{side}Alcove'] = [[x + px, z + pz] for px, pz in (point(*p) for p in path)]
+
+        if not ballroom:
+            finished_ceiling = library_ceiling(ceiling)
 
         # Keep the sandstone only in the festive wing. Shift it and all its
         # mounts together, leaving the bookcases against plain stone in the west.
@@ -744,7 +912,13 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
 
         fixtures = []
         lamp_model = models[LAMP_SOURCE]
-        for i, u in enumerate((5.5, 15.8, 26.4)):
+        lamps = (5.5, 15.8, 26.4)
+        # Both ceiling finishes use the same columns. Keep the middle
+        # fitting and bring the outer pair and their lights to tile centers.
+        centers = [sum(band) / 2 for band in bands(wing_edge, depth)]
+        lamps = (min(c for c in centers if c > lamps[0]), lamps[1],
+                 max(c for c in centers if c < lamps[2]))
+        for i, u in enumerate(lamps):
             px, pz = point(u, center_v)
             y = height - size(lamp_model)[1] * 1.04 + .025
             fixtures.append(fit(static, LAMP, f'Chandelier/{name}/{i}', lamp_model, at([px, y, pz]),
@@ -757,6 +931,7 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
         fills.append(at([point(2.1, center_v)[0], 3.45, center_v]))
 
         wings[name] = dict(floors=floors, paving=paving, ceiling=ceiling, shades=shades, boundary=boundary,
+                           floor_backings=backings, ceiling_finish=finished_ceiling,
                            gallery_end=gallery_end, gallery_post=gallery_post, gallery_outer_post=corner_post,
                            landing_back=landing_back, landing_post=landing_post, columns=colonnade,
                            wing_roof=wing_roof, vault_walls=[high_side, high_return],
@@ -792,8 +967,30 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
 
     arch = shrink(FRAME, 'OrganArch', frame_model, frame_rot, frame_scale, frame_at)
     leaf = shrink(DOOR, 'OrganLeaf', leaf_model, leaf_rot, leaf_scale, leaf_at)
+    # Set the rear frame directly from the front pivot. The frame bounds include carvings
+    # projecting beyond the uprights, and the shutter has a different depth.
+    reverse = [0., math.pi, 0.]
+    rear_scale = [*arch['scale'][:2], 2. * arch['scale'][2]]
+    rear_at = list(arch['position'])
+    rear_at[2] -= config['door_refit']['rear_frame_setback_m']
+    rear = place(static, FRAME, f'{TAG}/Corridors/OrganArchBack', rear_at, reverse, rear_scale, used, srts, api)
+    rear_arch = dict(rear, actor=FRAME,
+                     bounds=api.market_groups.bounds(frame_model, reverse, rear_scale, rear_at, api))
     marker = [gate_x, floor + 1.10, leaf['bounds']['max'][2] + .17]
     handle = place(dynamic, HANDLE, f'{TAG}/Corridors/OrganHandle', marker, [0.] * 3, [1.] * 3, used, srts, api)
+
+    # Cover the full stone ledge through both corner returns. Leave the
+    # shutter recessed so the Open prompt stays in front of the player stop.
+    north = gallery['player_walls']['North']['bounds']
+    back = north['max'][2]
+    lip = back + config['door_refit']['wall_extension_m']
+    ledge_stops = {}
+    for side, edge in (('West', 'min'), ('East', 'max')):
+        end = corner_stops[side + '/CornerRear']['bounds'][edge][0]
+        left, right = sorted((end, leaf['bounds'][edge][0]))
+        ledge_stops[side] = place_barrier(dynamic, PLAYER_BARRIER, f'{TAG}/Collision/Ledge/{side}',
+                                          ([left, north['min'][1], back], [right, north['max'][1], lip]),
+                                          used, srts, api)
 
     routes['GrandHall'] = [[x, z + config['door_route'][0]], [gate_x, z + config['door_route'][1]],
                            [gate_x, z + config['door_route'][2]]]
@@ -828,9 +1025,10 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
                                 blockers=blockers, routes=walkways, treasury=wings['East']['trial'],
                                 corridor_assets=corridor_assets)
     return dict(origin=pivot, assets=assets, walls=walls, camera_walls=cameras, corner_stops=corner_stops,
-                lab_enabled=lab_enabled,
+                ledge_stops=ledge_stops, lab_enabled=lab_enabled,
                 water_temple_finish=finish,
-                arch=arch, door=dict(leaf, previous_x=old_x), handle=dict(handle, event=talk.event_name(HANDLE)),
+                arch=arch, rear_arch=rear_arch, door=dict(leaf, previous_x=old_x),
+                handle=dict(handle, event=talk.event_name(HANDLE)),
                 destination=dict(area=royal.STOCK, start=royal.START_OUTSIDE, arrival=talk.event_name(TAG + '_Arrival')),
                 wings=wings, enclosure=closure, royal=royals, furniture=furniture, exhibits=display,
                 columns=columns, fills=fills, routes_xz=routes)

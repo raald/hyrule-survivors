@@ -15,9 +15,8 @@ HEAD_SELECTION = 'Housing_OutfitHeadSelection'
 BOOT_SELECTION = 'Housing_OutfitBootSelection'
 TUNIC_SELECTION = 'Housing_OutfitTunicSelection'
 EQUIPPED_TUNIC = 'PlayerStatus.EquipArmor'
+# Retain the old menu marker's registry slot for existing saves.
 MENU_RETURNED = 'Housing_OutfitReturnedFromGearMenu'
-MENU_SEQUENCE = 'Sequence/MinusMenuToMain.module.ainb'
-OTHER_GEAR = ('EquipHeadArmor', 'EquipBoot', 'EquipWeapon', 'EquipShield', 'EquipArrow')
 MASK_ACTIVE = 'PlayerStatus.IsActiveHeadArmor'
 LENS_ACTIVE = 'PlayerStatus.IsActiveGlassTruth'
 ZELDA_YIELDED_HEAD = 'HousingZeldaYieldedHead'
@@ -166,33 +165,6 @@ def compile_arrival(destination):
         (destination / f'{actor}.bfevfl').write_bytes(arrival_flow(actor, dress))
 
 
-def mark_inventory_return(raw):
-    """Mark a normal inventory exit after native equipment has settled."""
-    from ainb import AINB
-    from light_temple_echo import Graph
-
-    data = AINB.from_binary(raw).as_dict()
-    data['Blackboard'] = data['Blackboard'] or {'F32': []}  # Sequence 0x408 always has the header.
-    graph = Graph(data, None)
-    root = graph.nodes[data['Commands'][0]['Root Node Index']]
-    wait, close = root['Plugs']['Child']
-    if graph.nodes[wait['Node Index']]['Name'] != 'WaitEquip.module':
-        raise ValueError(f'Unexpected equipment wait in {MENU_SEQUENCE}')
-    form, after_load = graph.nodes[19:21]
-    if (form['Node Type'], after_load['Node Type']) != ('Element_ModuleIF_Input_String', 'Element_ModuleIF_Input_Bool'):
-        raise ValueError(f'Unexpected menu caller inputs in {MENU_SEQUENCE}')
-    set_flag = graph.add('UserDefined', 'SeqOneShotSetNonStructGameDataBool',
-                         inputs={'Int': [talk.input_value('GameDataIndex', -1)],
-                                 'Bool': [talk.input_value('Value', True)],
-                                 'String': [talk.input_value('GameDataFullName', MENU_RETURNED)]},
-                         props={'Bool': [talk.prop('ExecuteEveryFrame', False)]})
-    idle = graph.add('UserDefined', 'SeqOneShotEnd')
-    normal = graph.select(after_load, idle, set_flag)
-    mark = graph.select_text(form, (('Pouch', normal),), idle)
-    root['Plugs']['Child'] = [wait, {'Node Index': mark['Node Index'], 'Name': ''}, close]
-    return graph.binary()
-
-
 def child_preview(raw, common):
     """Clear a stale Zelda attachment from the inventory's separate child actor."""
     from ainb import AINB
@@ -265,7 +237,6 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
         normal, goron, zora = actions
         return graph.select(graph.read(GORON), goron, graph.select(graph.read(ZORA), zora, normal), hold=True)
 
-    stop = graph.write(ACTIVE, False)
     restore_tunic = by_tunic(replace(tunic, TORSO) for tunic in OUTFITS)
     zelda_worn = equipped(ZELDA_MODEL, HEAD)
     old_zelda_torso = equipped(ZELDA_MODEL)
@@ -277,7 +248,7 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
 
     # Resynchronizing boots/headgear and finishing a save load can recreate
     # the stock torso without any change to the inventory tunic. Look at the
-    # save-backed selection, not the live torso alone, before leaving Sheik.
+    # save-backed selection before changing the remembered Sheik variant.
     selected = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
                             GameDataFullName=EQUIPPED_TUNIC)
     previous = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataInt',
@@ -299,55 +270,41 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
                     pin['Default Value'] = 0 if pin['Name'] == 'BlackboardType' else key
         return node
 
-    # A head/boot/weapon change can rebuild the torso as a side effect.
-    # Require the old and new non-tunic selections to match before treating
-    # a stock copy of the *same* tunic as an intentional outfit change.
-    gear = []
-    for kind in OTHER_GEAR:
-        key = 'HousingTunicLast' + kind
-        entries = data['Blackboard'].setdefault('String', [])
-        entries.append({'Blackboard Index': len(entries), 'Name': key, 'Notes': '',
-                        'Inherit Mode': 'DontInherit', 'Default Value': ''})
-        live = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
-                            GameDataFullName='PlayerStatus.' + kind)
-        prior = local(graph.native('NpcCommon.action.GetUp.module', 'QueryBlackboardGetString'), key)
-        equal = graph.native('Enemy_Stalfos_LandBattle.actionseq.root', 'QueryStringIsEqual', StringA=live, StringB=prior)
-        save = local(graph.native('Bokoblin.action.interruptsmash.module', 'ExecuteBlackboardSetString', String=live), key)
-        gear.append((equal, save))
-    remember_gear = graph.sequence(*(graph.select(equal, idle, save) for equal, save in gear))
-
-    from_menu = graph.read(MENU_RETURNED)
-    clean_menu = graph.select(from_menu, graph.write(MENU_RETURNED, False), idle)
-
-    def reselected(tunic, repair):
-        confirmed = graph.select(equipped(tunic), stop, repair, hold=True)
-        for unchanged, _ in reversed(gear):
-            confirmed = graph.select(unchanged, confirmed, repair, hold=True)
-        return graph.select(from_menu, confirmed, repair, hold=True)
-
-    remembered = {index: store(index) for index, _ in tunics}
-    selections = tuple((actor, remembered[index]) for index, pair in tunics for actor in pair)
+    # First fit after loading or changing age uses the saved preference.
+    # A native resync may recreate the torso before its selection is current.
+    # Snapshot that initial selection so it cannot overwrite an older save.
+    remembered = {i: store(i) for i, _ in tunics}
+    selections = tuple((actor, remembered[i]) for i, pair in tunics for actor in pair)
+    # An empty selection is the native default. Include it in the first
+    # snapshot so a stale value on load cannot erase a saved special tunic.
+    selections += (('', remembered[1]),)
     marked = graph.write(TRACKING, True)
-    dress_choices, watch_choices = [], []
-    for index, (expected, outfit) in tunics:
-        fit = graph.select(equipped(outfit), idle, replace(outfit, TORSO), hold=True)
+    dress_choices, fits, changes = [], [], []
+    for index, (tunic, outfit) in tunics:
+        create = replace(outfit, TORSO)
+        fit = graph.select(equipped(outfit), idle, create, hold=True)
+        fits.append(fit)
         snapshot = graph.select_text(selected, selections, remembered[index])
         dress_choices.append(graph.sequence(snapshot, fit, graph.write(TRACKING_CHILD, False), marked))
-        # A different stock tunic must be confirmed by both the selected
-        # inventory item and the live body. The first snapshot is taken
-        # after load, so old saves can keep their chosen character even if
-        # they saved a mismatched native tunic before the outfit was rebuilt.
-        same = reselected(expected, fit)
-        watch = [(expected, same)]
-        if index == 1:  # The stock default tunic can also have the empty saved selection.
-            watch.append(('', same))
-        for other, (tunic, _) in tunics:
-            if other != index:
-                deliberate = graph.select(equipped(tunic), stop, fit, hold=True)
-                watch.append((tunic, graph.select(same_selection(other), reselected(tunic, fit), deliberate, hold=True)))
-        watch_choices.append(graph.select_text(selected, watch, fit))
+        # Commit both flags together before fitting. Travel and the handoff
+        # to Link already read this pair to restore the current tunic.
+        changes.append(graph.sequence(*(graph.write(flag, value) for flag, value in preference(tunic)),
+                                      remembered[index], create if index == 1 else fit))
     dress_adult = by_tunic(dress_choices)
-    watch_adult = by_tunic(watch_choices)
+    refit = by_tunic(fits)
+    watch = []
+    for (index, (tunic, _)), change in zip(tunics, changes, strict=True):
+        # Returning to Normal can clear the effect without ever creating a
+        # stock torso. On this selection edge explicitly request the original
+        # indigo model, even if the previous Sheik actor is still attached.
+        # Special tunics still wait for their stock equipment to finish.
+        confirm = change if index == 1 else graph.select(equipped(tunic), change, refit, hold=True)
+        route = graph.select(same_selection(index), refit, confirm, hold=True)
+        watch.append((tunic, route))
+        if index == 1:  # The default tunic can have an empty saved selection.
+            watch.append(('', route))
+    watch_adult = graph.select_text(selected, watch, refit)
+
     # The child uses the head attachment for the fitted Zelda body. A
     # valid head actor can survive unequip, so only the native active
     # flags should let a mask or the Lens hold the slot indefinitely.
@@ -387,10 +344,9 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     settled = graph.native(EVENT_ROOT, 'ExecuteEquipmentUserWaitCreationFinishedAll')
     # Clear only a stale costume, never a real head item.
     adult = graph.sequence(settled, clear_adult_head,
-                           dress_or_watch(dress_adult, watch_adult, restore_adult, is_child=False),
-                           graph.select(graph.read(ACTIVE), remember_gear, idle, hold=True), clean_menu)
+                           dress_or_watch(dress_adult, watch_adult, restore_adult, is_child=False))
     child = graph.sequence(settled, clear_child_torso,
-                           dress_or_watch(dress_kid, fit_kid, clean_kid, is_child=True), clean_menu)
+                           dress_or_watch(dress_kid, fit_kid, clean_kid, is_child=True))
     # Travel can write the destination era before the old player is gone.
     # Suspend both costume and weapon changes until the native age agrees.
     player_child = graph.native(EVENT_ROOT, 'QueryIsPlayerChild')

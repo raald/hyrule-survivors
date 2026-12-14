@@ -127,13 +127,12 @@ def fit_ceiling_patches(static, plan, gallery, config, models, used, srts, maps,
         patches.append(patch)
         return patch
 
-    # The yard-facing arch mouths are in the same transverse plane as the
-    # central reveal. Cap the two sides there, above the ceiling line that
-    # is visible from below. Extend that lower wing ceiling to the back of
-    # each cap. The center courtyard and its window stay outside the patch.
+    # Keep the soffit's front edge and the drawbridge mounting line fixed.
+    # Stand the vertical cap on top, 5 cm back from the lip, so its lower
+    # edge no longer shares the visible underside or end face of the tile.
     head = plan['camera_walls'][plan['enclosure']['central']['head']]['bounds']
-    front = head['min'][2]
-    join = front + settings['panel_depth']
+    join = head['min'][2] + settings['panel_depth']
+    cap_front = join + .05
     high = plan['origin'][1] + settings['vault_top_y']
 
     def shade(name, x0, x1, z0, z1, roof):
@@ -157,7 +156,8 @@ def fit_ceiling_patches(static, plan, gallery, config, models, used, srts, maps,
             lo, hi = max(box['max'][0] for box in roofs), head['min'][0]
         else:
             lo, hi = head['max'][0], min(box['min'][0] for box in roofs)
-        fitted(side + 'ArchFace', [lo, bottom, front], [hi, high, join], CEILING_CAP, [0., math.pi, 0.])
+        fitted(side + 'ArchFace', [lo, top, cap_front], [hi, high, cap_front + settings['panel_depth']],
+               CEILING_CAP, [0., math.pi, 0.])
         banner = plan['camera_walls'][plan['enclosure']['sides'][side]['banner']]
         # Follow the hall-side lip of the diagonal wall. Successive short
         # bands step away from the courtyard instead of spanning it in one slab.
@@ -226,11 +226,11 @@ def fit_drawbridge_ends(static, plan, sentries, models, used, srts, maps, tables
         wall = plan['walls'][f'{side}/GalleryEnd']
         roof = patches[side + 'Soffit']['bounds']
         outer = roof['max' if sign > 0 else 'min'][0]
-        bottom, top = max(p['visual_bounds']['max'][1] for p in wall) - .025, roof['min'][1] + .025
+        bottom, top = max(p['visual_bounds']['max'][1] for p in wall) - .025, roof['min'][1]
         left, right = sorted((end, outer))
-        # Set the plank face just inside the vault-to-tile seam, with the
-        # chains extending over the soffit rather than into the vault.
-        scale = [(right - left) / (hi[0] - lo[0]), (top - bottom) / (hi[1] - lo[1]), .14]
+        # Keep the vault-facing edge pinned and triple the original depth
+        # toward the small doors (+Z). The chains stay under the soffit.
+        scale = [(right - left) / (hi[0] - lo[0]), (top - bottom) / (hi[1] - lo[1]), 3 * .14]
         rotation = [0., math.pi, 0.]
         position = [left + hi[0] * scale[0], bottom - lo[1] * scale[1],
                     roof['min'][2] + .025 + hi[2] * scale[2]]
@@ -394,9 +394,10 @@ def place_gallery(static, dynamic, source, floor_y, models, config, used, srts, 
                                     'Right': (right, east, hall_front, south)}.items():
         slabs[name] = [support(name, x0, x1, z0, z1)]
         # The checkerboard middle already has a native visible surface.
-        # Keep the existing paving transforms at the uncovered sides.
+        # Recess the stone under the square entrance grid. The fourth band
+        # straddles the join under the native parquet.
         paving[name] = ([] if name == 'Middle' else
-                        [flat(f'{name}/{i}/{j}', a, b, c, d)
+                        [flat(f'{name}/{i}/{j}', a, b, c, d, recess=.06 if j < 4 else 0.)
                          for i, (a, b) in enumerate(bands(x0, x1)) for j, (c, d) in enumerate(bands(z0, z1))])
         indoor(name, x0, x1, z0 - .18, z1 + .18)
 
@@ -420,7 +421,8 @@ def place_gallery(static, dynamic, source, floor_y, models, config, used, srts, 
             # native stone is harmless and keeps the stepped lip dry.
             a, b = sorted((x + side * inner, x + side * (edge(lo) - .025)))
             slabs[name].append(support(f'{name}/{i}', a, b, lo, hi))
-            paving[name].append(flat(f'{name}/{i}', a, b, lo, hi))
+            # Back the square corner finish below its relief, as in the ballroom.
+            paving[name].append(flat(f'{name}/{i}', a, b, lo, hi, recess=.06))
             indoor(f'{name}/{i}', a, b, lo - .12, hi + .12)
 
     # Keep invisible stops at the stock ends so removing the visible
@@ -708,6 +710,14 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
                          column_stack, used, srts, maps, tables, resource, raw, api, gallery=gallery,
                          gate_x=stations[0], corridor_assets=corridor_assets)
     plan['gate_candelabrum'] = clear_gate_candelabrum(candelabra[0], plan['arch'], models, api)
+    # Fit player-only air walls after the gate stand has moved. The stock
+    # gold stands have no runtime body here. Avoid a climbable solid base.
+    plan['audience_candles'] = []
+    for stand in candelabra:
+        bounds = api.market_groups.bounds(models[stand['Gyaml']], stand.get('Rotate', [0.] * 3),
+                                         stand.get('Scale', [1.] * 3), stand['Translate'], api)
+        stop = dressing.torch_base(dynamic, f"Audience/{stand['Hash']}", bounds, 4., used, srts, api)
+        plan['audience_candles'].append(dict(hash=stand['Hash'], bounds=bounds, collision=stop))
     plan['ceiling_patches'] = fit_ceiling_patches(static, plan, gallery, config, models, used, srts,
                                                  maps, tables, resource, raw, api)
     dais = plan['furniture']['rooms']['throne_dais'] = throne.add(
@@ -858,8 +868,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
         starts[area][''] = dict(starts[area][marker])
         dream_report[area] = dict(details, stage=stage, landing=landing)
         versions.append((area, work, layers))
-    omitted_bricks = {h for side in plan['enclosure']['sides'].values() for h in side['yard_faces']}
-    omitted_bricks.update(plan['enclosure']['central']['yard_faces'])
+    omitted_bricks = set(plan['enclosure']['central']['yard_faces'])
     if config.get('diagnostic_omit_brick_walls', False):
         omitted_bricks.update(p['hash'] for run in plan['walls'].values() for p in run if p['actor'] == corridors.BRICK)
     if config.get('omit_courtyard_vault_bricks', False):

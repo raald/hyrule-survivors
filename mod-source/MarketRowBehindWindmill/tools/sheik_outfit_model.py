@@ -328,6 +328,77 @@ def model_from(raw, expected):
     return model
 
 
+# Linear RGB for the suit's cloth scattering. Normal uses the unmodified model.
+TUNIC_COLORS = {NAME + '_Goron': (1., .005, .36), NAME + '_Zora': (.005, .95, 1.)}
+# Keys from Shader/ExternalBinaryString.bfres.zs for this game build.
+CLOTH_COLOR = 0x68E131E72BCD91AD  # ns_param_color0
+CLOTH_BLEND = 0xE647277D46E8C1D8  # ns_param_color1
+CLOTH_MIX = 0x5562B90784066738  # ns_param_scalar0
+SCATTER_DISTANCE = 0xC32C09050B3BC32A  # ns_soft_diffuse_scatter_distance
+SCATTER_COEFF = 0xCDEF843527E773D5  # ns_soft_diffuse_scatter_coeff
+
+
+def tint_suit(raw, name, color):
+    """Use the opaque version of Sheik's own cloth shader on the bodysuit."""
+    model = model_from(raw, NAME)
+    f = model.f
+    materials = f.u64(model.off + 0x38)
+    body = materials + model.material_names.index('Mt_Body') * bfres.MATERIAL_SIZE
+    fabric = materials + model.material_names.index('Mt_Fabric') * bfres.MATERIAL_SIZE
+    info, donor = f.u64(body + 0x10), f.u64(fabric + 0x10)
+    if f.u64(info) != f.u64(donor):
+        raise ValueError('Sheik body and fabric shader reflection differ')
+
+    # The unmodified suit shader samples albedo directly and ignores color0.
+    # Take just the options for the fabric's soft diffuse color expression.
+    # Keep body samplers, vertex bindings, textures and opaque render state.
+    # This matches the eight-weight opaque variant in Model.Product.110.
+    options = f.u64(f.u64(info) + 0x40)
+
+    def option_index(shader, key):
+        flags, total = struct.unpack_from('<HH', f.data, shader + 0x46)
+        indices = f.u64(shader + 0x38)
+        for index in range(total):
+            slot = struct.unpack_from('<H', f.data, indices + 2 * index)[0]
+            if f.u64(options + 32 + 16 * slot) == key:
+                return index - flags
+        raise ValueError(f'Missing Sheik shader option {key:#x}')
+
+    flags, total = struct.unpack_from('<HH', f.data, donor + 0x46)
+    bits = f.u64(f.u64(donor + 0x28))
+    for key in (0xB8BA8FCF6F964ED9, 0xF0442D453BF6F60A):  # alpha and backface normal modification
+        bits &= ~(1 << (flags + option_index(donor, key)))
+    choices = list(struct.unpack_from(f'<{total - flags}Q', f.data, f.u64(donor + 0x30)))
+    roughness = 0x5B8EDF6ADDD11E41  # ns_roughness_select
+    choices[option_index(donor, roughness)] = f.u64(f.u64(info + 0x30) + 8 * option_index(info, roughness))
+    values = f.alloc(struct.pack(f'<{len(choices)}Q', *choices))
+    f.add_reloc(values, 1, len(choices), 0)
+    struct.pack_into('<3Q', f.data, info + 0x28, f.alloc(struct.pack('<Q', bits)), values, f.u64(donor + 0x38))
+    struct.pack_into('<HH', f.data, info + 0x46, flags, total)
+
+    # The fabric expression blends the texture with color1 using its alpha.
+    # Leaving that input white dilutes the hue from the color0 scatter path.
+    # Feed both paths while retaining the original weave and all other materials.
+    strength = .95
+    for key, components in ((CLOTH_COLOR, color), (CLOTH_BLEND, (*color, strength)),
+                            (CLOTH_MIX, (strength,)), (SCATTER_DISTANCE, (.55,)), (SCATTER_COEFF, (2.,))):
+        fmt = f'<{len(components)}f'
+        offset = model.shader_param_offset('Mt_Body', key, fmt)
+        if offset is None:
+            raise ValueError(f'Missing Sheik cloth parameter {key:#x}')
+        struct.pack_into(fmt, f.data, offset, *components)
+
+    rename_costume(f, name)
+    return f.build()
+
+
+def rename_costume(fres, name):
+    fres.rename_model(name)
+    internal_path = fres.add_string(f'{name}.{name}')
+    struct.pack_into('<Q', fres.data, 0x20, internal_path)
+    struct.pack_into('<I', fres.data, 0x10, internal_path + 2)
+
+
 def build(sheik, link, *, name=NAME, plan=skin_plan):
     source_frames, target_frames = rest_frames(sheik), rest_frames(link)
     inverses = [inverse(frame) for frame in target_frames]
@@ -347,10 +418,7 @@ def build(sheik, link, *, name=NAME, plan=skin_plan):
         struct.pack_into(f'<{len(palette)}H', data, shape.skin_ptr, *palette)
         shape_bounds.extend(bounds(world))
     fres = sheik.f
-    fres.rename_model(name)
-    internal_path = fres.add_string(f'{name}.{name}')
-    struct.pack_into('<Q', fres.data, 0x20, internal_path)
-    struct.pack_into('<I', fres.data, 0x10, internal_path + 2)
+    rename_costume(fres, name)
     return fres.build(), *bounds(shape_bounds)
 
 

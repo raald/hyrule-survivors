@@ -22,8 +22,9 @@ PACK_ACTORS = (GANON, LINK, ZELDA, SENTRY, *PATROLS)
 GANON_SOURCE = 'Dm_Npc_Gerudo_Ganondorf'
 GANON_PROJECT = 'Dm_HrlCastle_0050_Npc_Gerudo_GEU_Ganondorf_Child'
 GANON_AS = f'AS/{GANON_PROJECT}.root.asb'
-# Fitted to the kneel, not the standing cutscene model or the cape.
-GANON_BODY = {'min': [-.47, -.025, -.39], 'max': [.47, 1.56, .69]}
+# Retain the fitted footprints and keep the top beyond ledge-grab height.
+GANON_STOP_HEIGHT = 4.5
+GANON_BODY = {'min': [-.47, -.025, -.39], 'max': [.47, GANON_STOP_HEIGHT, .69]}
 SENTRY_SOURCE = 'Npc_Hylia_ImperialSoldier_002_Child'
 SENTRY_DONORS = (6076453621581164151, 1678082309675993460)
 PATROL_DONORS = (('Npc_Hylia_Soldier_021_Child', 13791255551109006406),

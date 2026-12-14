@@ -109,9 +109,15 @@ class EventGraph:
 def offer_time_travel(graph, cards):
     from evfl.util import make_index
     import character_talk as talk
+    from kings_second_helping import flag
     from light_temple import FINISHED_ONCE, wait
     import outfit_state
     import pond_round
+    from princess_plan import BEGUN
+
+    def offer_character(name, card, fallback=None):
+        started = flag(graph, name + 'PrincessPlanStarted', BEGUN, card, fallback)
+        return flag(graph, name + 'FinishedTemple', FINISHED_ONCE, card, started)
 
     def character_choice(label, is_child, as_link, as_companion):
         card = cards[label]
@@ -146,17 +152,16 @@ def offer_time_travel(graph, cards):
         as_link = outfit_state.write_flag(graph, name + 'SelectLink', outfit_state.ACTIVE, False, set_era)
         companion_prefix = name + 'As' + traveler
         companion = outfit_state.write_flag(graph, name + 'Select' + traveler, outfit_state.ACTIVE, True, set_era)
-        if to_child:
-            remember = outfit_state.remember_adult_tunic(graph, companion_prefix, companion)
-            companion = graph.switch('AlreadyTravelingAsSheik', 'GameDataActor', 'EventQueryIsGameDataBool',
-                                     {0: companion, 1: remember}, {'GameDataName': outfit_state.ACTIVE, 'Index': -1})
         age = 'Child' if to_child else 'Adult'
         card = character_choice(f'Choose{age}Traveler', to_child,
                                 leave(name + 'AsLink', as_link), leave(companion_prefix, companion))
-        depart = graph.switch(name + 'FinishedTemple', 'GameDataActor', 'EventQueryIsGameDataBool',
-                              {0: card, 1: leave(name, set_era)}, {'GameDataName': FINISHED_ONCE, 'Index': -1})
+        depart = offer_character(name, card, leave(name, set_era))
         if not to_child:
             return depart
+        # Child Link can return as Sheik too. Save adult Link's live tunic
+        # for either choice, leaving Sheik's own menu selection intact.
+        remember = outfit_state.remember_adult_tunic(graph, name, depart)
+        depart = flag(graph, 'AlreadyTravelingAsSheik', outfit_state.ACTIVE, depart, remember)
         timer = graph.switch('TimeTravelTimerIdle', 'ChallengeSystemActor', 'EventQueryMiniGameTimerIsCounting',
                              {1: depart})
         return graph.action('TimeTravelWarnTimedTrade', 'EventSystemActor', 'EventTransition', {
@@ -169,8 +174,7 @@ def offer_time_travel(graph, cards):
         as_link = outfit_state.change_here(graph, f'Stay{age}AsLink', is_child=is_child, active=False)
         as_companion = outfit_state.change_here(graph, f'Stay{age}InCostume', is_child=is_child, active=True)
         card = character_choice(f'Choose{age}Here', is_child, as_link, as_companion)
-        return graph.switch(f'Stay{age}FinishedTemple', 'GameDataActor', 'EventQueryIsGameDataBool',
-                            {0: card}, {'GameDataName': FINISHED_ONCE, 'Index': -1})
+        return offer_character(f'Stay{age}', card)
 
     for card, target in (('BecomeChild', CHILD), ('BecomeAdult', ADULT)):
         choice = cards[card].data
@@ -178,7 +182,9 @@ def offer_time_travel(graph, cards):
                                   ChoiceDefaultNo=1, ChoiceCancelNo=1, EndDialogOption=2)
         choice.nxt = make_index(graph.switch(card + 'Answer', 'GameSystemActor', 'EventQueryTalkChoice2',
                                              {0: departure(target), 1: stay(is_child=target == ADULT)}))
-    cards['TimeLocked'].data.nxt = make_index(None)
+    # The knife shortcut can start the quest before time travel is available.
+    here = select_era(graph, 'LockedCurrentEra', cards['ChooseChildHere'], cards['ChooseAdultHere'])
+    cards['TimeLocked'].data.nxt = make_index(flag(graph, 'LockedPrincessPlanStarted', BEGUN, here))
     select_age = select_era(graph, 'CurrentEra', cards['BecomeAdult'], cards['BecomeChild'])
     return graph.switch('TimeTravelUnlocked', 'GameDataActor', 'EventQueryIsGameDataBoolExp',
                         {0: select_age, 1: cards['TimeLocked']}, {'GameDataName': FOREST_COMPLETE})

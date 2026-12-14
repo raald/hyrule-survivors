@@ -4,7 +4,6 @@ import math
 import castle_floor as floors
 from castle_dressing import route_clearance
 from lake_details import place
-import pond_playarea as hall
 
 
 TAG = 'HyruleCastle_Inside/ThroneDais'
@@ -53,7 +52,7 @@ def backdrop(scene, dais, throne_bounds, models, used, srts, maps, tables, resou
 
 
 def add(scene, plan, gallery, config, models, stone, used, srts, api):
-    from castle_corridors import BRICK, DONORS
+    from castle_corridors import BALLROOM_TILE, BRICK, DONORS, RELIEF
     from kings_second_helping_layout import MARKET, RAIL, RAIL_HASH, RAIL_SOURCE
 
     ox, floor, oz = plan['origin']
@@ -67,7 +66,7 @@ def add(scene, plan, gallery, config, models, stone, used, srts, api):
     ground = floor - .018
     deck_y = floor + 3 * riser
     footprints = []
-    models_by_actor = {stone: models[DONORS[BRICK][0]], floors.PAVING: models[hall.FLOOR_SOURCE]}
+    models_by_actor = {stone: models[DONORS[BRICK][0]], BALLROOM_TILE: models[DONORS[BALLROOM_TILE][0]]}
 
     def art(actor, label, lo, hi, yaw=0.):
         model = models_by_actor[actor]
@@ -82,25 +81,41 @@ def add(scene, plan, gallery, config, models, stone, used, srts, api):
         piece = place(scene, actor, f'{TAG}/{label}', origin, rotation, scale, used, srts, api)
         return dict(piece, actor=actor, bounds=api.market_groups.bounds(model, rotation, scale, origin, api))
 
-    def block(label, x0, x1, z0, z1, y0, y1, *, back=True):
+    def block(label, x0, x1, z0, z1, y0, y1, *, grid=None, back=True, front_base=None):
         support = floors.slab(scene, f'ThroneDais/{label}', (x0, x1), (z0, z1), y1,
                               used, srts, api, thickness=y1 - y0)
         footprints.append(support['bounds'])
-        # Same stone as the surrounding walls. Fit a separate upright finish
-        # around the solid box and use native tile art for the tread/coping.
-        film = .018
-        faces = [art(stone, label + '/Front', [x0, y0, z0], [x0 + film, y1, z1], -math.pi / 2),
-                 art(stone, label + '/North', [x0, y0, z0], [x1, y1, z0 + film], math.pi),
-                 art(stone, label + '/South', [x0, y0, z1 - film], [x1, y1, z1])]
+        # Give each corner to one face. The stone stops at the underside
+        # of the tile, and the long sides fit between the two end faces.
+        film = .008
+        rim = y1 - RELIEF if grid else y1
+        end = x1 - film if back else x1
+        faces = [art(stone, label + '/North', [x0 + film, y0, z0], [end, rim, z0 + film], math.pi),
+                 art(stone, label + '/South', [x0 + film, y0, z1 - film], [end, rim, z1])]
+        # Start each riser above the preceding tread. The platform has
+        # full-height front faces only to the left and right of the steps.
+        for i, (a, b, base) in enumerate(front_base or [(z0, z1, y0)]):
+            faces.append(art(stone, f'{label}/Front/{i}', [x0, base, a], [x0 + film, rim, b], -math.pi / 2))
         if back:
-            faces.append(art(stone, label + '/Back', [x1 - film, y0, z0], [x1, y1, z1], math.pi / 2))
-        top = art(floors.PAVING, label + '/Top', [x0, y1 - .04, z0], [x1, y1, z1])
-        return dict(support=support, faces=faces, top=top)
+            faces.append(art(stone, label + '/Back', [end, y0, z0], [x1, rim, z1], math.pi / 2))
 
-    platform = block('Platform', left, right, north, south, ground, deck_y)
+        tops = []
+        if grid:
+            nx, nz = grid
+            xs = [x0 + (x1 - x0) * i / nx for i in range(nx + 1)]
+            zs = [z0 + (z1 - z0) * i / nz for i in range(nz + 1)]
+            for i, (a, b) in enumerate(zip(xs, xs[1:])):
+                for j, (c, d) in enumerate(zip(zs, zs[1:])):
+                    tops.append(art(BALLROOM_TILE, f'{label}/Top/{i}/{j}', [a, rim, c], [b, y1, d]))
+        return dict(support=support, faces=faces, tops=tops)
+
     width = data['tread_width'] / 2
+    low, high = center - width, center + width
+    platform = block('Platform', left, right, north, south, ground, deck_y, grid=(2, 2),
+                     front_base=[(north, low, ground), (low, high, floor + 2 * riser), (high, south, ground)])
     steps = [block(f'Step{i}', left - (3 - i) * tread, left - (2 - i) * tread,
-                   center - width, center + width, ground, floor + i * riser, back=False)
+                   low, high, ground, floor + i * riser, grid=(1, 6), back=False,
+                   front_base=[(low, high, ground if i == 1 else floor + riser)])
              for i in (1, 2)]
     side_walls = {}
     side_width = data['wall_thickness']
@@ -111,7 +126,7 @@ def add(scene, plan, gallery, config, models, stone, used, srts, api):
         wall_top = deck_y + data['wall_height']
         wall = block(side + '/Wall', x0, x1, z0, z1, deck_y, wall_top)
         cap_top = wall_top + data['cap_height']
-        cap = block(side + '/Coping', x0 - .06, x1 + .06, z0 - .05, z1 + .05, wall_top, cap_top)
+        cap = block(side + '/Coping', x0 - .06, x1 + .06, z0 - .05, z1 + .05, wall_top, cap_top, grid=(8, 1))
         # Reuse the quest fence without its gating logic or stretched axes.
         # The small reveal at each end lets the posts sit on the coping.
         scale = [data['rail_scale']] * 3

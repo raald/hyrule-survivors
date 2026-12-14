@@ -73,7 +73,7 @@ CIVILIAN_BODIES = {
     'Nima': ('Npc_Gerudo_GEN_cct_Standing',),
     'Suri': ('Npc_Gerudo_GEN_cct_Standing',),
 }
-KING_BODY = {'min': [-.44, -.025, -.37], 'max': [.44, 2.45, .45]}
+KING_BODY = {'min': [-.44, -.025, -.37], 'max': [.44, court.GANON_STOP_HEIGHT, .45]}
 KNEEL = court.ACTOR_IDLE[court.GANON]
 ROOK_POSITION = (-59.6, 127.528305, -262.75)
 RAIL = 'HyruleCastle_KingsSecondHelping_PrepRail'
