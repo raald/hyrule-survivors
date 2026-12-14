@@ -1289,12 +1289,12 @@
         "arch_wall_height": 14.24, "pier_wall_height": 13.8, "stone_depth": 0.68,
         "side_wood_edge_offset": 0.48, "side_roomward_m": 0.40,
         "side_window_z": [-16.05, -8.78], "side_window_half_m": 1.49,
-        "side_window_edge_inset_m": 0.26, "side_window_head_drop_m": 0.08,
+        "side_window_edge_inset_m": 0.26, "side_window_head_drop_m": 0.08, "side_wood_top_m": 6.42308,
         "diagonal_yardward_m": 0.10,
         "diagonal_end_overlap_m": 0.42, "diagonal_wing_overlap_m": 0.90,
         "central_window_halves_m": [0.57, 0.60],
-        "central_straight_inset_m": [-0.10, 0.10], "central_arch_inset_m": [0.00, 0.20],
-        "central_head_drop_m": 0.67, "central_end_overlap_m": 0.28,
+        "central_straight_inset_m": [-0.15, 0.10], "central_arch_inset_m": [0.00, 0.21],
+        "central_head_drop_m": 0.81, "central_end_overlap_m": 0.28,
         "central_roomward_m": 0.05, "central_end_trim_m": 0.15,
         "banner_panel_depth": 0.30
       },
@@ -1355,10 +1355,10 @@
       "colonnade": {"u": [10.1, 16.0, 21.9, 27.9], "offset_z": 5.2, "diameter": 1.18},
       "trial_landing": {"door_u": 35.0, "connector_width": 3.8, "ceiling_height": 5.2, "portal_clear": [1.64, 3.24],
                         "lab_enabled": false, "lab_water": false},
-      "door_z": -43.02,
+      "door_z": -42.80,
       "frame_scale": [1.1, 0.9, 0.72],
       "door_scale": [1.1, 0.9, 0.86],
-      "door_refit": {"scale": 0.9, "arrival_offset_xz": [0.55, 3.5]},
+      "door_refit": {"scale": 0.9, "rear_frame_setback_m": 0.71, "wall_extension_m": 1.0, "arrival_offset_xz": [0.55, 3.5]},
       "door_route": [-29.3, -37.65, -41.55]
     }
   },
