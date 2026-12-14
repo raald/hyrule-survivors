@@ -25,13 +25,17 @@ FIELD_PRESENCE = ACTOR + '_AtLakeOrRented_Exp'
 ON_EPONA = ACTOR + '_OnEpona'
 SEAT = ACTOR + '_RidingPosition'
 RIDING_GEAR = ACTOR + '_RidingGear'
-# Down from the mounted chest and behind Link, from a standstill to a charge.
+# Down from the mounted chest and behind Link. Only the charge needs
+# 30 cm of extra lead to keep Cucci off Epona's tail at full speed.
 RIDER_OFFSETS = ((0., -.56, -.88), (0., -.56, -.86), (0., -.57, -.83),
-                 (0., -.58, -.80), (0., -.59, -.77))
-# Retain the former double-jump flag slots for registry compatibility.
+                 (0., -.58, -.80), (0., -.59, -.47))
+STILL_SPEED_MPS = .05
+SEAT_TOLERANCE_M = .20
+SHORE_TOLERANCE_M = .05
+# Reuse the retired double-jump queue slot for a transient, per-ride check.
 BOOST_OPEN = ACTOR + '_BoostWindow'
-BOOST_QUEUED = ACTOR + '_BoostQueued'
-TRANSIENT_FLAGS = (HELD, BOUND, BARREL_LOCK, JOINED, ON_EPONA, BOOST_OPEN, BOOST_QUEUED)
+SEAT_CHECKED = ACTOR + '_BoostQueued'
+TRANSIENT_FLAGS = (HELD, BOUND, BARREL_LOCK, JOINED, ON_EPONA, BOOST_OPEN, SEAT_CHECKED)
 CUCCO = 'Animal_Cucco'
 DOG = 'Animal_Dog_Base'
 DOG_FOLLOW = 'Animal_Dog_Follow.actionseq.root'
@@ -179,6 +183,71 @@ def configure_offer(chart):
         {0: return_or_put_down, 1: offer}, {'GameDataName': FOLLOWING, 'Index': -1}))
 
 
+def follow_on_land(graph, player, action, idle):
+    """Compare the water surface with solid ground under Link, including while hovering."""
+    from young_epona_retreat_target import RAY, WATER_DONOR
+
+    def below(include_water):
+        return graph.native(WATER_DONOR, RAY, Position=player, IsIncludeWater=include_water,
+                            IsOnlyGroundAndObjectAndWater=True, YOffset=2.5, RayLength=8.)
+
+    surface, ground = below(True), below(False)
+    # Float output 1 is GroundHeight. A surface without a reachable bed is
+    # deep water. Wait for a solid landing if both probes miss during a dive.
+    depth = graph.native('ActorCommon.QueryMathWhichSideIsTargetOn.module', 'QueryMathSubF32',
+                         InputA=(surface, 1), InputB=(ground, 1))
+    dry = graph.select(graph.less_equal(depth, SHORE_TOLERANCE_M), action, idle)
+    return graph.select(surface, graph.select(ground, dry, idle, output=1), idle, output=1)
+
+
+def rider_seats(graph, link, cucco):
+    # Use the live rider for horizontal position and orientation, even if his
+    # scheduler last published the chest pose before a turn or gallop step.
+    chest = graph.xyz(graph.get_vector(SEAT))
+    lift = graph.native('Animal_Cucco.action.Stop.module', 'QueryMathMakeVector3fFromXYZ',
+                         X=0., Y=(chest, 1), Z=0.)
+    base = graph.native('DungeonBossCommon.event.root', 'QueryMathAddVector3f', InputA=link, InputB=lift)
+    gear = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataInt', GameDataFullName=RIDING_GEAR)
+
+    def seat_position(offset):
+        rear = graph.native('DungeonBossCommon.event.root', 'QueryMathRotateMat33FAndVector3f', Mat33F=link,
+                             Vector=offset)
+        return graph.native('DungeonBossCommon.event.root', 'QueryMathAddVector3f', InputA=base, InputB=rear)
+
+    def follow_rider(target, *, continuous):
+        warp = graph.native('Animal_Cucco.event.root', 'OneshotWarpToTargetPosAndRot', archive=cucco,
+                             Position=target, Rotation=link, OffsetPos=(0., 0., 0.), UseRayCheck=False)
+        warp['Properties']['Bool'][0]['Default Value'] = continuous
+        return warp
+
+    return gear, seat_position, follow_rider
+
+
+def check_first_stride(brain, link, cucco, following):
+    """Recover a missed mount even if the regular passenger action hasn't started."""
+    checked = brain.read(SEAT_CHECKED)
+    idle = brain.dummy()
+    reset = brain.select(checked, brain.write(SEAT_CHECKED, False), idle)
+    done = brain.write(SEAT_CHECKED, True)
+    gear, seat_position, follow_rider = rider_seats(brain, link, cucco)
+    origin = brain.native('AISchedule.action.ReflectFlyMove.module', 'QueryActorGetPosition')
+    restart = brain.native('Kokko.brain.root', 'OneShotBSASetBrainVerbByPlug',
+                           BrainVerb=WAIT_BRAIN_VERB, ForceActionSequenceChange=True)
+
+    # Gear zero and unavailable readings leave the check armed. A moving
+    # mount or map arrival can skip straight to any of the four gaits.
+    check = idle
+    for index, offset in enumerate(RIDER_OFFSETS[1:], 1):
+        active = brain.native('Animal_Cucco.action.Stop.module', 'QueryMathEqualS32', S32=index, S32Base=gear)
+        seat = seat_position(offset)
+        drift = brain.native('AISchedule.brain.priorityVeryClose.module', 'QueryMathCalcVectorDistance',
+                             FromVector=origin, ToVector=seat)
+        recover = brain.parallel(follow_rider(seat, continuous=False), restart, done)
+        check = brain.select(active, brain.select(brain.less_equal(drift, SEAT_TOLERANCE_M), done, recover), check)
+    mounted = brain.select(brain.read(ON_EPONA), brain.select(checked, idle, check), reset)
+    return brain.select(following, mounted, reset)
+
+
 def ai_graphs(global_ai, dog, cucco):
     def graph(name):
         data = talk.graph(f'AI/{name}.ainb', 'Root')
@@ -199,8 +268,10 @@ def ai_graphs(global_ai, dog, cucco):
     # Keep the native chase ticking when a galloping rider outruns the bird's
     # usual model-only update range. Release the LOD hold on return or pickup.
     active_chase = brain.parallel(target, brain.native('Kokko.utility.root', 'ExecuteLODHoldDisableCounter'))
-    normal = brain.parallel(brain.select(is_waiting, brain.dummy(), wait),
-                            brain.select(brain.read(FOLLOWING), active_chase, brain.dummy()))
+    following = brain.read(FOLLOWING)
+    backup = check_first_stride(brain, link, cucco, following)
+    normal = brain.parallel(brain.select(is_waiting, backup, wait),
+                            brain.select(following, active_chase, brain.dummy()))
     brain.root(brain.select(held, brain.dummy(), normal))
 
     follow = graph(FOLLOW)
@@ -267,7 +338,8 @@ def ai_graphs(global_ai, dog, cucco):
     joined = follow.write(JOINED, True)
     arrival = follow.select(landing, follow.sequence(warp, joined),
                             follow.select(nav, follow.sequence(warp_to(nav), joined), idle))
-    rented = follow.select(follow.read(JOINED), catch_up, arrival)
+    # Pause the whole ground route, including both ways to warp to Link.
+    rented = follow_on_land(follow, link, follow.select(follow.read(JOINED), catch_up, arrival), idle)
     home_rotation = follow.native('Skulltula_InterruptGuardAttack.module', 'QueryActorGetHomeRotation')
     return_home = follow.native('Animal_Cucco.event.root', 'OneshotWarpToTargetPosAndRot', archive=cucco,
                                  Position=home, Rotation=home_rotation, UseRayCheck=False)
@@ -294,29 +366,27 @@ def ai_graphs(global_ai, dog, cucco):
             ('Leave', restore_gravity),
         )
     ]
-    # Use the live rider for horizontal position and orientation, even if his
-    # scheduler last published the chest pose before a turn or gallop step.
-    chest = follow.xyz(follow.get_vector(SEAT))
-    lift = follow.native('Animal_Cucco.action.Stop.module', 'QueryMathMakeVector3fFromXYZ',
-                         X=0., Y=(chest, 1), Z=0.)
-    base = follow.native('DungeonBossCommon.event.root', 'QueryMathAddVector3f', InputA=link, InputB=lift)
-    gear = follow.native('NpcCommon.event.root', 'QueryGetNonStructGameDataInt', GameDataFullName=RIDING_GEAR)
-
-    def follow_rider(offset):
-        rear = follow.native('DungeonBossCommon.event.root', 'QueryMathRotateMat33FAndVector3f', Mat33F=link,
-                             Vector=offset)
-        target = follow.native('DungeonBossCommon.event.root', 'QueryMathAddVector3f', InputA=base, InputB=rear)
-        warp = follow.native('Animal_Cucco.event.root', 'OneshotWarpToTargetPosAndRot', archive=cucco,
-                             Position=target, Rotation=link, OffsetPos=(0., 0., 0.), UseRayCheck=False)
-        warp['Properties']['Bool'][0]['Default Value'] = True
-        return warp
-
-    seat = follow_rider(RIDER_OFFSETS[0])
+    gear, seat_position, follow_rider = rider_seats(follow, link, cucco)
+    resting = seat_position(RIDER_OFFSETS[0])
+    seat = follow_rider(resting, continuous=True)
     for index, offset in enumerate(RIDER_OFFSETS[1:], 1):
-        active = follow.native('AmosMoveToTarget.actionseq.root', 'QueryMathEqualS32', S32=index, S32Base=gear)
-        seat = follow.select(active, follow_rider(offset), seat)
+        # Recheck gear during the ride so a charge can start and end without stopping.
+        active = follow.native('Animal_Cucco.action.Stop.module', 'QueryMathEqualS32', S32=index, S32Base=gear)
+        seat = follow.select(active, follow_rider(seat_position(offset), continuous=True), seat)
     match_speed = follow.native('Enemy_BubbleBase.action.root', 'ExecutePhysicsCctSetLinearVelocityMps',
                                 LinearVelocity=(link, 1))
+    # Do not chase the rider's breathing animation with a warp every frame.
+    # Still seat a newly mounted bird and correct a turn in place.
+    horizontal = follow.native('ActorCommon.QueryMathWhichSideIsTargetOnDotAndCross.module',
+                               'QueryXYZVectorToXZVector', Input=(link, 1))
+    speed = follow.native('AISchedule.brain.priorityVeryClose.module', 'QueryMathCalcVectorDistance',
+                          FromVector=horizontal, ToVector=(0., 0., 0.))
+    drift = follow.native('AISchedule.brain.priorityVeryClose.module', 'QueryMathCalcVectorDistance',
+                          FromVector=origin, ToVector=resting)
+    settle = follow.select(follow.less_equal(drift, SEAT_TOLERANCE_M), follow.dummy(),
+                           follow_rider(resting, continuous=False))
+    passenger = follow.select(follow.less_equal(speed, STILL_SPEED_MPS),
+                              follow.parallel(stop, settle), follow.parallel(match_speed, seat))
 
     def passenger_collision(no_hit):
         mode = follow.native('EnemyCommon.brain.waitbeforeforcebattle.module', 'OneshotChangeForceNoHitMode',
@@ -327,7 +397,7 @@ def ai_graphs(global_ai, dog, cucco):
     riding = follow.add('Element_SplitTiming', props={'Int': [talk.prop('ChildStateSyncPolicy', 0)]})
     riding['Plugs']['Child'] = [
         {'Name': 'Enter', 'Node Index': follow.parallel(suspend_gravity, passenger_collision(True))['Node Index']},
-        {'Name': 'Update', 'Node Index': follow.parallel(suppress_fall, seat, match_speed, idle)['Node Index']},
+        {'Name': 'Update', 'Node Index': follow.parallel(suppress_fall, passenger, idle)['Node Index']},
         # Reuse the map-arrival landing search when Link gets off the horse.
         {'Name': 'Leave', 'Node Index': follow.parallel(stop, restore_gravity, passenger_collision(False),
                                                       follow.write(JOINED, False))['Node Index']},

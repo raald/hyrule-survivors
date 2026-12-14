@@ -305,23 +305,15 @@ def welcome_home(layers, plan, guests, kitchen, api):
             actor['Presence'] = pedestal_quest.presence(PRESENCE, negated=True)
     pot = kitchen['cauldron']['bounds']
     pot_x = (pot['min'][0] + pot['max'][0]) / 2
-    # Use the walkable posts from the four visits, with the two seamstresses
-    # facing each other and the staff clear of both landings.
+    # Only the regular household is on duty outside the four story visits.
     posts = {
         'Rook': ('Retiring room door', ROOK_POSITION[0], ROOK_POSITION[2], -.66),
         'Len': ('War room table', -55.94, -257.55, 2.48),
         'Kit': ('Library entrance', -34.70, -263.85, 1.12),
         'Eda': ('Library shelves', -22.55, -273.72, -.63),
-        'Scientist': ('Library sofa', -26.19, -249.25, -2.52),
-        'Noll': ('Throne room shields', -9.51, -269.33, 1.15),
         'Mae': ('Throne room, west aisle', -7.65, -262.77, -1.02),
         'HallGuard': ('Main doors', -.65, -270.70, .63),
-        'Impa': ('Courtyard window', 3.35, -260.70, -2.20),
         'Tess': ('East gallery', 20.89, -260.18, -2.32),
-        'Lysa': ('Dance floor', 33.02, -264.47, 1.64),
-        'Orla': ('Dance floor', 37.93, -264.72, -1.52),
-        'Pell': ('Ballroom entrance', 33.13, -268.70, 1.22),
-        'Sela': ('Tea tables', 37.62, -260.10, 2.81),
         'Bram': ('Storeroom aisle', 65.85, -260.05, -math.pi / 2),
         'PantryGuard': ('Kitchen door', 71.24, -262.23, -1.02),
         'Toma': ('Kitchen hearth', pot_x - .38, pot['min'][2] - .67, -1.18),
@@ -386,7 +378,12 @@ def dress_visit(layers, plan, bedroom_plan, royal, guests, court_plan, kitchen, 
     elif area == q.TIME2:
         end = max(plan['furniture']['rooms']['library_planters'], key=lambda p: p['greenery']['anchor'][0])
         planter_x, _, planter_z = end['greenery']['anchor']
+        # Face the last bookcase on the right, leaving the rear cross-aisle clear.
+        shelves = plan['furniture']['rooms']['library']
+        case = max((book['bounds'] for row in shelves for book in row),
+                   key=lambda b: (b['max'][0], -b['min'][2]))
         placements.update(library,
+                          Mae=('Library, back-right bookcase', case['max'][0] + 1.05, case['min'][2] + .55, -math.pi / 2),
                           Eda=('Library, across from Kit beside the planter row', planter_x + 1.65, planter_z, -3 * math.pi / 4),
                           Scientist=('Library, open side of the sitting area', -26.19, -249.25, -2.52),
                           Toma=('Throne hall, west side', -8.45, -267.45, .82),
@@ -396,7 +393,11 @@ def dress_visit(layers, plan, bedroom_plan, royal, guests, court_plan, kitchen, 
     elif area == q.TIME3:
         pot = kitchen['cauldron']['bounds']
         pot_x = (pot['min'][0] + pot['max'][0]) / 2
+        # Stand at the aisle end of the library sofa, facing Rook's post.
+        sofa, = (p['bounds'] for p in plan['furniture']['parlors']['West/South'] if p['role'] == 'Sofa')
+        cobbler = (sofa['max'][0] + .60, y, sofa['min'][2] - 1.65)
         placements.update(library,
+                          Len=('Library, beside the sofa', cobbler[0], cobbler[2], cinema.facing(cobbler, ROOK_POSITION)),
                           Mae=('Main hall, west side', -7.65, -262.77, -1.02),
                           Bram=('Main hall, grand doors', -1.84, -268.39, -.75),
                           Tess=('Throne room, east side of the courtyard window', 6.90, -260.55, -.79),

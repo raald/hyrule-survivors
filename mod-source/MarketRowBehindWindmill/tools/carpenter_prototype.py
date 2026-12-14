@@ -20,6 +20,9 @@ BONFIRE = 'Land_GerudoValley_Tent_Interior_A_30'
 BONFIRE_POT = 'LakeHyliaHousing_LabKokiriPot'
 BONFIRE_POT_PACK = f'Pack/Actor/{BONFIRE_POT}.pack.zs'
 CHEST = 'Obj_TBox_A_01'
+TILE_HEIGHT = .20
+TILE_BURIAL = .10
+TILE_EXTRA_WIDTH = .25  # 12.5 cm beyond each end of the chest's width.
 CHESTS = {
     'A': (talk.PREFIX + 'BlueprintChest', talk.PREFIX + 'BlueprintReward', flags.BLUEPRINT),
     'B': (talk.PREFIX + 'BlueprintChestB', talk.PREFIX + 'BlueprintRewardB', flags.BLUEPRINT_B),
@@ -365,6 +368,39 @@ def place_chest(instance, reward, transform, scene, model, presence, used, srts,
     }
     return actor, group, dict(chest, actor=CHEST, reward=reward, logic=f'Logic/{module}.ainb',
                               group_hash=int(group['Hash']))
+
+
+def add_chest_tile(scene, actor, report, models, used, srts, api):
+    """Seat a quest chest on the ballroom's gold face at its final location."""
+    import castle_corridors as corridors
+    from lake_details import place
+
+    # Measure width before yaw, but center on the rotated model. The chest's
+    # pivot is a little behind its center, including on the diagonal dais.
+    model = models[CHEST]
+    side = (model['ModelAabbMax']['X'] - model['ModelAabbMin']['X']) * actor['Scale'][0] + TILE_EXTRA_WIDTH
+    box = api.market_groups.bounds(model, actor['Rotate'], actor['Scale'], actor['Translate'], api)
+    center = [(box['min'][i] + box['max'][i]) / 2 for i in (0, 2)]
+    bottom = box['min'][1] - TILE_BURIAL
+    # The castle registers the visual-only tile later in the combined build.
+    tile = models[corridors.GANON_FLOOR[0]]
+    rotation = [math.pi, actor['Rotate'][1], 0.]
+    scale = [span / (tile['ModelAabbMax'][axis] - tile['ModelAabbMin'][axis])
+             for axis, span in zip('XYZ', (side, TILE_HEIGHT, side), strict=True)]
+    position = api.static_props.fit(tile, center, bottom, rotation, scale, api)
+    label = f'QuestChest/{actor["Hash"]}/Tile'
+    marker = place(scene, corridors.BALLROOM_TILE, label, position, rotation, scale, used, srts, api)
+    placed = scene['Actors'][-1]
+    if 'Presence' in actor:
+        placed['Presence'] = actor['Presence']
+    if 'DefaultDungeonRoomIndex' in actor['Dynamic']:
+        placed['Dynamic'] = {'DefaultDungeonRoomIndex': actor['Dynamic']['DefaultDungeonRoomIndex']}
+
+    x, y, z = actor['Translate']
+    actor['Translate'] = [x, y + TILE_HEIGHT - TILE_BURIAL, z]
+    report.update(position=actor['Translate'], tile=dict(marker, actor=corridors.BALLROOM_TILE,
+                                                        side_m=side, bottom_y=bottom, top_y=bottom + TILE_HEIGHT))
+    return placed
 
 
 def prepare(site, config, scenes, tables, resource, raw, api, used, srts):

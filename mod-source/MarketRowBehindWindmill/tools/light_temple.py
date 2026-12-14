@@ -1027,7 +1027,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api):
             speakers.append(dict(sheik, actor=SHEIK, source_actor=SHEIK_SOURCE,
                                  source_pack=f'Pack/Actor/{SHEIK_SOURCE}.pack.zs', source_event='Dm_MelodyGet_Shadow',
                                  cutscene=camera))
-            upgrade_chests = upgrades.place_chests(dynamic, config['nayru_chests'], models[prototype.CHEST],
+            upgrade_chests = upgrades.place_chests(dynamic, config['nayru_chests'], models,
                                                    used, srts, maps, resource, raw, api)
             settings = config['floor_one_zelda']
             portrait, = furnishings['placements']['SagePainting']

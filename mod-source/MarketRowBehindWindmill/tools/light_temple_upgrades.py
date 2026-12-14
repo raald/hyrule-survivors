@@ -71,11 +71,13 @@ def compile_chests(romfs, destination):
         (destination / f'{chest}.logic.module.ainb').write_bytes(binary)
 
 
-def place_chests(scene, transforms, model, used, srts, maps, resource, raw, api):
+def place_chests(scene, transforms, models, used, srts, maps, resource, raw, api):
     placements = {}
     for (key, (chest, reward, flag)), (expected, _) in zip(CHESTS.items(), save_records(), strict=True):
-        actor, group, placed = prototype.place_chest(chest, reward, transforms[key], scene, model, None, used, srts, api)
+        actor, group, placed = prototype.place_chest(chest, reward, transforms[key], scene, models[prototype.CHEST],
+                                                     None, used, srts, api)
         del actor['Presence']
+        prototype.add_chest_tile(scene, actor, placed, models, used, srts, api)
         if placed['hash'] != expected:
             raise ValueError(f'Saved instance ID changed for {chest}')
         scene['AiGroups'].append(group)

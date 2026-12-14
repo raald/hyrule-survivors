@@ -6,23 +6,16 @@ def lines(*cards):
 
 
 HOME = {
-    'Kit': 'You’re back! My sister made me promise you’d be the drawbridge next time. I hope your arms are strong.',
-    'Scientist': 'Princess! I brought you a jar of lake water. Hold it up to the light. See how many little lives fit in there?',
-    'Eda': 'Welcome home, dear. I kept your place in the book about horses. The ribbon’s nearly worn through.',
-    'Len': 'I knew those footsteps! Come here, Princess. Let me see what’s left of those soles.',
-    'Mae': 'Oh, there you are, dear. I kept finding reasons to go past the gate. May I have a hug?',
-    'Bram': 'Princess! I’ll add one to the supper list. Two, actually. I’ve left myself off again.',
-    'PantryGuard': 'Welcome home, Princess! My girls will ask what you said. Could you say hello to them by name?',
-    'Toma': 'Back at last! I left two biscuits to cool. If one goes missing, I’ll know you’re really home.',
-    'HallGuard': 'Good to see you, Princess. We kept a light in the window for you. I’ll tell the night watch.',
-    'Tess': 'Princess! Two short notes and a long one. Did you hear me whistling for you?',
-    'Lysa': 'Oh, I’m glad you’re back! Will you scratch between my shoulders? A little to the left...',
-    'Orla': 'Princess, turn around for me. You’ve grown! How lovely to have a hem to let down again.',
-    'Pell': 'You’re just in time, Princess! I saved you the first dance. Mind my toes, will you?',
-    'Noll': 'I heard the gate and ran all the way here. Look at me, out of breath. Welcome home, Princess!',
-    'Sela': 'Princess! I promised I wouldn’t make a fuss. Oh, come here. Let me look at you.',
-    'Impa': 'Welcome home, child. Sit with me a while. You can tell me where you’ve been when you’re ready.',
-    'Rook': 'There you are, Princess. I’ve been practising my stern face all morning. Fat lot of good that did.',
+    'Kit': 'Your Highness, my sister practised her curtsy all morning. May I offer a bow on her behalf?',
+    'Eda': 'Welcome home, Your Highness. The ribbon in your book on horses is just where you left it.',
+    'Len': 'I knew your step at once, Your Highness. May I see to your travelling shoes?',
+    'Mae': 'Forgive me, Your Highness. I had a speech prepared. I’m just so glad to see you home.',
+    'Bram': 'Your Highness, it’s a pleasure to put your name back at the head of the supper list.',
+    'PantryGuard': 'My daughters send their respects, Your Highness. They’ll be overjoyed to hear you’re home.',
+    'Toma': 'Welcome home, Your Highness. May I tempt you with two biscuits? They’re still warm.',
+    'HallGuard': 'The night watch kept a light in the window for you, Your Highness. May I tell them the good news?',
+    'Tess': 'Two short notes and a long one, Your Highness. A little fanfare to welcome you home.',
+    'Rook': 'Your Highness, I trust you’ll forgive a guard for smiling at his post. Welcome home.',
 }
 
 
@@ -79,9 +72,16 @@ EPISODES = {
             ('Len', 'I’ve been mending boots since dawn. Your father’s riders are wearing through the soles faster than I can stitch them.'),
             ('Zelda', 'They’re searching on foot.'),
             ('Len', 'Every ditch. They found his mare by the fruit crates. Out the main doors, then follow the wall round the corner.')),
+        'Squeak': lines(
+            ('Len', 'When you were little, Princess, you always knew Rook was at the door by the squeak in his left boot.'),
+            ('Len', 'I’ve mended that boot a dozen times. He always asks me to leave the squeak.')),
         'Feast': lines(('Len', 'I’ve shod half this hall. I can tell who’s dancing just by the sound of their heels.')),
     },
     'Mae': {
+        'History': lines(
+            ('Mae', 'The feast is in two days, Princess. I ought to be seeing to the preparations.'),
+            ('Mae', 'But look what I found on this shelf! It’s one of the oldest books ever written about the history of Hyrule.'),
+            ('Mae', 'Should I even touch it? ...I’ll be very careful.')),
         'Mare': lines(
             ('Mae', 'I was sorting apples outside the gate when something nudged my shoulder. Your father’s mare, bold as brass.'),
             ('Zelda', 'All by herself.'),

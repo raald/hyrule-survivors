@@ -29,16 +29,20 @@ LAMP_SOURCE = 'Land_ForestTemple_Lamp_C_01'
 # and solid roof decks independent of the shapes of the decorative models.
 FOREST_ARCH = TAG + '_ForestArch'
 BALLROOM_TILE = TAG + '_GanonTile'
+BALLROOM_CEILING = TAG + '_GanonCeiling'
 WOOD_PANEL = TAG + '_ForestPedestal'
-FINISHES = (FOREST_ARCH, BALLROOM_TILE, WOOD_PANEL)
+FINISHES = (FOREST_ARCH, BALLROOM_TILE, BALLROOM_CEILING, WOOD_PANEL)
 RELIEF = .035
+DECK_THICKNESS = .22
 PACK_ACTORS = (PANEL, BRICK, FRAME, DOOR, HANDLE, DECK, COLUMN, *FINISHES, *trial.PACK_ACTORS,
                *furnishings.PACK_ACTORS, *exhibits.PACK_ACTORS)
+GANON_FLOOR = ('Obj_InsideGanonCastle_BrokenFloor_A_01',
+               'Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs', 12725936198988656586)
 DONORS = {
     FOREST_ARCH: ('Land_ForestTemple_Arch_A_02', 'Banc/ForestTemple/ForestTemple_Dynamic.bcett.byml.zs',
                   11870182210203191235),
-    BALLROOM_TILE: ('Obj_InsideGanonCastle_BrokenFloor_A_01',
-                    'Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs', 12725936198988656586),
+    BALLROOM_TILE: GANON_FLOOR,
+    BALLROOM_CEILING: GANON_FLOOR,
     WOOD_PANEL: ('Land_ForestTemple_TBoxPedestal_A_01', 'Banc/ForestTemple/ForestTemple_Dynamic.bcett.byml.zs',
                  3225366418172461643),
     BRICK: ('Land_WaterTemple_DecoBrickWall_A_01', 'Banc/WaterTemple/WaterTemple_Dynamic.bcett.byml.zs',
@@ -76,29 +80,34 @@ def compile_assets(destination):
     hall.compile_door(HANDLE, destination, (), configure_entry, action=talk.OPEN_ACTION)
 
 
-def fixed_columns(tables, resource, raw, api, radii, headroom):
-    from light_temple_echo import Graph
-
-    output, asset = api.static_props.make(COLUMN, COLUMN_SOURCE, COLUMN_SOURCE + '__Physical',
-                                          tables, resource, raw, api, radii=radii, instance_headroom=headroom)
-    path, = output
+def attach_prop_ai(output, name, binary, resource, api):
+    """Attach a private display adjustment to a castle prop without editing its donor."""
+    path = f'Pack/Actor/{name}.pack.zs'
     pack = api.zstool.Sarc(output[path])
-    members = {name: pack.read(name) for name in pack.names()}
-    actor = api.paths(COLUMN)['actor']
+    members = {key: pack.read(key) for key in pack.names()}
+    actor = api.paths(name)['actor']
     root = api.byml.loads(members[actor])
-    ai = f'AI/{COLUMN}.root.ainb'
-    info = f'AI/AIInfo/{COLUMN}.engine__actor__AIInfo.bgyml'
-    graph = Graph(talk.graph(ai, 'Root'), api.zstool.Sarc(raw('Pack/AI.Global.Product.111.pack.zs')))
-    graph.nodes.clear()
-    graph.native('Common.event.root', 'OneShotEventActorSetModelLodManual', LodLevel=COLUMN_LOD)
-    members[ai] = graph.binary()
-    members[info] = api.byml.dumps({'RootAIRef': f'Work/AI/Root/{COLUMN}.root.ain'})
+    ai = f'AI/{name}.root.ainb'
+    info = f'AI/AIInfo/{name}.engine__actor__AIInfo.bgyml'
+    members[ai] = binary
+    members[info] = api.byml.dumps({'RootAIRef': f'Work/AI/Root/{name}.root.ain'})
     root['Components']['AIInfoRef'] = '?' + info
     members[actor] = api.byml.dumps(root)
     output[path] = api.zsmod.sarc_pack(members)
     for key in (actor, ai, info):
         resource.need(key, len(members[key]) + 8192)
     resource.need(path, len(output[path]) + 65536)
+
+
+def fixed_columns(tables, resource, raw, api, radii, headroom):
+    from light_temple_echo import Graph
+
+    output, asset = api.static_props.make(COLUMN, COLUMN_SOURCE, COLUMN_SOURCE + '__Physical',
+                                          tables, resource, raw, api, radii=radii, instance_headroom=headroom)
+    graph = Graph(talk.graph(f'AI/{COLUMN}.root.ainb', 'Root'), api.zstool.Sarc(raw('Pack/AI.Global.Product.111.pack.zs')))
+    graph.nodes.clear()
+    graph.native('Common.event.root', 'OneShotEventActorSetModelLodManual', LodLevel=COLUMN_LOD)
+    attach_prop_ai(output, COLUMN, graph.binary(), resource, api)
     return output, dict(asset, lod_level=COLUMN_LOD, source_scene='Banc/HyruleCastle/HyruleCastle_Dynamic.bcett.byml.zs',
                         source_hash=9562142530894117644)
 
@@ -142,7 +151,8 @@ def prepare(maps, tables, resource, raw, api, *, lab_enabled, surface_depth):
                         physical=True, native_bounds=slab)
         elif actor in FINISHES:
             output, item = api.static_props.make(actor, source, None, tables, resource, raw, api,
-                                                 radii=radii, instance_headroom=REPEATED_PROP_HEADROOM)
+                                                 radii=radii, instance_headroom=REPEATED_PROP_HEADROOM,
+                                                 disable_depth_shadow=actor == BALLROOM_CEILING)
         else:
             output, item = api.static_props.make(actor, source, source + '__Physical',
                                                  tables, resource, raw, api, radii=radii)
@@ -297,9 +307,10 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
     def tiles(label, bounds_x, bounds_z, *, roof=None, top=0., finish=None):
         layer = 'Ceiling' if roof is not None else 'Floor'
         actor = DECK if roof is not None else finish or floor_asset.PAVING
-        thickness = RELIEF if finish else .22
+        thickness = RELIEF if finish else DECK_THICKNESS
         bottom = roof if roof is not None else top - thickness
-        return [tile(actor, f'{layer}/{label}/{i}/{j}', bx, bz, bottom, thickness, inverted=roof is not None)
+        inverted = roof is not None or finish == BALLROOM_TILE
+        return [tile(actor, f'{layer}/{label}/{i}/{j}', bx, bz, bottom, thickness, inverted=inverted)
                 for i, bx in enumerate(bands(*bounds_x)) for j, bz in enumerate(bands(*bounds_z))]
 
     def library_ceiling(decks):
@@ -678,47 +689,87 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
         side_half = enclosure['side_window_half_m'] - enclosure['side_window_edge_inset_m']
         lo, hi = side_center - side_half, side_center + side_half
         opening_head = head - enclosure['side_window_head_drop_m']
-        # Retain the tested spring heights and the original lower sill.
+        # Drop the infill, arch and side masonry together. Keep the sill at
+        # the native window base so the stone meets the frame.
+        drop = enclosure['side_panel_drop_m']
         spring = sill + .61 * (opening_head - sill)
         wood_base = spring + .10
         top = enclosure['side_wood_top_m']
-        if not bend_v < lo < hi < end_v or not sill < spring < wood_base < top:
+        if not bend_v < lo < hi < end_v or not 0 <= drop < spring - sill or not spring < wood_base < top:
             raise ValueError(f'Invalid side window dimensions for {name}')
         prefix = f'Courtyard/{name}/SideWindow'
         near, far, lower = (f'{prefix}/{part}' for part in ('Near', 'Far', 'Sill'))
-        panels = []
         wood = models[DONORS[WOOD_PANEL][0]]
-        for label, a, b in ((near, bend_v, lo), (far, hi, end_v), (lower, lo, hi)):
-            # Divide only the long run toward the small doors. Keep a
-            # continuous wood panel and camera stop across the join.
-            wall(label, [sign * wood_center, a], [sign * wood_center, b], faces=(-sign,),
-                 h=sill if label == lower else wood_base, thickness=side_depth,
-                 sink_to_fit=label == lower, panel_count=2 if label == far else 1)
-            if label == lower:
-                continue
-            camera_boxes[label][1][1] = floor + top
-            # Turn the pedestal's decorated top toward the room. Its face
-            # and the wooden arch meet the front of the bricks exactly.
-            span = (top - wood_base, RELIEF, b - a)
+
+        def wood_panel(label, a, b, base, face, depth, *, cap_y=top):
+            # Turn the pedestal's decorated top toward the corridor.
+            span = (cap_y - base, depth, b - a)
             scale = [v / native for v, native in zip(span, size(wood), strict=True)]
-            panels.append(fit(static, WOOD_PANEL, label + '/Wood', wood,
-                              at([sign * (wood_edge - RELIEF / 2), wood_base, (a + b) / 2]),
-                              [0., 0., -sign * math.pi / 2], scale))
+            return fit(static, WOOD_PANEL, label, wood, at([sign * (face - depth / 2), base, (a + b) / 2]),
+                       [0., 0., -sign * math.pi / 2], scale)
+
+        for label, a, b in ((near, bend_v, lo), (far, hi, end_v), (lower, lo, hi)):
+            is_sill = label == lower
+            wall(label, [sign * wood_center, a], [sign * wood_center, b], faces=(-sign,),
+                 base=0. if is_sill else -drop, h=sill if is_sill else wood_base, thickness=side_depth,
+                 sink_to_fit=is_sill, panel_count=2 if label == far else 1)
+            if is_sill:
+                continue
+            camera_boxes[label][0][1] = floor
+            camera_boxes[label][1][1] = floor + top
+
+        # A continuous rail spans the three panels, both posts and the arch.
+        beam_depth = .15
+        beam_base = top - (top - wood_base) / 4
+        beam_face = wood_edge + beam_depth
+        beam = wood_panel(far + '/Beam', bend_v, end_v, beam_base, beam_face, beam_depth)
+        post_v = enclosure['side_wood_post_z']
+        half_post = enclosure['side_wood_post_width_m'] / 2
+        extension = enclosure['side_wood_post_extension_m']
+        entry_end = bend_v + enclosure['side_wood_entry_width_m']
+        post_start, post_end = post_v - half_post, post_v + half_post
+        # The carved feet widen with the arch. Seat them over the stone
+        # jambs without changing the window, its sill or the camera stops.
+        overhang = enclosure['side_arch_overhang_m']
+        arch_lo, arch_hi = lo - overhang, hi + overhang
+        if not bend_v < entry_end < arch_lo <= lo < hi <= arch_hi < post_start < post_end < end_v:
+            raise ValueError(f'Invalid timber spans for {name}')
+
+        def timber_post(label, a, b):
+            # Recess the overlapping tops behind the beam to avoid flicker.
+            return wood_panel(label + '/Post', a, b, -extension, beam_face - .01, beam_depth,
+                              cap_y=beam_base + extension)
+
+        entry_post = timber_post(near, bend_v, entry_end)
+        wood_post = timber_post(far, post_start, post_end)
+
+        def infill(label, a, b):
+            return wood_panel(label, a, b, wood_base - drop, wood_edge, RELIEF, cap_y=top - drop)
+
+        panels = [
+            infill(near + '/Wood', entry_end, arch_lo),
+            infill(far + '/Wood', arch_hi, post_start),
+            infill(far + '/DoorWood', post_end, end_v),
+        ]
 
         arch_model = models[DONORS[FOREST_ARCH][0]]
-        span = (hi - lo, top - wood_base, .10)
+        # The visible ends of the carved arch stop above its bounding box.
+        arch_base = wood_base - enclosure['side_arch_drop_m'] - drop
+        span = (arch_hi - arch_lo, top + enclosure['side_arch_rise_m'] - wood_base, .10)
         scale = [v / native for v, native in zip(span, size(arch_model), strict=True)]
         wood_trim = fit(static, FOREST_ARCH, f'Courtyard/{name}/ArchTrim', arch_model,
-                        at([sign * (wood_edge - span[2] / 2), wood_base, side_center]),
+                        at([sign * (wood_edge - span[2] / 2), arch_base, side_center]),
                         [0., sign * math.pi / 2, 0.], scale)
         # Preserve the camera stop above the opening without visible masonry.
         header = prefix + '/Header'
         x0, x1 = sorted((sign * (wood_edge - side_depth), sign * wood_edge))
-        camera_boxes[header] = (at([x0, opening_head, lo]), at([x1, top, hi]))
-        profile = dict(sill=lower, head=header, clear_width=hi - lo, opening_y=[floor + sill, floor + opening_head],
-                       wood_trim=wood_trim, wood_panels=panels)
+        low_y, high_y = floor + sill, floor + opening_head - drop
+        camera_boxes[header] = (at([x0, opening_head - drop, lo]), at([x1, top, hi]))
+        profile = dict(sill=lower, head=header, clear_width=hi - lo, opening_y=[low_y, high_y],
+                       wood_trim=wood_trim, wood_panels=panels, wood_beam=beam,
+                       wood_entry_post=entry_post, wood_post=wood_post)
         pane_x = x + sign * air['max'][0]
-        closure['seals'][name] = seal(name, ([pane_x - .09, floor + sill - .06, z + side_center - side_half - .06],
+        closure['seals'][name] = seal(name, ([pane_x - .09, low_y - .06, z + side_center - side_half - .06],
                                              [pane_x + .09, floor + head + .06, z + side_center + side_half + .06]))
         closure['sides'][name] = dict(profile, near=near, far=far, banner=banner, banner_panel=banner_report,
                                        wood_edge=x + sign * wood_edge,
@@ -741,17 +792,23 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
 
         main_z = (wing_min, wing_max)
         support(name, xspan(0., depth), main_z)
-        wing_roof = tiles(name, xspan(wing_edge, depth), main_z, roof=height)
-        ceiling = list(wing_roof)
+        # Fit the adjoining soffit to the wall envelope even where there
+        # is no solid deck. The festive hall has only its patterned faces.
+        roof_x = xspan(wing_edge, depth)
+        roof_bounds = dict(min=at([roof_x[0], height, wing_min]),
+                           max=at([roof_x[1], height + DECK_THICKNESS, wing_max]))
         if ballroom:
-            backing(name, xspan(wing_edge, depth), main_z)
+            ceiling = []
+            backing(name, roof_x, main_z)
             finished_ceiling = []
             for key, bx, bz in ballroom_grid(wing_edge):
-                paving.append(tile(BALLROOM_TILE, f'Floor/East/{key}', bx, bz, -RELIEF, RELIEF))
-                finished_ceiling.append(tile(BALLROOM_TILE, f'CeilingFinish/East/{key}', bx, bz,
+                # The gold underside faces up on the floor and the red pattern faces down overhead.
+                paving.append(tile(BALLROOM_TILE, f'Floor/East/{key}', bx, bz, -RELIEF, RELIEF, inverted=True))
+                finished_ceiling.append(tile(BALLROOM_CEILING, f'CeilingFinish/East/{key}', bx, bz,
                                              height - RELIEF - .006, RELIEF, inverted=True))
         else:
-            paving.extend(tiles(name, xspan(wing_edge, depth), main_z))
+            ceiling = tiles(name, roof_x, main_z, roof=height)
+            paving.extend(tiles(name, roof_x, main_z))
 
         # End the corner face at the first square under the jamb. Leave
         # the small overlap of the solid supports inside the wall.
@@ -781,8 +838,10 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
             outer_v = v + direction * alcove['depth']
             wall_v = v + direction * setback
             bz = sorted((outer_v, v))
+            # Recess the south wall end behind the native corridor wallpaper.
+            front_u = corner_u if direction < 0 else config['corridor_wall_trim_m']
             boundary += [
-                run(side + 'FrontWall', (corner_u if direction < 0 else 0., wall_v), (bay_a, wall_v), inside=-direction),
+                run(side + 'FrontWall', (front_u, wall_v), (bay_a, wall_v), inside=-direction),
                 run(side + 'RearWall', (bay_b, wall_v), (depth, wall_v), inside=-direction),
                 run(side + 'SideNear', (bay_a, wall_v), (bay_a, outer_v), inside=-direction),
                 run(side + 'SideFar', (bay_b, wall_v), (bay_b, outer_v), inside=direction),
@@ -796,7 +855,7 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
                 backing(name + '/' + side, xspan(bay_a, bay_b), bz)
             else:
                 paved_floor(name + '/' + side, xspan(bay_a, bay_b), bz)
-            ceiling += tiles(name + '/' + side, xspan(bay_a, bay_b), bz, roof=height)
+                ceiling += tiles(name + '/' + side, xspan(bay_a, bay_b), bz, roof=height)
             shades.append(shade(name + '/' + side, xspan(bay_a, bay_b), bz, height))
             for i, u in enumerate((mouth_a, mouth_b)):
                 colonnade.append(post(f'{side}Mouth/{i}', u, v, 1.0))
@@ -934,7 +993,7 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
                            floor_backings=backings, ceiling_finish=finished_ceiling,
                            gallery_end=gallery_end, gallery_post=gallery_post, gallery_outer_post=corner_post,
                            landing_back=landing_back, landing_post=landing_post, columns=colonnade,
-                           wing_roof=wing_roof, vault_walls=[high_side, high_return],
+                           roof_bounds=roof_bounds, vault_walls=[high_side, high_return],
                            opening_x=x + sign * outer, opening_z=[z + stop_v, z + entry_max],
                            lamps=fixtures, trial=trial_plan)
 

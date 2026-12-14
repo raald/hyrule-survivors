@@ -330,6 +330,11 @@ def model_from(raw, expected):
 
 # Linear RGB for the suit's cloth scattering. Normal uses the unmodified model.
 TUNIC_COLORS = {NAME + '_Goron': (1., .005, .36), NAME + '_Zora': (.005, .95, 1.)}
+# Royal crimson (#8B102A) and deep royal blue (#17328B), converted from sRGB to linear RGB.
+TRIM_COLORS = {NAME + '_Goron': (.258183, .005182, .023153), NAME + '_Zora': (.008568, .031896, .258183)}
+# The Zora shoulder caps and their leather underlayer use the same sapphire tint.
+LEATHER_COLORS = {NAME + '_Goron': (.85, .018, .055), NAME + '_Zora': (.025, .14, .95)}
+METAL_COLORS = {NAME + '_Goron': (1., .055, .09), NAME + '_Zora': LEATHER_COLORS[NAME + '_Zora']}
 # Keys from Shader/ExternalBinaryString.bfres.zs for this game build.
 CLOTH_COLOR = 0x68E131E72BCD91AD  # ns_param_color0
 CLOTH_BLEND = 0xE647277D46E8C1D8  # ns_param_color1
@@ -339,20 +344,21 @@ SCATTER_COEFF = 0xCDEF843527E773D5  # ns_soft_diffuse_scatter_coeff
 
 
 def tint_suit(raw, name, color):
-    """Use the opaque version of Sheik's own cloth shader on the bodysuit."""
+    """Use Sheik's own cloth color expression on the suit and armor."""
     model = model_from(raw, NAME)
     f = model.f
     materials = f.u64(model.off + 0x38)
-    body = materials + model.material_names.index('Mt_Body') * bfres.MATERIAL_SIZE
-    fabric = materials + model.material_names.index('Mt_Fabric') * bfres.MATERIAL_SIZE
-    info, donor = f.u64(body + 0x10), f.u64(fabric + 0x10)
-    if f.u64(info) != f.u64(donor):
-        raise ValueError('Sheik body and fabric shader reflection differ')
+
+    def shader(material):
+        return f.u64(materials + model.material_names.index(material) * bfres.MATERIAL_SIZE + 0x10)
+
+    info, leather, metal, donor = map(shader, ('Mt_Body', 'Mt_Leather', 'Mt_Metal', 'Mt_Fabric'))
+    if not f.u64(info) == f.u64(leather) == f.u64(metal) == f.u64(donor):
+        raise ValueError('Sheik suit, armor and fabric shader reflections differ')
 
     # The unmodified suit shader samples albedo directly and ignores color0.
     # Take just the options for the fabric's soft diffuse color expression.
-    # Keep body samplers, vertex bindings, textures and opaque render state.
-    # This matches the eight-weight opaque variant in Model.Product.110.
+    # Keep each material's samplers, vertex bindings, textures and render state.
     options = f.u64(f.u64(info) + 0x40)
 
     def option_index(shader, key):
@@ -366,27 +372,46 @@ def tint_suit(raw, name, color):
 
     flags, total = struct.unpack_from('<HH', f.data, donor + 0x46)
     bits = f.u64(f.u64(donor + 0x28))
-    for key in (0xB8BA8FCF6F964ED9, 0xF0442D453BF6F60A):  # alpha and backface normal modification
-        bits &= ~(1 << (flags + option_index(donor, key)))
+    alpha = 1 << (flags + option_index(donor, 0xB8BA8FCF6F964ED9))
+    bits &= ~(1 << (flags + option_index(donor, 0xF0442D453BF6F60A)))  # backface normal modification
     choices = list(struct.unpack_from(f'<{total - flags}Q', f.data, f.u64(donor + 0x30)))
     roughness = 0x5B8EDF6ADDD11E41  # ns_roughness_select
     choices[option_index(donor, roughness)] = f.u64(f.u64(info + 0x30) + 8 * option_index(info, roughness))
     values = f.alloc(struct.pack(f'<{len(choices)}Q', *choices))
     f.add_reloc(values, 1, len(choices), 0)
-    struct.pack_into('<3Q', f.data, info + 0x28, f.alloc(struct.pack('<Q', bits)), values, f.u64(donor + 0x38))
-    struct.pack_into('<HH', f.data, info + 0x46, flags, total)
+    # Model.Product.110 has opaque variants for five and eight weights.
+    # The four-weight shoulder caps share Mt_Metal with the buckle and
+    # greaves. Use its alpha-enabled variant, which skips the metalness map.
+    opaque = f.alloc(struct.pack('<Q', bits & ~alpha))
+    cutout = f.alloc(struct.pack('<Q', bits | alpha))
+    for target, toggles in ((info, opaque), (leather, opaque), (metal, cutout)):
+        struct.pack_into('<3Q', f.data, target + 0x28, toggles, values, f.u64(donor + 0x38))
+        struct.pack_into('<HH', f.data, target + 0x46, flags, total)
+
+    def parameter(material, key, *components):
+        fmt = f'<{len(components)}f'
+        offset = model.shader_param_offset(material, key, fmt)
+        if offset is None:
+            raise ValueError(f'Missing Sheik {material} parameter {key:#x}')
+        struct.pack_into(fmt, f.data, offset, *components)
 
     # The fabric expression blends the texture with color1 using its alpha.
     # Leaving that input white dilutes the hue from the color0 scatter path.
-    # Feed both paths while retaining the original weave and all other materials.
     strength = .95
-    for key, components in ((CLOTH_COLOR, color), (CLOTH_BLEND, (*color, strength)),
-                            (CLOTH_MIX, (strength,)), (SCATTER_DISTANCE, (.55,)), (SCATTER_COEFF, (2.,))):
-        fmt = f'<{len(components)}f'
-        offset = model.shader_param_offset('Mt_Body', key, fmt)
-        if offset is None:
-            raise ValueError(f'Missing Sheik cloth parameter {key:#x}')
-        struct.pack_into(fmt, f.data, offset, *components)
+    for material, tint in (('Mt_Body', color), ('Mt_Leather', LEATHER_COLORS[name]), ('Mt_Metal', METAL_COLORS[name])):
+        parameter(material, CLOTH_COLOR, *tint)
+        parameter(material, CLOTH_BLEND, *tint, strength)
+        parameter(material, CLOTH_MIX, strength)
+        parameter(material, SCATTER_DISTANCE, .55)
+        parameter(material, SCATTER_COEFF, 2.)
+
+    # The head wrap uses color0 for scattering and the shoulder trim uses
+    # color1. Preserve both materials' alpha, mix, and original shader options.
+    for material in ('Mt_Fabric', 'Mt_Fabric_Fur'):
+        parameter(material, CLOTH_COLOR, *TRIM_COLORS[name])
+        parameter(material, CLOTH_BLEND, *TRIM_COLORS[name])
+        parameter(material, SCATTER_DISTANCE, .55)
+        parameter(material, SCATTER_COEFF, 2.)
 
     rename_costume(f, name)
     return f.build()

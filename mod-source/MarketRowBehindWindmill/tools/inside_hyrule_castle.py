@@ -50,20 +50,19 @@ GARDEN = AREA + '_Garden'
 TAPESTRY = AREA + '_Tapestry'
 CEILING_CAP = AREA + '_CeilingCap'
 CEILING_TILE = AREA + '_CeilingTile'
-BRIDGE_END = AREA + '_DrawbridgeEnd'
 BRIDGE_SHADE = AREA + '_DrawbridgeShade'
 SHADE_SOURCE = 'Land_HrlField_DrawBridge_A_01'
 SHADE_HASH = 10233645194156655880
 FEAST_MUSIC = TIME4 + '_Music'
 FEAST_SOUND_USER = 'Event_Dm_StaffCredit_0000'
 FEAST_CUE = 'SoundTrack'
-BRIDGE_SOURCE = 'Land_HrlField_DrawBridge_A_02'
-BRIDGE_HASH = 13633262183050288401
+FEAST_PLAY_FRAMES = (4 * 60 + 20) * 60  # Begin fading at 4:20, before the 6:15 credits finish.
+FEAST_FADE_FRAMES = 2 * 60
 BRIDGE_SCENE = 'Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs'
 PACK_ACTORS = (*bedroom.PACK_ACTORS, *library.PACK_ACTORS, TOWER, GARDEN, TAPESTRY, CEILING_CAP, CEILING_TILE, *corridors.PACK_ACTORS,
                *court.PACK_ACTORS, *floors.PACK_ACTORS, *armory.PACK_ACTORS, *visitors.PACK_ACTORS,
                *royal_entry.PACK_ACTORS, *kitchen.PACK_ACTORS, *kings.PACK_ACTORS, *side_props.PACK_ACTORS,
-               *throne.PACK_ACTORS, *kings.dreams.SKELETON_ACTORS.values(), BRIDGE_END, BRIDGE_SHADE, FEAST_MUSIC)
+               *throne.PACK_ACTORS, *kings.dreams.SKELETON_ACTORS.values(), BRIDGE_SHADE, FEAST_MUSIC)
 TAPESTRY_SOURCE = 'Obj_TapestryChallengeMenu_Static'
 TAPESTRY_HASH = 15676191893630674613
 SCONCE = 'Land_HrlCastle_CandleStick_A_01'
@@ -127,7 +126,7 @@ def fit_ceiling_patches(static, plan, gallery, config, models, used, srts, maps,
         patches.append(patch)
         return patch
 
-    # Keep the soffit's front edge and the drawbridge mounting line fixed.
+    # Keep the soffit's front edge and the gallery tile mounting line fixed.
     # Stand the vertical cap on top, 5 cm back from the lip, so its lower
     # edge no longer shares the visible underside or end face of the tile.
     head = plan['camera_walls'][plan['enclosure']['central']['head']]['bounds']
@@ -141,21 +140,23 @@ def fit_ceiling_patches(static, plan, gallery, config, models, used, srts, maps,
         inset = settings['shade_side_inset_m']
         rear = settings['shade_rear_inset_m']
         yard = settings['shade_yard_extension_m']
+        # Turn only the two main roofs about world Y. Keep the chains up
+        # and refit the off-center model pivot to the same footprint.
+        yaw = math.pi if name in ('Library', 'FestiveHall') else 0.
         panel = fitted(name + 'DaylightShade', [x0 + inset, roof + .24, z0 + rear],
-                       [x1 - inset, roof + .70, z1 + yard], BRIDGE_SHADE, [math.pi, 0., 0.])
+                       [x1 - inset, roof + .70, z1 + yard], BRIDGE_SHADE, [math.pi, yaw, 0.])
         panel.update(room=name, room_bounds_xz=[[x0, z0], [x1, z1]],
                      source_scene=BRIDGE_SCENE, source_hash=SHADE_HASH, collision_shape=None)
 
     for side, sign in (('West', -1), ('East', 1)):
-        roofs = [part['bounds'] for part in plan['wings'][side]['wing_roof']]
-        bottom = min(box['min'][1] for box in roofs)
-        top = max(box['max'][1] for box in roofs)
-        edge = max(box['max'][2] for box in roofs)
+        wing = plan['wings'][side]
+        roof = wing['roof_bounds']
+        bottom, top, edge = roof['min'][1], roof['max'][1], roof['max'][2]
         far = join + (edge - join) * 2.
         if side == 'West':
-            lo, hi = max(box['max'][0] for box in roofs), head['min'][0]
+            lo, hi = roof['max'][0], head['min'][0]
         else:
-            lo, hi = head['max'][0], min(box['min'][0] for box in roofs)
+            lo, hi = head['max'][0], roof['min'][0]
         fitted(side + 'ArchFace', [lo, top, cap_front], [hi, high, cap_front + settings['panel_depth']],
                CEILING_CAP, [0., math.pi, 0.])
         banner = plan['camera_walls'][plan['enclosure']['sides'][side]['banner']]
@@ -182,9 +183,7 @@ def fit_ceiling_patches(static, plan, gallery, config, models, used, srts, maps,
             fitted(side + 'Soffit' + (f'/{i + 1}' if i else ''), [left, bottom, a], [right, top, b],
                    CEILING_TILE, [math.pi, 0., 0.])
 
-        # Cover the full length of the common roof in front of the alcove,
-        # stopping short of the courtyard itself on the inner side.
-        wing = plan['wings'][side]
+        # Shade both wings from above, independently of their ceiling finishes.
         chamber = min((p['bounds'] for p in wing['floors']), key=lambda b: b['min'][2])
         widen = settings['shade_hall_widen_m']
         shade('Library' if side == 'West' else 'FestiveHall',
@@ -204,43 +203,46 @@ def title(language):
     return TEXT.get(language, TEXT['en'])
 
 
-def fit_drawbridge_ends(static, plan, sentries, models, used, srts, maps, tables, resource, raw, api):
+def fit_gallery_tiles(static, plan, sentries, models, used, srts, api):
+    """Hang a row of square panels under each soffit, facing the throne room."""
     from lake_details import place
 
-    stock, = (a for a in api.byml.loads(raw(BRIDGE_SCENE))['Actors'] if a['Hash'] == BRIDGE_HASH)
-    if stock['Gyaml'] != BRIDGE_SOURCE:
-        raise ValueError('Unexpected raised drawbridge donor')
-    output, _ = api.static_props.make(BRIDGE_END, BRIDGE_SOURCE, None, tables, resource, raw, api,
-                                      radii={'calc': 75., 'display': 105., 'load': 120.}, instance_headroom=512 * 1024)
-    maps.update(output)
-    model = models[BRIDGE_SOURCE]
-    lo, hi = ([model[f'ModelAabb{key}'][a] for a in 'XYZ'] for key in ('Min', 'Max'))
+    actor = corridors.BALLROOM_TILE
+    model = models[corridors.DONORS[actor][0]]
+    width, thickness, length = (model['ModelAabbMax'][a] - model['ModelAabbMin'][a] for a in 'XYZ')
     patches = {patch['name']: patch for patch in plan['ceiling_patches']}
     x = plan['origin'][0]
+    depth = .40
+    rotation = [math.pi / 2, 0., 0.]  # Gold underside faces -Z, toward the throne.
     results = {}
     for side, sign in (('West', -1), ('East', 1)):
         guards = [g for g in sentries if (g['previous_x'] - x) * sign > 0.]
         if len(guards) != 2:
-            raise ValueError(f'Cannot fit drawbridge between the {side} guards')
+            raise ValueError(f'Cannot locate the {side} gallery opening')
         end = sum(g['previous_x'] for g in guards) / len(guards) - sign * .50
-        wall = plan['walls'][f'{side}/GalleryEnd']
         roof = patches[side + 'Soffit']['bounds']
         outer = roof['max' if sign > 0 else 'min'][0]
-        bottom, top = max(p['visual_bounds']['max'][1] for p in wall) - .025, roof['min'][1]
         left, right = sorted((end, outer))
-        # Keep the vault-facing edge pinned and triple the original depth
-        # toward the small doors (+Z). The chains stay under the soffit.
-        scale = [(right - left) / (hi[0] - lo[0]), (top - bottom) / (hi[1] - lo[1]), 3 * .14]
-        rotation = [0., math.pi, 0.]
-        position = [left + hi[0] * scale[0], bottom - lo[1] * scale[1],
-                    roof['min'][2] + .025 + hi[2] * scale[2]]
-        item = place(static, BRIDGE_END, f'{AREA}/DrawbridgeEnd/{side}', position, rotation, scale, used, srts, api)
-        box = api.market_groups.bounds(model, rotation, scale, position, api)
-        if box['min'][2] < roof['min'][2] or box['max'][2] > roof['max'][2]:
-            raise ValueError(f'{side} drawbridge extends outside the closed ceiling')
-        results[side] = dict(item, actor=BRIDGE_END, source_actor=BRIDGE_SOURCE, source_scene=BRIDGE_SCENE,
-                             source_hash=BRIDGE_HASH, bounds=box, tile_edge='vault',
-                             roof=side + 'Soffit', wall=f'{side}/GalleryEnd', sentries=[g['hash'] for g in guards])
+        top = roof['min'][1]
+        front = roof['min'][2] + .025
+        # Keep the former drawbridge's front and both endpoints. Fit the
+        # largest number of whole squares that reach below the wall top.
+        wall = plan['walls'][f'{side}/GalleryEnd']
+        gap = top - max(p['visual_bounds']['max'][1] for p in wall)
+        if not 0. < gap <= right - left or front + depth > roof['max'][2]:
+            raise ValueError(f'Cannot fit tiles under the {side} soffit')
+        count = math.floor((right - left) / gap)
+        pitch = (right - left) / count
+        scale = [pitch / width, depth / thickness, pitch / length]
+        tiles = []
+        for i in range(count):
+            center = [left + (i + .5) * pitch, front + depth / 2]
+            position = api.static_props.fit(model, center, top - pitch, rotation, scale, api)
+            item = place(static, actor, f'{AREA}/GalleryTile/{side}/{i}', position, rotation, scale, used, srts, api)
+            bounds = api.market_groups.bounds(model, rotation, scale, position, api)
+            tiles.append(dict(item, actor=actor, bounds=bounds))
+        results[side] = dict(tiles=tiles, roof=side + 'Soffit', wall=f'{side}/GalleryEnd',
+                             sentries=[g['hash'] for g in guards])
     return results
 
 
@@ -569,32 +571,32 @@ def refit_lighting(static, dynamic, source, source_dynamic, config, floor, used,
     return dict(scene=scene, fills=fills, sconces=sconces, glow=glow, royal_glow=ROYAL_POINT, source_actor=donor['Gyaml'])
 
 
-def feast_music_ai(common):
+def feast_music_ai(common, sounds):
     from light_temple_echo import actor_graph
 
     graph = actor_graph(FEAST_MUSIC, common)
-    # Follow the native musician's sound handle. This is an action output,
-    # so the emitter supplies the pointer to the query, not vice versa.
     musician = 'NpcMusician.action.PlayMusic.module'
     play = graph.native(musician, 'OneShotXLinkSearchAndEmit',
                         ELinkCall=False, SLinkCall=True, XLinkKeyName=FEAST_CUE)
-    valid = graph.native(musician, 'QueryXLinkIsValid', ELinkCall=False, SLinkCall=True)
-    play['Parameters']['Outputs']['Pointer'][0]['Is Output'] = True
-    valid['Parameters']['Inputs']['Pointer'][0].update(talk.input_value('HandleSet', None, play['Node Index']))
-    play['Plugs']['Generic'] = [{'Name': 'HandleSet', 'Node Index': valid['Node Index']}]
-    # Keep the one-shot in a single repeating sequence. Give each new
-    # request a few frames to start, then stay on that handle until it
-    # expires. As in the musician's AI, the selector must remain live.
-    playing = graph.native(musician, 'ExecuteGenericSetResultNone')
-    finished = graph.native(musician, 'ExecuteGenericSetResultSuccess')
-    wait_for_end = graph.select(valid, playing, finished)
-    repeat = graph.sequence(play, graph.wait_frames(6), wait_for_end, loop=True)
+    play['Parameters']['Outputs']['Pointer'][0]['Is Output'] = False
+    # The credits handle can stay valid after the music ends. Give the
+    # sound system a fixed fade window, then release any remaining voice
+    # on this emitter before requesting the same key again.
+    fade = graph.native('SoundSystemActor.event.root', 'OneShotSoundStopSound', archive=sounds,
+                        GroupName='DemoDefault', SLinkKey=FEAST_CUE, FadeFrame=FEAST_FADE_FRAMES)
+    release = graph.native('Common.event.root', 'OneShotXLinkFadeByKey',
+                           KeyName=FEAST_CUE, IsELink=False, IsSLink=True, IsKill=True)
+    repeat = graph.sequence(play, graph.wait_frames(FEAST_PLAY_FRAMES), fade,
+                            graph.wait_frames(FEAST_FADE_FRAMES), release, graph.wait_frames(1), loop=True)
+    # Keep the one timer advancing when the throne room is out of view.
+    hold = graph.native('Kokko.utility.root', 'ExecuteLODHoldDisableCounter')
+    update = graph.parallel(hold, repeat)
     enter = graph.native(musician, 'OneshotDoNothing')
     stop = graph.native('Common.event.root', 'OneShotXLinkFadeByKey',
                         KeyName=FEAST_CUE, IsELink=False, IsSLink=True, IsKill=False)
     scope = graph.add('Element_SplitTiming', props={'Int': [talk.prop('ChildStateSyncPolicy', 0)]})
     scope['Plugs']['Child'] = [{'Name': phase, 'Node Index': node['Node Index']}
-                               for phase, node in (('Enter', enter), ('Update', repeat), ('Leave', stop))]
+                               for phase, node in (('Enter', enter), ('Update', update), ('Leave', stop))]
     graph.root(scope)
     return graph.binary()
 
@@ -612,10 +614,25 @@ def install_feast_music(layers, music, maps, tables, resource, raw, api):
     components.pop('EventPerformerRef')
     sound = f'Component/SLink/{FEAST_MUSIC}.engine__component__SLinkParam.bgyml'
     components['SLinkRef'] = '?' + sound
-    param = api.byml.dumps({'UserName': FEAST_SOUND_USER})
-    resource.need(sound, len(param) + 8192)
+    # An ordinary prop can stop ticking during dialogue or in a distant
+    # corridor. Follow the area's BGM actor across events and room changes.
+    bgm = api.zstool.Sarc(raw('Pack/Actor/BGM_Silence.pack.zs'))
+    base = api.byml.loads(bgm.read(api.fmt.actor_path('AreaBgmBase')))['Components']
+    files = {sound: api.byml.dumps({'UserName': FEAST_SOUND_USER})}
+    for key in ('EventMemberRef', 'LODRef'):
+        source_path = base[key][1:]
+        directory, filename = source_path.rsplit('/', 1)
+        path = f'{directory}/{FEAST_MUSIC}.{filename.split(".", 1)[1]}'
+        params = api.byml.loads(bgm.read(source_path))
+        if key == 'LODRef':
+            params['EnableXLinkSkip'] = False
+        files[path] = api.byml.dumps(params)
+        components[key] = '?' + path
+    for path, data in files.items():
+        resource.need(path, len(data) + 8192)
     common = api.zstool.Sarc(raw('Pack/AI.Global.Product.111.pack.zs'))
-    garden.write_actor(FEAST_MUSIC, source, {sound: param}, actor, feast_music_ai(common),
+    sounds = api.zstool.Sarc(raw('Pack/Actor/SoundSystemActor.pack.zs'))
+    garden.write_actor(FEAST_MUSIC, source, files, actor, feast_music_ai(common, sounds),
                        maps, tables, resource, api)
     info, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == FEAST_MUSIC)
     info.update(ActorName=FEAST_MUSIC, SLinkUserName=FEAST_SOUND_USER)
@@ -725,8 +742,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
     dais['backdrop'] = throne.backdrop(static, dais, plan['furniture']['rooms']['throne_pair_bounds'],
                                        models, used, srts, maps, tables, resource, raw, api)
     court_plan = court.add(static, dynamic, source_static, plan, maps, tables, resource, raw, api, used, srts, stations=stations)
-    plan['drawbridge_ends'] = fit_drawbridge_ends(static, plan, court_plan['sentries'], models, used, srts,
-                                                 maps, tables, resource, raw, api)
+    plan['gallery_tiles'] = fit_gallery_tiles(static, plan, court_plan['sentries'], models, used, srts, api)
     plan['shelf_flowers'], plan['shelf_crests'] = dress_angled_wall_shelves(
         static, source_dynamic, models, used, srts, api, plan['origin'][1])
     armory_plan = armory.add(static, plan, gallery, used, srts, maps, tables, resource, raw, api,

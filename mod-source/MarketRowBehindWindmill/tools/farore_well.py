@@ -35,8 +35,9 @@ MESSAGES = quest.reward_messages() | fire.MESSAGES | nayru.reward_messages()
 AGE_NEUTRAL_SCENES = (forest.DESTINATION, *(spell[0] for spell in quest.SPELLS.values()), quest.GERUDO)
 
 
-def place_chest(key, scene, layout, raw, resource, model, used, srts, api):
+def place_chest(key, scene, layout, raw, resource, models, used, srts, api):
     instance, reward, flag = quest.chest_parts(key)
+    model = models[prototype.CHEST]
     room = layout.get('room_id')
     if room is not None:
         anchor = layout['room_anchor_hash']
@@ -56,6 +57,7 @@ def place_chest(key, scene, layout, raw, resource, model, used, srts, api):
     if room is not None:
         actor['Dynamic']['DefaultDungeonRoomIndex'] = room
         placement.update(room_id=room, room_anchor_hash=anchor)
+    prototype.add_chest_tile(scene, actor, placement, models, used, srts, api)
     scene['AiGroups'].append(group)
     logic = placement['logic']
     files = {logic: (talk.ASSETS / Path(logic).name).read_bytes()}
@@ -578,7 +580,7 @@ def add_deku_fences(config, files, raw, resource, scene_path, tables, api):
     return dict(asset, source_scene=dynamic_path, source_hash=int(donor['Hash']), placements=placements)
 
 
-def move_blueprints(edition, layouts, files, model, scene_path, api):
+def move_blueprints(edition, layouts, files, models, scene_path, api):
     """Reuse the original chest placements and logic IDs at the quest destinations."""
     byml = api.byml
     maps, report = edition['maps'], edition['report']
@@ -609,7 +611,7 @@ def move_blueprints(edition, layouts, files, model, scene_path, api):
             raise ValueError(f'Unexpected age for Blueprint {letter}: {age}')
         x, y, z, yaw = layout['transform']
         rotation = [0., math.radians(yaw), 0.]
-        position = api.static_props.fit(model, [x, z], y, rotation, actor['Scale'], api)
+        position = api.static_props.fit(models[prototype.CHEST], [x, z], y, rotation, actor['Scale'], api)
         actor.update(Translate=position, Rotate=rotation, Presence=quest.presence(quest.CHILD, negated=age == 'adult'))
         if room is None:
             scenes, outputs = layout['scenes'], maps
@@ -628,13 +630,16 @@ def move_blueprints(edition, layouts, files, model, scene_path, api):
             used, srts = identity((static, dynamic))
             if actor['Hash'] in used or group['Hash'] in used or actor['SRTHash'] in srts:
                 raise ValueError(f'Blueprint {letter} collides with an existing placement')
-            static['Actors'].append(actor)
+            # Start both Kakariko variants at the same unraised location.
+            placed = dict(actor)
+            static['Actors'].append(placed)
+            prototype.add_chest_tile(static, placed, chest, models, used, srts, api)
             static['AiGroups'].append(group)
             static['AiGroups'].sort(key=lambda g: g['Hash'])
             outputs[static_path] = byml.dumps(static)
             if room is None:
-                next(info for info in report['scenes'][scene] if info['path'] == static_path)['added'] += 1
-        chest.update(scene=scenes[0], age=age, position=position, rotation=rotation)
+                next(info for info in report['scenes'][scene] if info['path'] == static_path)['added'] += 2
+        chest.update(scene=scenes[0], age=age, rotation=rotation)
 
         # Both overlays carry these rooms, so either can resolve their rewards.
         reward = chest['reward']
@@ -694,7 +699,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
         prototype.reserve(files, resource, raw, path, forest.ENTRANCE_LOGIC)
 
     tables = {path: api.byml.loads(shared[path]) for path in (api.fmt.ACTORINFO, api.fmt.GAMEACTORINFO)}
-    model = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == prototype.CHEST)
+    models = {row['__RowId']: row for row in tables[api.fmt.ACTORINFO]}
     chests = {}
     chest_sites = {forest.DESTINATION: list(forest_chests.items()), quest.GERUDO: []}
     for key, layout in gerudo_chests.items():
@@ -751,14 +756,14 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                 files[path] = (talk.ASSETS / Path(path).name).read_bytes()
                 prototype.reserve(files, resource, raw, path, path)
         for key, layout in placements:
-            chest_files, chest = place_chest(key, static, layout, raw, resource, model, used, srts, api)
+            chest_files, chest = place_chest(key, static, layout, raw, resource, models, used, srts, api)
             chests[key] = dict(chest, scene=name)
             files.update(chest_files)
         static['AiGroups'].sort(key=lambda group: group['Hash'])
         files[static_path] = api.byml.dumps(static)
 
     for edition, layouts in zip((village, lake), blueprints, strict=True):
-        move_blueprints(edition, layouts, files, model, scene_path, api)
+        move_blueprints(edition, layouts, files, models, scene_path, api)
     shadow_route = shadow_ferry.add(ferry, files, raw, resource, scene_path, tables, identity, api)
     spirit_route = add_spirit_pit_ladder(spirit_ladder, shadow_route['ladder']['hash'], landings[quest.SPIRIT],
                                        files, raw, scene_path, api)
@@ -766,7 +771,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
 
     variants = tuple(village['report']['carpenter_prototype']['placements'])
     camp = village['report']['placement_adjustments']['refresh']
-    village_chest, water = fire.place_village(k_maps, variants, scene_path, raw, model, identity, api,
+    village_chest, water = fire.place_village(k_maps, variants, scene_path, raw, models, identity, api,
                                             transform=camp['fire_waypoint_chest'])
     field_stream = fire.place_field_stream(l_maps, scene_path, raw, identity, api)
     next(scene for scene in lake['report']['scenes'][field_stream['scene']]
@@ -775,9 +780,9 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
     path = village_chest['logic']
     files[path] = (talk.ASSETS / Path(path).name).read_bytes()
     prototype.reserve(files, resource, raw, path, fire.LOCK_DONOR)
-    blueprint, trial = fire.place_trial(files, raw, resource, scene_path, model, tables, identity, api, fire_chest)
+    blueprint, trial = fire.place_trial(files, raw, resource, scene_path, models, tables, identity, api, fire_chest)
     for variant, additions in water.items():
-        by_layer = {scene_path(variant, 'Static'): 1}
+        by_layer = {scene_path(variant, 'Static'): 2}
         for placement in additions:
             path = scene_path(variant, placement['layer'])
             by_layer[path] = by_layer.get(path, 0) + 1

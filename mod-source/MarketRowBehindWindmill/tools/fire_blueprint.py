@@ -56,14 +56,15 @@ MESSAGES = {f'{REWARD}_{label}': value for label, value in {
 }.items()}
 
 
-def put_chest(instance, reward, transform, scene, model, gate, used, srts, api, *, room=None):
-    actor, group, report = prototype.place_chest(instance, reward, transform, scene, model,
+def put_chest(instance, reward, transform, scene, models, gate, used, srts, api, *, room=None):
+    actor, group, report = prototype.place_chest(instance, reward, transform, scene, models[prototype.CHEST],
                                                  quest.presence(gate), used, srts, api)
     if room is not None:
         actor['Dynamic']['DefaultDungeonRoomIndex'] = room
+    tile = prototype.add_chest_tile(scene, actor, report, models, used, srts, api)
     scene['AiGroups'].append(group)
     scene['AiGroups'].sort(key=lambda item: item['Hash'])
-    return actor, group, report
+    return (actor, tile), group, report
 
 
 def restore_actor(scene, variant, layer, source, used, srts, api):
@@ -79,7 +80,7 @@ def restore_actor(scene, variant, layer, source, used, srts, api):
     return {'hash': int(actor_id), 'donor_hash': int(source['Hash']), 'layer': layer}
 
 
-def place_village(maps, variants, scene_path, raw, model, identity, api, *, transform):
+def place_village(maps, variants, scene_path, raw, models, identity, api, *, transform):
     byml = api.byml
     dry_maps = {}
     for variant in variants:
@@ -93,12 +94,12 @@ def place_village(maps, variants, scene_path, raw, model, identity, api, *, tran
 
     instance, reward, flag = quest.chest_parts('Fire')
     first, *others = variants
-    actor, group, chest = put_chest(instance, reward, transform,
-                                    dry_maps[first][scene_path(first, 'Static')], model,
-                                    flags.GERUDO_PASS, used, srts, api)
+    pair, group, chest = put_chest(instance, reward, transform,
+                                   dry_maps[first][scene_path(first, 'Static')], models,
+                                   flags.GERUDO_PASS, used, srts, api)
     for variant in others:
         static = dry_maps[variant][scene_path(variant, 'Static')]
-        static['Actors'].append(deepcopy(actor))
+        static['Actors'].extend(deepcopy(pair))
         static['AiGroups'].append(deepcopy(group))
         static['AiGroups'].sort(key=lambda item: item['Hash'])
 
@@ -144,7 +145,7 @@ def place_field_stream(maps, scene_path, raw, identity, api):
     return dict(added, scene=variant, path=path)
 
 
-def place_trial(files, raw, resource, scene_path, model, tables, identity, api, chest_config):
+def place_trial(files, raw, resource, scene_path, models, tables, identity, api, chest_config):
     from lake_details import place
 
     byml = api.byml
@@ -159,7 +160,7 @@ def place_trial(files, raw, resource, scene_path, model, tables, identity, api, 
         raise ValueError('Unexpected Fire Temple lift or upper platform')
     position = api.local_offset(platform['Translate'], platform['Rotate'], chest_config['local_offset'])
     transform = [*position, math.degrees(platform['Rotate'][1])]
-    _, _, chest = put_chest(BLUEPRINT, REWARD, transform, static, model, quest.CHILD,
+    _, _, chest = put_chest(BLUEPRINT, REWARD, transform, static, models, quest.CHILD,
                             used, srts, api, room=quest.FIRE_UPPER_ROOM)
     chest.update(scene=quest.FIRE, unlock_flag=flags.BLUEPRINT_E,
                  pickup_text=MESSAGES[f'{REWARD}_GetMessage'])

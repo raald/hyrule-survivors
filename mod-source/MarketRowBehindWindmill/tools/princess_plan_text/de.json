@@ -20,7 +20,7 @@
     "Library1": "Meine kleine Schwester macht die Ketten der Zugbrücke nach. Ich trage sie über jede Pfütze der Stadt. Ich bin die Brücke.",
     "Feast1": "Morgen zeig ich meiner Schwester, wie die Zugbrücke hochgeht. Kommt Ihr mit? Dann seid Ihr mal die Brücke.",
     "0003": "Sehr gern.",
-    "Home1": "Ihr seid zurück! Ich musste meiner Schwester versprechen, dass Ihr diesmal die Zugbrücke seid. Habt Ihr kräftige Arme?"
+    "Home1": "Eure Hoheit, meine Schwester hat den ganzen Morgen den Knicks geübt. Darf ich mich für sie verbeugen?"
   },
   "Scientist": {
     "Early1": "Hört erst Kits Bericht, dann meinen. Fragt ihn am Eingang der Bibliothek nach dem Kürbis.",
@@ -34,7 +34,6 @@
     "Warning6": "Gestern... Zelda, wenn wir einen Tag zurückreisen, kommen wir noch vor dem Feuer an.",
     "0003": "Also vor dem Frühstück.",
     "Repeat1": "Von der gestrigen Lieferung ist nichts übrig. Schließt sich je wieder ein Schnitt so, lasst die Finger von den Kernen.",
-    "Home1": "Prinzessin! Ein Glas Wasser aus dem See. Haltet es gegen das Licht. Seht Ihr, wie viel Leben hineinpasst?",
     "0101": "Er wuchs wieder zu.",
     "0102": "Er blieb offen."
   },
@@ -44,16 +43,21 @@
     "0001": "Mit dem Seeungeheuer.",
     "Deliveries3": "Genau die. Sie suchen Euren Vater, Liebes. Heute lacht keiner über ein Seeungeheuer.",
     "Feast1": "Ich fand die Karte, die Ihr mit sechs gezeichnet habt. Euer Vater liebte das Seeungeheuer. Ganz sein Onkel, meinte er.",
-    "Home1": "Willkommen daheim, Liebes. Im Pferdebuch liegt noch Euer Lesezeichen. Das Band ist schon ganz dünn."
+    "Home1": "Willkommen daheim, Eure Hoheit. Das Lesebändchen in Eurem Pferdebuch liegt noch auf derselben Seite."
   },
   "Len": {
     "Deliveries1": "Seit Tagesanbruch flicke ich Stiefel. Die Reiter Eures Vaters laufen die Sohlen schneller durch, als ich nähen kann.",
     "0001": "Sie suchen zu Fuß.",
     "Deliveries3": "Jeden Graben. Seine Stute stand bei den Obstkisten. Zum Haupttor raus, dann an der Mauer entlang um die Ecke.",
+    "Squeak1": "Als Ihr noch klein wart, Prinzessin, habt Ihr Raald immer am Quietschen seines linken Stiefels erkannt.",
+    "Squeak2": "Ein Dutzend Mal hab ich den Stiefel geflickt. „Aber das Quietschen lass mir, Len!“, sagt er jedes Mal.",
     "Feast1": "Der halbe Saal trägt meine Schuhe. Am Klang der Absätze höre ich, wer gerade tanzt.",
-    "Home1": "Diese Schritte kenne ich doch! Kommt her, Prinzessin. Zeigt mal, was von den Sohlen noch übrig ist."
+    "Home1": "Ich habe Euren Schritt gleich erkannt, Eure Hoheit. Darf ich mich um Eure Reiseschuhe kümmern?"
   },
   "Mae": {
+    "History1": "In zwei Tagen ist das große Fest, Prinzessin. Eigentlich sollte ich mich um die Vorbereitungen kümmern.",
+    "History2": "Aber seht nur, was ich in diesem Regal entdeckt habe! Eines der ältesten Bücher über die Geschichte Hyrules!",
+    "History3": "Darf ich es überhaupt anfassen? ...Ich werde ganz vorsichtig sein.",
     "Mare1": "Ich sortierte draußen Äpfel, da stupste mich etwas an die Schulter. Eures Vaters Stute, frech wie immer.",
     "0001": "Ganz allein.",
     "Mare3": "Ich hatte Eurem Vater schon eine gute Minute lang die Apfelpreise erklärt, bevor ich auf die Idee kam, aufzusehen.",
@@ -76,7 +80,7 @@
     "PassIssued1": "Kit ist mit Hannes’ Gewürzen zurück in der Bibliothek, zwischen den Regalen. Holt sie vor dem Gang zur Küche.",
     "Carrying1": "Durch Festsaal und Vorratskammer direkt zu Hannes. Gebt auf die Gerudo acht, Liebes.",
     "Feast1": "Ich hielt Eurem Vater den Platz frei. Robert wollte den Stuhl wegnehmen. Ein einziges Mal.",
-    "Home1": "Da seid Ihr ja, Liebes! Ständig fand ich Gründe, am Tor vorbeizugehen. Darf ich Euch drücken?"
+    "Home1": "Verzeiht, Eure Hoheit. Ich hatte eine Rede vorbereitet. Ich bin so froh, dass Ihr wieder da seid."
   },
   "Bram": {
     "First1": "Dreimal habe ich die Sitzordnung gemacht. Jedes Mal bleibt ein Stuhl übrig.",
@@ -95,7 +99,7 @@
     "Finished1": "Diesmal musste ich auf Miras Geheiß zuerst meinen eigenen Namen aufschreiben.",
     "Expecting1": "Ich halte Euch einen Platz frei, Prinzessin. Er wartet am Thron.",
     "Feast1": "Nun sitze ich beim eigenen Fest und stehe ständig auf, um zu sehen, ob mir etwas fehlt.",
-    "Home1": "Prinzessin! Ein Gedeck mehr fürs Abendessen. Eigentlich zwei. Ich habe mich schon wieder vergessen."
+    "Home1": "Eure Hoheit, wie schön, Euren Namen wieder ganz oben auf der Gästeliste fürs Abendessen zu sehen."
   },
   "PantryGuard": {
     "Closed1": "Der Flügel bleibt bis morgen zu. Robert zählt noch Stühle. An Pässe hat er bestimmt noch gar nicht gedacht.",
@@ -104,7 +108,7 @@
     "GetSpice1": "Ich halte die Küche offen. Kit musste mit den Gewürzen zurück in die Bibliothek. Sucht zwischen den Regalen.",
     "NoPass1": "Die Pässe stellt Robert aus. Ohne einen davon darf ich die Küche nicht einmal für Euch öffnen.",
     "Feast1": "Hannes hat alles im Griff. Viel Vergnügen, Prinzessin.",
-    "Home1": "Willkommen daheim! Meine Mädchen werden fragen, was Ihr gesagt habt. Könntet Ihr jede mit Namen grüßen?"
+    "Home1": "Meine Töchter lassen Euch ehrerbietig grüßen, Eure Hoheit. Wie sie sich über Eure Heimkehr freuen werden!"
   },
   "Toma": {
     "First1": "Als ich hereinkam, hatte ich zwei Kekse, Prinzessin.",
@@ -124,7 +128,7 @@
     "Covered1": "Geht nur, Prinzessin. Den Abwasch schaffe ich allein.",
     "BeforeServing1": "Eure Schale steht seiner gegenüber. Eure ist aus meinem Topf. Seine ist die einzige aus Eurem.",
     "Feast1": "Hängt die Schürze auf, Prinzessin. Den Rest mache ich.",
-    "Home1": "Endlich zurück! Zwei Kekse liegen zum Abkühlen da. Fehlt gleich einer, weiß ich, Ihr seid wirklich zu Hause.",
+    "Home1": "Willkommen daheim, Eure Hoheit. Darf ich Euch zwei Kekse anbieten? Sie sind noch warm.",
     "0101": "Kerne hineingeben.",
     "0102": "Noch nicht."
   },
@@ -155,7 +159,7 @@
     "Feast1": "Noch keine Nachricht vom König. Ganondorf kniet vor dem Thron, Prinzessin. Schon eine ganze Weile.",
     "Dinner1": "Er ging zum Festsaal voraus. Zweimal sah er zu dem Fenster zurück.",
     "Quiet1": "Ein schöner Abend, Prinzessin. Ich höre die Frösche im Hof.",
-    "Home1": "Schön, Euch zu sehen! Für Euch brannte immer ein Licht im Fenster. Ich sage der Nachtwache Bescheid."
+    "Home1": "Die Nachtwache ließ ein Licht für Euch im Fenster brennen, Eure Hoheit. Darf ich ihr die frohe Kunde bringen?"
   },
   "Holt": {
     "Greeting1": "Willkommen zurück, Prinzessin! Das ganze Schloss hat auf dieses Tor gelauscht.",
@@ -177,32 +181,26 @@
     "Call3": "Ihr meint... oh! Der letzte Ton ist bei ihm zu tief. Ich versuch’s.",
     "Watch1": "Ich pfiff wie Euer Vater, den letzten Ton zu tief. Die Stute kam sofort. Dann sah sie über meine Schulter.",
     "Feast1": "Sie wünschen den Königsmarsch. Bis er da ist, spiele ich etwas anderes. Er pfeift so gern mit.",
-    "Home1": "Prinzessin! Zweimal kurz, einmal lang. Habt Ihr mich nach Euch pfeifen hören?"
+    "Home1": "Zwei kurze Töne und ein langer, Eure Hoheit. Eine kleine Fanfare zu Eurer Heimkehr."
   },
   "Lysa": {
-    "Feast1": "Orla hat mir für heute Goldborte in den Kragen genäht. Hätte sie die doch außen angenäht.",
-    "Home1": "Zum Glück seid Ihr wieder da! Kratzt Ihr mich zwischen den Schulterblättern? Etwas weiter links..."
+    "Feast1": "Olivia hat mir für heute Goldborte in den Kragen genäht. Hätte sie die doch außen angenäht."
   },
   "Orla": {
-    "Feast1": "Seht nur Lysa. Sie fasst den ganzen Abend an ihren Kragen. Ich wusste, er würde ihr gefallen.",
-    "Home1": "Dreht Euch mal, Prinzessin. Ihr seid gewachsen! Wie schön, endlich wieder einen Saum auszulassen."
+    "Feast1": "Seht nur Klara. Sie fasst den ganzen Abend an ihren Kragen. Ich wusste, er würde ihr gefallen."
   },
   "Pell": {
-    "Feast1": "Sie versprach mir den nächsten Tanz. Vor drei Tänzen. Ich glaube, die beiden hören nicht, wenn die Musik aufhört.",
-    "Home1": "Gerade rechtzeitig! Der erste Tanz gehört Euch, Prinzessin. Schont meine Zehen, ja?"
+    "Feast1": "Sie versprach mir den nächsten Tanz. Vor drei Tänzen. Ich glaube, die beiden hören nicht, wenn die Musik aufhört."
   },
   "Noll": {
-    "Feast1": "Ich höre ständig Pferde auf der Straße. Dabei klopft nur Len mit dem Fuß den Takt.",
-    "Home1": "Ich hörte das Tor und rannte bis hierher. Seht nur, ganz außer Atem. Willkommen daheim!"
+    "Feast1": "Ich höre ständig Pferde auf der Straße. Dabei klopft nur Len mit dem Fuß den Takt."
   },
   "Sela": {
-    "Feast1": "Wie konnten sie ihn nur reinlassen?\nDieser blöde schöne Ganondorf.",
-    "Home1": "Prinzessin! Ich wollte kein Aufhebens machen. Ach, kommt her. Lasst Euch anschauen."
+    "Feast1": "Wie konnten sie ihn nur reinlassen?\nDieser blöde schöne Ganondorf."
   },
   "Impa": {
     "Feast1": "Zwei Reiter warten an der Zugbrücke. Wenn sie deinen Vater finden, kommen sie sofort zu mir.",
-    "Feast2": "Komm mal her, Kind. Lass dich ansehen.",
-    "Home1": "Willkommen daheim, Kind. Setz dich ein wenig zu mir. Wenn du so weit bist, erzählst du mir, wo du warst."
+    "Feast2": "Komm mal her, Kind. Lass dich ansehen."
   },
   "Audience": {
     "Welcome1": "Ich, Ganondorf, König der Gerudo, schwöre dem König von Hyrule die Treue...",
@@ -306,7 +304,7 @@
     "DServe1": "Durch die Ostgalerie zum Festsaal. Er sitzt am vorderen Ende der Tafel. Ich bin hier, wenn Ihr zurückkommt.",
     "DEnd1": "Euer Platz ist noch frei, Prinzessin. Genau ihm gegenüber.",
     "DQuiet1": "Zu Bett, Prinzessin? Ich bleibe hier. Wie immer.",
-    "Home1": "Da seid Ihr ja! Den ganzen Morgen übte ich meinen strengen Blick. Hat ja viel genützt."
+    "Home1": "Eure Hoheit, Ihr verzeiht wohl einem Wachmann, dass er im Dienst lächelt. Willkommen daheim."
   },
   "BedroomExitIntro": {
     "Opening1": "Gäbe es Neuigkeiten, hätte ich Euch geweckt, Prinzessin.",
@@ -568,6 +566,8 @@
     "Bram": "Robert",
     "Tess": "Petra",
     "Mae": "Mira",
+    "Lysa": "Klara",
+    "Orla": "Olivia",
     "PantryGuard": "Küchenwache",
     "HallGuard": "Saalwache",
     "GateGuard": "Torwache",

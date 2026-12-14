@@ -20,7 +20,7 @@
     "Library1": "Mia sorella imita le catene del ponte levatoio. Devo sollevarla sopra ogni pozzanghera in città. Il ponte sono io.",
     "Feast1": "Domani porto mia sorella a vedere il ponte che si alza. Venite? Per una volta il ponte lo fate voi.",
     "0003": "Volentieri.",
-    "Home1": "Siete tornata! Ho promesso a mia sorella che farete voi il ponte stavolta. Spero abbiate le braccia forti."
+    "Home1": "Altezza, mia sorella ha provato la riverenza tutta la mattina. Posso farla a nome suo?"
   },
   "Scientist": {
     "Early1": "Prima di sentire la mia versione, chiedete a Kit della zucca. È all’ingresso della biblioteca.",
@@ -34,7 +34,6 @@
     "Warning6": "Ieri... Zelda, se torniamo indietro di un giorno, arriveremo prima che bruci tutto.",
     "0003": "Allora prima di colazione.",
     "Repeat1": "Della consegna di ieri non resta nulla. Se rivedete un taglio chiudersi così, non toccate i semi.",
-    "Home1": "Principessa! Vi ho portato un vaso d’acqua del lago. Guardatelo in controluce. Vedete quante vite ci stanno?",
     "0101": "Si è richiuso.",
     "0102": "È rimasto aperto."
   },
@@ -44,16 +43,21 @@
     "0001": "Quella col mostro marino.",
     "Deliveries3": "Proprio quella. Cercano vostro padre, cara. Oggi nessuno riderà di un mostro marino.",
     "Feast1": "Ho ritrovato la mappa dei vostri sei anni. Vostro padre adorava il mostro marino. Diceva che era identico a suo zio.",
-    "Home1": "Bentornata, cara. Ho tenuto il segno nel libro sui cavalli. Il nastro è ormai consunto."
+    "Home1": "Bentornata, Altezza. Il nastro nel vostro libro sui cavalli segna ancora la stessa pagina."
   },
   "Len": {
     "Deliveries1": "Rammendo stivali dall’alba. I cavalieri di vostro padre consumano suole più in fretta di quanto riesca a cucirle.",
     "0001": "Lo cercano a piedi.",
     "Deliveries3": "In ogni fosso. Hanno trovato la giumenta alle casse di frutta. Uscite dal portone e seguite il muro oltre l’angolo.",
+    "Squeak1": "Da piccola, principessa, sapevate che c’era Rook alla porta dal cigolio dello stivale sinistro.",
+    "Squeak2": "L’ho riparato una dozzina di volte. Ogni volta mi chiede di lasciarlo cigolare.",
     "Feast1": "Ho fatto le scarpe a metà dei presenti. Dal rumore dei tacchi so chi balla.",
-    "Home1": "Conosco quei passi! Venite qui, principessa. Vediamo cosa resta di quelle suole."
+    "Home1": "Ho riconosciuto subito il vostro passo, Altezza. Posso occuparmi dei vostri stivali da viaggio?"
   },
   "Mae": {
+    "History1": "Mancano due giorni al grande banchetto, principessa. Dovrei occuparmi dei preparativi.",
+    "History2": "Ma guardate cosa ho trovato su questo scaffale! È uno dei libri più antichi sulla storia di Hyrule!",
+    "History3": "Sarà il caso di toccarlo? ...Farò molta attenzione.",
     "Mare1": "Smistavo le mele al cancello quando ho sentito un colpetto sulla spalla. La cavalla di vostro padre, che sfacciata!",
     "0001": "Tutta sola.",
     "Mare3": "Era un bel po’ che parlavo a vostro padre del prezzo delle mele quando mi è venuto in mente di alzare gli occhi.",
@@ -76,7 +80,7 @@
     "PassIssued1": "Kit ha riportato le spezie di Toma in biblioteca. È tra gli scaffali. Passate a prenderle prima di andare in cucina.",
     "Carrying1": "Attraversate il salone delle feste e la dispensa per arrivare da Toma. Attenta alle ispettrici, cara.",
     "Feast1": "Ho tenuto il posto a vostro padre. Bram ha provato a portar via la sedia. Una volta sola.",
-    "Home1": "Eccovi, cara! Continuavo a cercare scuse per passare dal cancello. Posso abbracciarvi?"
+    "Home1": "Perdonatemi, Altezza. Avevo preparato un discorso. Che gioia riavervi a casa!"
   },
   "Bram": {
     "First1": "Ho rifatto tre volte la disposizione dei posti. Avanza sempre una sedia.",
@@ -95,7 +99,7 @@
     "Finished1": "Stavolta Mae mi ha fatto scrivere il mio nome per primo.",
     "Expecting1": "Vi tengo un posto, principessa. Vi attende al trono.",
     "Feast1": "Eccomi seduto al mio banchetto. Continuo ad alzarmi per vedere se mi manca qualcosa.",
-    "Home1": "Principessa! Aggiungo un posto a cena. Anzi due. Mi sono dimenticato di me, di nuovo."
+    "Home1": "Altezza, è una gioia rimettere il vostro nome in cima alla lista dei commensali."
   },
   "PantryGuard": {
     "Closed1": "L’ala è chiusa fino a domani. Bram sta ancora contando le sedie. Dubito abbia pensato ai permessi.",
@@ -104,7 +108,7 @@
     "GetSpice1": "Terrò aperta la cucina. Kit ha dovuto riportare le spezie in biblioteca. Cercate fra gli scaffali.",
     "NoPass1": "I permessi li rilascia Bram. Senza il suo permesso non posso aprire la cucina nemmeno a voi.",
     "Feast1": "Toma ha tutto sotto controllo. Divertitevi, principessa.",
-    "Home1": "Bentornata, principessa! Le mie figlie chiederanno cosa avete detto. Potreste salutarle una per una per nome?"
+    "Home1": "Le mie figlie vi porgono i loro omaggi, Altezza. Che gioia sarà per loro sapervi di nuovo a casa!"
   },
   "Toma": {
     "First1": "Quando sono entrato avevo due biscotti, principessa.",
@@ -124,7 +128,7 @@
     "Covered1": "Andate, principessa. Ai piatti ci penso io.",
     "BeforeServing1": "La vostra ciotola è di fronte alla sua. La vostra viene dalla mia pentola. Solo la sua viene dalla vostra.",
     "Feast1": "Appendete pure il grembiule, principessa. Al resto penso io.",
-    "Home1": "Finalmente! Ho lasciato raffreddare due biscotti. Se ne sparisce uno, saprò che siete davvero a casa.",
+    "Home1": "Bentornata, Altezza. Posso offrirvi due biscotti? Sono ancora caldi.",
     "0101": "Aggiungi i semi.",
     "0102": "Non ancora."
   },
@@ -155,7 +159,7 @@
     "Feast1": "Ancora nessuna notizia del re. Ganondorf è in ginocchio davanti al trono da un bel pezzo, principessa.",
     "Dinner1": "Vi ha preceduta nel salone delle feste. Si è girato due volte verso quella finestra.",
     "Quiet1": "Che bella serata, principessa. Sento le rane nel cortile.",
-    "Home1": "Che piacere rivedervi! Abbiamo tenuto una luce alla finestra per voi. Avviserò la guardia di notte."
+    "Home1": "La guardia notturna ha tenuto una luce alla finestra per voi, Altezza. Posso darle la bella notizia?"
   },
   "Holt": {
     "Greeting1": "Bentornata, principessa! Tutto il castello aspettava di sentire quel cancello.",
@@ -177,32 +181,26 @@
     "Call3": "Volete dire... oh! L’ultima nota gli esce calante. Ci provo.",
     "Watch1": "Ho fischiato come vostro padre, calando sull’ultima nota. La cavalla è accorsa. Poi ha guardato dietro di me.",
     "Feast1": "Hanno chiesto la Marcia del re. Suonerò altro finché non arriva. Gli piace accompagnarmi fischiando.",
-    "Home1": "Principessa! Due brevi e una lunga. Mi avete sentita fischiare per chiamarvi?"
+    "Home1": "Due note brevi e una lunga, Altezza. Una piccola fanfara per festeggiare il vostro ritorno."
   },
   "Lysa": {
-    "Feast1": "Orla mi ha cucito un nastro d’oro nel colletto per stasera. Magari l’avesse messo fuori.",
-    "Home1": "Che bello riavervi qui! Mi grattate fra le spalle? Un po’ a sinistra..."
+    "Feast1": "Orla mi ha cucito un nastro d’oro nel colletto per stasera. Magari l’avesse messo fuori."
   },
   "Orla": {
-    "Feast1": "Guardate Lysa. Si tocca il colletto da tutta la sera. Sapevo che le sarebbe piaciuto.",
-    "Home1": "Fate un giro, principessa. Siete cresciuta! Che bello avere di nuovo un orlo da allungare."
+    "Feast1": "Guardate Lysa. Si tocca il colletto da tutta la sera. Sapevo che le sarebbe piaciuto."
   },
   "Pell": {
-    "Feast1": "Mi ha promesso il prossimo ballo. Tre balli fa. Credo che non sentano quando finisce la musica.",
-    "Home1": "Appena in tempo! Il primo ballo è vostro, principessa. Occhio ai miei piedi, eh?"
+    "Feast1": "Mi ha promesso il prossimo ballo. Tre balli fa. Credo che non sentano quando finisce la musica."
   },
   "Noll": {
-    "Feast1": "Continuo a sentire cavalli sulla strada. È Len che batte il tempo col piede.",
-    "Home1": "Ho sentito il cancello e sono corso fin qui. Guardatemi, sono senza fiato. Bentornata, principessa!"
+    "Feast1": "Continuo a sentire cavalli sulla strada. È Len che batte il tempo col piede."
   },
   "Sela": {
-    "Feast1": "Non ci credo che l’abbiano fatto entrare.\nStupido, bellissimo Ganondorf.",
-    "Home1": "Principessa! Avevo promesso di non fare scene. Oh, venite qui. Fatevi guardare."
+    "Feast1": "Non ci credo che l’abbiano fatto entrare.\nStupido, bellissimo Ganondorf."
   },
   "Impa": {
     "Feast1": "Ho lasciato due cavalieri al ponte levatoio. Se trovano tuo padre verranno subito da me.",
-    "Feast2": "Vieni qui un momento, piccola. Lascia che ti guardi.",
-    "Home1": "Bentornata a casa, piccola. Siediti un po’ con me. Quando sarai pronta mi racconterai dov’eri."
+    "Feast2": "Vieni qui un momento, piccola. Lascia che ti guardi."
   },
   "Audience": {
     "Welcome1": "Io, Ganondorf, re delle Gerudo, giuro fedeltà al re di Hyrule...",
@@ -306,7 +304,7 @@
     "DServe1": "Dalla galleria est al salone delle feste. È da questa parte del tavolo. Sarò qui al vostro ritorno.",
     "DEnd1": "Il vostro posto è sempre lì, principessa. Proprio di fronte a lui.",
     "DQuiet1": "A letto, principessa? Resto qui. Come sempre.",
-    "Home1": "Eccovi, principessa! Ho provato la mia faccia severa tutta la mattina. Bella fatica sprecata."
+    "Home1": "Altezza, spero perdonerete a una guardia un sorriso in servizio. Bentornata a casa."
   },
   "BedroomExitIntro": {
     "Opening1": "Vi avrei svegliata se ci fossero state novità, principessa.",

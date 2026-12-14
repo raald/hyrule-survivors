@@ -470,10 +470,11 @@ def configure_talk(chart, role, seated=False):
     elif role == 'Eda' and not seated:
         routes.update(A=scene('Warning'), B=scene('Deliveries'))
     elif role == 'Len' and not seated:
-        routes['B'] = scene('Deliveries')
+        routes.update(B=scene('Deliveries'), C=scene('Squeak'))
     elif role == 'Tess' and not seated:
         routes.update(B=scene('Call'), C=scene('Watch'))
     elif role == 'Mae' and not seated:
+        routes['A'] = scene('History')
         routes['B'] = flag(event, 'FoundTheFruit', PUMPKIN, scene('Found'), scene('Mare'))
         seen = set_flag(event, 'AllowFreshBedReveal', bed_glow.SHOWN['C'], bed_glow.from_mae(event), value=False)
         finished = set_flag(event, 'ReportedToMae', REPORTED_TO_MAE, log(event, 'C', 3, seen))

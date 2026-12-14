@@ -1,7 +1,7 @@
 """Reuse native prop models and solid shapes on fixed bodies."""
 
 def make(name, source, shape_name, tables, resource, raw, api, *, radii=None, body_layer='GroundObject',
-         body_hit_mask=None, instance_headroom=2 * 1024 * 1024):
+         body_hit_mask=None, instance_headroom=2 * 1024 * 1024, disable_depth_shadow=False):
     fmt = api.fmt
     template_raw = raw(f'Pack/Actor/{fmt.FLAG}.pack.zs')
     template = api.zstool.Sarc(template_raw)
@@ -9,6 +9,16 @@ def make(name, source, shape_name, tables, resource, raw, api, *, radii=None, bo
     native = api.zstool.Sarc(source_raw)
     pack, files, originals = api.make_pack(name, source, source_raw, template_raw, shape_name, body_layer=body_layer,
                                            body_hit_mask=body_hit_mask)
+    if disable_depth_shadow:
+        # Same local and dynamic depth opt-out as Enemy_Poe_Hyrule.
+        path = f'Component/LocalDepthShadowParam/{name}.game__component__LocalDepthShadowParam.bgyml'
+        actor_path = fmt.actor_path(name)
+        actor = api.byml.loads(files[actor_path])
+        actor['Components']['LocalDepthShadowRef'] = '?' + path
+        files[actor_path] = api.byml.dumps(actor)
+        files[path] = api.byml.dumps({'IsEnable': False, 'IsDisableDynamicDepthShadow': True})
+        resource.need(path, len(files[path]) + 8192)
+        pack = api.zsmod.sarc_pack(files, like=pack)
     pack_path = f'Pack/Actor/{name}.pack.zs'
     resource.need(pack_path, len(pack) + 65536)
     for new, old in originals.items():
