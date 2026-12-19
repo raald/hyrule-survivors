@@ -1,4 +1,4 @@
-# Hyrule Survivors 4.0.1 installers
+# Hyrule Survivors 4.0.2 installers
 
 See [Hyrule Survivors on GameBanana](https://gamebanana.com/mods/743269) for
 the mod and release downloads.
@@ -23,8 +23,8 @@ installer, the Windows EXE and the Linux and macOS installers.
 
 ## License
 
-hyraald licenses the original Hyrule Survivors mod and its source under
-the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`),
+This work is licensed under a Creative Commons Attribution-NonCommercial-NoDerivs 4.0 Unported License 
+(https://creativecommons.org/licenses/by-nc-nd/4.0/)
 without warranty. The game and its assets remain the property of their
 respective owners. Third-party components retain their own licenses,
 including the [BFRES tools](mod-source/MarketRowBehindWindmill/tools/BFRES-LICENSE.txt)
