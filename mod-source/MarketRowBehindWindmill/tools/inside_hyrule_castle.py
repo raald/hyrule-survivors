@@ -27,15 +27,16 @@ import pond_playarea as hall
 import waystone_travel as travel
 
 
-AREA = 'HyruleCastle_Inside'
-WORK = f'Work/Banc/Scene/HyruleCastle/{AREA}.bcett.json'
+LEGACY_AREA = royal_entry.LEGACY_AREA
+AREA = royal_entry.AREA
+WORK = f'Work/Banc/Scene/LightAges/{AREA}.bcett.json'
 START = royal_entry.START_INSIDE
 TIME1, TIME2, TIME3, TIME4 = kings.TIMES
 AREAS = (AREA, *kings.TIMES)
 QUEST_WORKS = {area: WORK.replace(f'/{AREA}.', f'/{area}.') for area in kings.TIMES}
 WORK_TIME1, WORK_TIME2, WORK_TIME3, WORK_TIME4 = QUEST_WORKS.values()
-ARRIVE = AREA + '_Arrival'
-VISITED = f'IsVisitLocation.{AREA}'
+ARRIVE = LEGACY_AREA + '_Arrival'
+VISITED = f'IsVisitLocation.{LEGACY_AREA}'
 FLOWS = (ARRIVE, corridors.HANDLE, *bedroom.FLOWS)
 EVENT_DONORS = {talk.event_name(name): 'FaroreWindArrive' for name in (ARRIVE, *royal_entry.PACK_ACTORS)}
 EVENT_DONORS.update({talk.event_name(bedroom.SONG): bedroom.SONG_EVENT,
@@ -46,12 +47,12 @@ GUARD_HASH = 15328378072339030767
 GUARD_ENTRY_HASH = 9905510838829222913
 GUARD_EVENT_HASH = 7837077974401555963
 GUARD_EVENT = 'HyruleCastle_ImperialSoldier_Retaliation'
-TOWER = AREA + '_Tower'
-GARDEN = AREA + '_Garden'
-TAPESTRY = AREA + '_Tapestry'
-CEILING_CAP = AREA + '_CeilingCap'
-CEILING_TILE = AREA + '_CeilingTile'
-BRIDGE_SHADE = AREA + '_DrawbridgeShade'
+TOWER = LEGACY_AREA + '_Tower'
+GARDEN = LEGACY_AREA + '_Garden'
+TAPESTRY = LEGACY_AREA + '_Tapestry'
+CEILING_CAP = LEGACY_AREA + '_CeilingCap'
+CEILING_TILE = LEGACY_AREA + '_CeilingTile'
+BRIDGE_SHADE = LEGACY_AREA + '_DrawbridgeShade'
 SHADE_SOURCE = 'Land_HrlField_DrawBridge_A_01'
 SHADE_HASH = 10233645194156655880
 FEAST_MUSIC = TIME4 + '_Music'

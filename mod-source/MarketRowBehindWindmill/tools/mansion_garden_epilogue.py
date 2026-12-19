@@ -12,14 +12,15 @@ import pond_round
 from waystone_travel import EventGraph
 
 
-AREA = 'MarketRowWindmill_MansionGardenSealed'
+LEGACY_AREA = 'MarketRowWindmill_MansionGardenSealed'
+AREA = 'LightAges_MansionGardenSealed'
 COMPLETE = 'MansionGarden_SealComplete'
 ACTORS = tuple(actor.replace('MansionGarden_', 'MansionGarden_True') for actor in sages.ACTORS)
 SUMMONED = tuple(actor + 'Summoned' for actor in ACTORS)
 REPLAY_PENDING = 'MansionGarden_SealReplayPending'
 SAVE_FLAGS = (COMPLETE, *SUMMONED, REPLAY_PENDING)
 MENU = 'MansionGarden_SealedSagesHelp'
-LOGIC = f'Logic/{AREA}.logic.module.ainb'
+LOGIC = f'Logic/{LEGACY_AREA}.logic.module.ainb'
 PAGES = ('Secret', 'Confidence', 'Afterward')
 TEXT = {
     'en': (
@@ -247,7 +248,7 @@ def add(static, dynamic, *, garden_area, layout, settings, portal, rock, spirits
     ghosts = add_summons(dynamic, AREA, garden_area, layout, black, spirits, used, srts, api, scene_path)
     supplies = finale.place_supplies(static, layout, used, srts, raw, api, scene_path, area=AREA)
     starts[AREA] = copy.deepcopy(starts[garden_area])
-    work = f'Work/Banc/Scene/MarketRowWindmill/{AREA}.bcett.json'
+    work = f'Work/Banc/Scene/LightAges/{AREA}.bcett.json'
     base_light = portal['light_scene']
     light = api.byml.loads(maps[base_light])
     light_path = api.LIGHT_SCENE.format(AREA)

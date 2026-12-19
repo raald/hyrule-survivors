@@ -24,23 +24,25 @@ import waystone_travel as travel
 
 # The game spells the region "Hounted" in its terrain and scene paths.
 STOCK = 'HountedWasteland_Adult'
-AREA = 'HountedWasteland_Flooded'
-VISITED = f'IsVisitLocation.{AREA}'
-NOWHERE = 'HountedWasteland_Nowhere'
-NOWHERE_VISITED = f'IsVisitLocation.{NOWHERE}'
+LEGACY_AREA = 'HountedWasteland_Flooded'
+AREA = 'LightAges_MirageSea'
+VISITED = f'IsVisitLocation.{LEGACY_AREA}'
+LEGACY_NOWHERE = 'HountedWasteland_Nowhere'
+NOWHERE = 'LightAges_DesertProvince'
+NOWHERE_VISITED = f'IsVisitLocation.{LEGACY_NOWHERE}'
 DUNE_START = 'Dunes'
 RAMPART = terrace.RAMPART
 REEF_LIGHT = 'System/GameGraphics/LocationalLightPointSetting/ReefAmber.game__gfx__LocationalLightPointSetting.bgyml'
-TILE = AREA + '_CreekStone'
+TILE = LEGACY_AREA + '_CreekStone'
 CARPET = 'Obj_Gerudo_FlyingCarpetFloor_A_01'
 LAMP_PLANTS = {
     1: 6288048151554372894, 3: 9827390732219442584, 4: 10906514228729698114,
     5: 16031620025287948433, 7: 6864258715476316436, 8: 5889429080455946195,
     9: 13674182767492212030, 10: 933543018751849934, 11: 15681477845385204205,
 }
-WORK = f'Work/Banc/Scene/HountedWasteland/{AREA}.bcett.json'
+WORK = f'Work/Banc/Scene/LightAges/{AREA}.bcett.json'
 START = 'WestShore'
-ARRIVE = AREA + '_Arrival'
+ARRIVE = LEGACY_AREA + '_Arrival'
 CROSSINGS = (lake_cliff_bridge.DEPART, *sea_crossings.PASSAGES)
 RIDE_SIGN = 'MirageSea_BeanSign'
 RIDE_PAGES = {
@@ -73,7 +75,7 @@ SWIMMER = ('ZoraDomain_Child', 'Npc_Zora_006', 13919157098235691478, 'Npc_Zora_Z
 ZORA_SOURCE = f'Model/{ZORA_MODEL}.{ZORA_MODEL}.bfres.zs'
 TINTS = {'Green': (.32, .78, .48), 'Red': (1., .045, .12)}
 ZORA_COLORS = {'Green': 'Green', 'Red': 'Red', 'Diver': 'Red', 'Keeper': 'Green', 'Singer': 'Red'}
-ZORAS = {role: AREA + '_Zora' + role for role in ZORA_COLORS}
+ZORAS = {role: LEGACY_AREA + '_Zora' + role for role in ZORA_COLORS}
 # The red mesas and their infill cliffs stream in visibly over the sea.
 # Keep the sand grid, small shore rocks and submerged masonry.
 SCENERY = ('Land_DesertColossus_Rock_A_01', 'Land_Desert_RuinBrick_')
@@ -232,10 +234,10 @@ def write_grid(area, package, raw, dictionaries, resource, api):
         # Check its padding before extending the name. Never move a shape,
         # change a placement ID or change a Havok section offset.
         start = 0xcf30
-        end = start + len(label) + 1
+        end = start + max(len(original), len(label)) + 1
         if data[:8] != b'Phive\x00\x02\x02' or data[start:end] != original.ljust(end - start, b'\0'):
             raise ValueError(f'Unexpected Wasteland collision tile: {source}')
-        data[start:start + len(label)] = label
+        data[start:end] = label.ljust(end - start, b'\0')
         (folder / target).write_bytes(api.zsmod.zs(data, 1, dictionaries, level=9))
         resource.need(target, max(resource.get(source), len(data) + 65536))
         output[target] = {'uncompressed_bytes': len(data)}

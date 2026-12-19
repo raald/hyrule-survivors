@@ -4,6 +4,12 @@ using System.IO;
 using System.Windows.Forms;
 using System.Threading.Tasks;
 
+[assembly: System.Reflection.AssemblyTitle("Hyrule Survivors Setup")]
+[assembly: System.Reflection.AssemblyProduct("Hyrule Survivors")]
+[assembly: System.Reflection.AssemblyVersion("4.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.0.1.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("4.0.1")]
+
 internal sealed class Setup : Form
 {
     private static readonly Color Ink = Color.FromArgb(26, 42, 37);
@@ -57,7 +63,7 @@ internal sealed class Setup : Form
 
     private Setup()
     {
-        Text = "Hyrule Survivors Setup";
+        Text = "Hyrule Survivors Setup " + Application.ProductVersion;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Font;
         Font = SystemFonts.MessageBoxFont;

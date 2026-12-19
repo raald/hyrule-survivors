@@ -16,7 +16,7 @@ import waystone_travel as travel
 
 TAG = 'HyruleCastle_KingsSecondHelping_'
 STAGES = ('Skeletons', 'Redeads', 'Memory')
-AREAS = {stage: 'HyruleCastle_Inside_Dream' + stage for stage in STAGES}
+AREAS = {stage: 'LightAges_RoyalResidence_Dream' + stage for stage in STAGES}
 BY_DAY = dict(zip('BCD', STAGES, strict=True))
 LABELS = dict(zip(AREAS.values(), ('Nightmare · The Rattle', 'Nightmare · The Silence', 'The Empty Castle'), strict=True))
 NIGHT_STEPS = {stage: 'CastleDream' + stage for stage in STAGES}

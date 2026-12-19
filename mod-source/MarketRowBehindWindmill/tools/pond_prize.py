@@ -302,6 +302,23 @@ def compile_assets(romfs, destination):
             if unlock['Name'] != 'SeqOneShotSetNonStructGameDataBool':
                 raise ValueError('Unexpected save migration command')
             node['Plugs']['Child'].append({'Node Index': branch(completed, unlock['Node Index'], end), 'Name': ''})
+            # Resolve pre-rename saves before native repair, journal sync and
+            # boot-event selection. Preserve the start point and player position.
+            import community_hall
+            change = read('Sequence/ChangeBancOnEvent.module.ainb')['Nodes']
+            select = read('Sequence/OnLoadBancParam.module.ainb')['Nodes'][34]
+            if change[8]['Name'] != 'SeqOneShotSetNonStructGameDataString64':
+                raise ValueError('Unexpected saved scene setter')
+            for field in ('Sequence_CurrentBanc', 'Sequence_ReservedNextBanc'):
+                getter = add(change[1], GameDataFullName=field)['Node Index']
+                gate = add(select, queries=(getter,), replace=getter)
+                gate['Plugs']['String'][0]['Node Index'] = getter
+                routes = []
+                for old, new in community_hall.scene_migrations().items():
+                    setter = add(change[8], GameDataFullName=field, Value=new)
+                    routes.append({'Condition': old, 'Node Index': setter['Node Index'], 'Name': ''})
+                gate['Plugs']['Child'] = routes + [{'Node Index': end, 'Name': '', 'Is Default': True}]
+                node['Plugs']['Child'].insert(0, {'Node Index': gate['Node Index'], 'Name': ''})
             import story_recovery
             story_recovery.install(graph['Nodes'], read, add, branch, boolean, end)
             waypoints.append_save_checks(graph, root, romfs, AREAS)

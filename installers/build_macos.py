@@ -33,9 +33,10 @@ def stage_runtime(resources, arch):
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
         archive.extractall(resources, filter='data')
     library = resources / 'python' / 'lib' / 'python3.13'
-    platforms = (wheel_platform, 'macosx_10_9_x86_64') if arch == 'x86_64' else (wheel_platform,)
+    # Setup runs its bundled interpreter directly and never activates a virtual environment.
+    (library / 'venv/scripts/common/Activate.ps1').unlink(missing_ok=True)
     install_wheels(resources / 'requirements.txt', library / 'site-packages',
-                   abi=PYTHON_ABI, platforms=platforms)
+                   abi=PYTHON_ABI, platforms=(wheel_platform,))
 
 
 def write_plist(contents, arch):
@@ -45,8 +46,8 @@ def write_plist(contents, arch):
             'CFBundleIdentifier': 'io.github.raald.hylian-survivors-setup',
             'CFBundleName': 'Hylian Survivors Setup',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': '1.0',
-            'CFBundleVersion': '1',
+            'CFBundleShortVersionString': '4.0.1',
+            'CFBundleVersion': '4.0.1',
             'LSMinimumSystemVersion': MACOS_MINIMUM,
             'LSArchitecturePriority': [arch],
             'NSHighResolutionCapable': True,
@@ -57,7 +58,7 @@ def check_runtime(resources):
     python = resources / 'python' / 'bin' / 'python3.13'
     compiler = resources / 'third-party' / 'AINB'
     probe = ('import sys; sys.path.insert(0, sys.argv[1]); '
-             'import evfl, mmh3, zstandard, ainb.expression, astc_encoder')
+             'import evfl, mmh3, zstandard, ainb.expression')
     subprocess.run([python, '-I', '-B', '-c', probe, compiler], check=True)
     subprocess.run([python, '-I', '-B', resources / 'install.py', '--help'], check=True)
 

@@ -54,11 +54,8 @@ def install_wheels(requirements, destination, *, abi, platforms):
             if not filename.endswith('.whl'):
                 continue
             _, python_tag, abi_tag, platform_tag = filename[:-4].rsplit('-', 3)
-            # astc-encoder-py uses CPython's stable ABI (cp37-abi3).
-            stable = (abi_tag == 'abi3' and python_tag.startswith('cp3')
-                      and python_tag[3:].isdigit() and int(python_tag[3:]) <= int(abi[3:]))
             if (python_tag, abi_tag, platform_tag) == ('py3', 'none', 'any') or (
-                (python_tag == abi_tag == abi or stable)
+                python_tag == abi_tag == abi
                 and not supported_platforms.isdisjoint(platform_tag.split('.'))
             ):
                 candidates.append(dist)
@@ -69,9 +66,11 @@ def install_wheels(requirements, destination, *, abi, platforms):
 
 
 def stage_source(payload):
-    for name in ('install.py', 'requirements.txt', 'build-assets.json'):
+    for name in ('install.py', 'run_generator.py', 'requirements.txt', 'build-assets.json'):
         shutil.copyfile(SOURCE / name, payload / name)
-    shutil.copytree(SOURCE / 'mod-info', payload / 'mod-info')
+    (payload / 'mod-info').mkdir()
+    for name in ('README.md', 'preview.jpg', 'mod.json', 'mod.toml'):
+        shutil.copyfile(SOURCE / 'mod-info' / name, payload / 'mod-info' / name)
     for name, config in (('MarketRowBehindWindmill', 'row.json'), ('LakeHyliaHousing', 'housing.json')):
         source = MOD_SOURCE / name
         target = payload / 'mod-source' / name
@@ -83,7 +82,13 @@ def stage_source(payload):
             if not script.name.startswith('test_'):
                 shutil.copyfile(script, tools / script.name)
 
-    for name in json.loads((SOURCE / 'build-assets.json').read_text(encoding='utf-8')):
+    assets = json.loads((SOURCE / 'build-assets.json').read_text(encoding='utf-8'))
+    row = 'mod-source/MarketRowBehindWindmill/tools'
+    allowed = {f'{row}/BFRES-LICENSE.txt', *(f'{row}/princess_plan_text/{lang}.json'
+                                          for lang in ('de', 'es', 'fr', 'it'))}
+    if set(assets) != allowed:
+        raise ValueError('Only the format license and four translations may be bundled as build assets.')
+    for name in assets:
         target = payload / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(MOD_SOURCE.parent / name, target)

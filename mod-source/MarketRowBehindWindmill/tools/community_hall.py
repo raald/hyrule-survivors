@@ -13,17 +13,18 @@ import waystone_travel as travel
 CASTLE = 'HyruleCastle'
 CASTLE_MUSIC = ('BGM_HyruleGarden', 'BGM_ZeldaGarden')
 MARKET_MUSIC = 'BGM_Market'
-AREA = 'LakeHyliaHousing_CommunityHall'
-WORK_PATH = f'Work/Banc/Scene/LakeHyliaHousing/{AREA}.bcett.json'
+LEGACY_AREA = 'LakeHyliaHousing_CommunityHall'
+AREA = 'LightAges_CommunityHall'
+WORK_PATH = f'Work/Banc/Scene/LightAges/{AREA}.bcett.json'
 TITLE = 'Lake Hylia Hall'
 LOCATION_MESSAGES = 'LocationMsg/Location.msbt'
 LOCATION_INFO = 'RSDB/Location.Product.111.rstbl.byml.zs'
 LOCATION_AREAS = 'Banc/BancBasedResource/LocationArea.byml.zs'
 DOOR = 'PondGableDoor'
-ROOM_DOOR = AREA + 'ClosedDoor'
-TREASURE_LEAF = AREA + 'TreasureDoor'
+ROOM_DOOR = LEGACY_AREA + 'ClosedDoor'
+TREASURE_LEAF = LEGACY_AREA + 'TreasureDoor'
 TREASURE_SOURCE = 'Obj_Door_ShopTreasureBox'
-MASK_LEAF = AREA + 'MaskDoor'
+MASK_LEAF = LEGACY_AREA + 'MaskDoor'
 MASK_SOURCE = 'Obj_Door_ShopMask'
 SHOP_DOOR_ART = {
     TREASURE_LEAF: (TREASURE_SOURCE, 5239279566927705040),
@@ -40,14 +41,14 @@ EVENT_DONORS = {talk.event_name(EXIT): 'ShadowTemple_Gimmick_Departure',
                 talk.event_name(ARRIVE_EVENT): 'FaroreWindArrive'}
 INNER_AIRWALL = 'Land_HrlCastle_Airwall_Inner_Placed_A_01'
 CAMERA_WALL = 'FldObj_AirWall_CameraSightAndCameraBody'
-CAMERA_BARRIER = AREA + 'CameraBarrier'
+CAMERA_BARRIER = LEGACY_AREA + 'CameraBarrier'
 # A stationary, invisible box has no visible model or AI to justify the generic
 # 2 MiB cushion. The castle reuses this body more than a hundred times.
 CAMERA_BARRIER_HEADROOM = 512 * 1024
 PLAYER_WALL = 'FldObj_AirWall_Player'
 PLAYER_WALL_SHAPE = 'FldObj_AirWall_Base_Body_0'
 PLAYER_WALL_HASH = 9060983233839893363
-PLAYER_BARRIER = AREA + 'PlayerBarrier'
+PLAYER_BARRIER = LEGACY_AREA + 'PlayerBarrier'
 LAKE_SIGN = 'MarketRowWindmill_Signboard'
 MARKET_CHATTER = {
     'LowerHall': ('SoundLocator_MarketCrowd', 8116435014749867683),
@@ -62,7 +63,7 @@ WALKABLE_SHELLS = {
     'FrontCastle': ('Land_HrlCastle_HyruleCastle_B', 17444362281939864136),
     'FrontGarden': ('Land_HrlCastle_Front_Garden_A_01', 12397280973737875582),
 }
-PACK_ACTORS = (*[AREA + name for name in WALKABLE_SHELLS], ROOM_DOOR, *SHOP_DOOR_ART, EXIT, CAMERA_BARRIER, PLAYER_BARRIER,
+PACK_ACTORS = (*[LEGACY_AREA + name for name in WALKABLE_SHELLS], ROOM_DOOR, *SHOP_DOOR_ART, EXIT, CAMERA_BARRIER, PLAYER_BARRIER,
                castle_cat.HALL_CAT)
 STORY_EVENTS = ('HyruleCastle_', 'HrlCastle_', 'GotoHyruleCastle_', 'DoorOfTime_', 'Get_StoneOfWater_')
 
@@ -179,7 +180,7 @@ def add_castle_assets(scenes, radii, maps, shared, resource, raw, scene_path, ap
         actor, layer = placements[source_hash]
         if actor['Gyaml'] != source:
             raise ValueError(f'Unexpected castle shell reference {source_hash}')
-        replacement = AREA + name
+        replacement = LEGACY_AREA + name
         files, shapes = add_shell(replacement, source, tables, resource, raw, api, radii)
         maps.update(files)
         actor.update(Gyaml=replacement, Bakeable=False)
@@ -286,7 +287,7 @@ def place_arch_door(scenes, config, model, visual, api):
     rotation = [0., yaw, 0.]
     scale = [config['door_scale']] * 3
     position = api.static_props.fit(model, doorway[::2], doorway[1], rotation, scale, api)
-    door = place(dynamic, ROOM_DOOR, AREA + '/Door', position, rotation, scale, used, srts, api)
+    door = place(dynamic, ROOM_DOOR, LEGACY_AREA + '/Door', position, rotation, scale, used, srts, api)
     pair = overlay_mask_pair(dynamic, 'CommunityHall/Inside', dynamic['Actors'][-1], model, visual, used, srts, api)
 
     depth = (model['ModelAabbMax']['Z'] - model['ModelAabbMin']['Z']) * scale[2]
@@ -336,23 +337,37 @@ def place_market_chatter(static, zones, used, srts, raw, scene_path, api):
 
 
 def location_labels():
-    """Give each named custom map its own key without renaming scenes in existing saves."""
-    import flooded_wasteland
-    import inside_hyrule_castle
+    """Map persistent visit/message keys to the corresponding private location names."""
+    import flooded_wasteland as sea
+    import inside_hyrule_castle as castle
     import light_temple
-    import mansion_garden
+    import mansion_garden as garden
 
-    # None of these should start with a stock MapMenuInfo location name.
-    # In particular the garden's scene starts with Market (Castle Town).
-    return {AREA: 'LightAges_CommunityHall', mansion_garden.AREA: 'LightAges_MansionGarden',
-            inside_hyrule_castle.AREA: 'LightAges_RoyalResidence',
-            flooded_wasteland.AREA: 'LightAges_MirageSea', flooded_wasteland.NOWHERE: 'LightAges_DesertProvince',
-            light_temple.LOCATION: 'LightAges_LightTemple'}
+    return {LEGACY_AREA: AREA, garden.LEGACY_AREA: garden.AREA,
+            castle.LEGACY_AREA: castle.AREA, sea.LEGACY_AREA: sea.AREA,
+            sea.LEGACY_NOWHERE: sea.NOWHERE, light_temple.LOCATION: 'LightAges_LightTemple'}
+
+
+def scene_migrations():
+    """Only scene IDs starting with a stock MapMenuInfo name need migration."""
+    import inside_hyrule_castle as castle
+    import light_temple
+    import mansion_garden as garden
+
+    aliases = location_labels()
+    # The temple already has its own scene prefix, independent of its visit key.
+    del aliases[light_temple.LOCATION]
+    aliases[garden.epilogue.LEGACY_AREA] = garden.epilogue.AREA
+    for scene in (*castle.QUEST_WORKS, *castle.kings.dreams.AREAS.values()):
+        aliases[castle.LEGACY_AREA + scene.removeprefix(castle.AREA)] = scene
+    return aliases
 
 
 def unmapped_location(settings, marker, scene):
-    """Retain the named entry banner and save location without a donor world map."""
-    label = location_labels()[scene]
+    """Keep the entry banner and save title separate from the stock world map."""
+    if scene not in location_labels().values():
+        raise ValueError(f'Unregistered custom location {scene}')
+    label = scene
     location = f'Work/Location/{label}.game__location__Location.gyml'
     settings.update(AreaIndex=0, BaseLocation=location)
     settings.pop('WorldMapLocationType', None)
@@ -565,7 +580,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
     arrival = api.local_offset(config['doorway'], facing, [0., 0., config['arrival_depth_m']])
     # The storage room's stone floor at the arrival point is 5.9 mm below its origin.
     arrival[1] = storage['Translate'][1] - .0059
-    arrival_id = place_start(starts[AREA], ARRIVAL, AREA + ARRIVAL, static, dynamic, arrival, facing, api,
+    arrival_id = place_start(starts[AREA], ARRIVAL, LEGACY_AREA + ARRIVAL, static, dynamic, arrival, facing, api,
                              template=template)
     starts[AREA][''] = dict(starts[AREA][ARRIVAL])
     for layer, scene, source in zip(('Static', 'Dynamic'), (static, dynamic), stock_paths, strict=True):

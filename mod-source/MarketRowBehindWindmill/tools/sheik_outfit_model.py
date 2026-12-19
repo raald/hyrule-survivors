@@ -356,64 +356,94 @@ SCATTER_DISTANCE = 0xC32C09050B3BC32A  # ns_soft_diffuse_scatter_distance
 SCATTER_COEFF = 0xCDEF843527E773D5  # ns_soft_diffuse_scatter_coeff
 
 
-def tint_suit(raw, name, colors):
-    """Use Sheik's cloth color expression on the suit and leather only."""
-    model = model_from(raw, NAME)
+def tint_cloth(raw, original, name, colors, sheik, *, trim=None):
+    """Apply Sheik's fabric expression to fitted garments, preserving their samplers."""
+    model = model_from(raw, original)
     f = model.f
-    materials = f.u64(model.off + 0x38)
 
-    def shader(material):
-        return f.u64(materials + model.material_names.index(material) * bfres.MATERIAL_SIZE + 0x10)
+    def shader(mesh, material):
+        table = mesh.f.u64(mesh.off + 0x38)
+        return mesh.f.u64(table + mesh.material_names.index(material) * bfres.MATERIAL_SIZE + 0x10)
 
-    info, leather, donor = map(shader, ('Mt_Body', 'Mt_Leather', 'Mt_Fabric'))
-    if not f.u64(info) == f.u64(leather) == f.u64(donor):
-        raise ValueError('Sheik suit, leather and fabric shader reflections differ')
-
-    # The unmodified suit shader samples albedo directly and ignores color0.
-    # Take just the options for the fabric's soft diffuse color expression.
-    # Keep each material's samplers, vertex bindings, textures and render state.
-    options = f.u64(f.u64(info) + 0x40)
-
-    def option_index(shader, key):
-        flags, total = struct.unpack_from('<HH', f.data, shader + 0x46)
-        indices = f.u64(shader + 0x38)
-        for index in range(total):
-            slot = struct.unpack_from('<H', f.data, indices + 2 * index)[0]
-            if f.u64(options + 32 + 16 * slot) == key:
-                return index - flags
-        raise ValueError(f'Missing Sheik shader option {key:#x}')
-
-    flags, total = struct.unpack_from('<HH', f.data, donor + 0x46)
-    bits = f.u64(f.u64(donor + 0x28))
-    alpha = 1 << (flags + option_index(donor, 0xB8BA8FCF6F964ED9))
-    bits &= ~(1 << (flags + option_index(donor, 0xF0442D453BF6F60A)))  # backface normal modification
-    choices = list(struct.unpack_from(f'<{total - flags}Q', f.data, f.u64(donor + 0x30)))
+    # Sheik can reuse the complete native fabric table in this file. Zelda
+    # has a different option dictionary and needs both directions remapped.
+    if original == NAME:
+        sheik = model
+    source = sheik.f
+    donor = shader(sheik, 'Mt_Fabric')
+    flags, total = struct.unpack_from('<HH', source.data, donor + 0x46)
+    table = source.u64(source.u64(donor) + 0x40)
+    slots = struct.unpack_from(f'<{total}H', source.data, source.u64(donor + 0x38))
+    keys = [source.u64(table + 32 + 16 * slot) for slot in slots]
+    choices = list(struct.unpack_from(f'<{total - flags}Q', source.data, source.u64(donor + 0x30)))
     roughness = 0x5B8EDF6ADDD11E41  # ns_roughness_select
-    choices[option_index(donor, roughness)] = f.u64(f.u64(info + 0x30) + 8 * option_index(info, roughness))
+    rough = keys.index(roughness) - flags
+    target = shader(model, 'Mt_Body' if source is f else 'Mt_Cloth')
+    table = f.u64(f.u64(target) + 0x40)
+    count, = struct.unpack_from('<I', f.data, table + 4)
+    indices = {f.u64(table + 32 + i * 16): i for i in range(count)}
+    if source is f:
+        if f.u64(f.u64(donor) + 0x40) != table:
+            raise ValueError('Sheik suit and fabric shader reflections differ')
+        mapped = f.u64(donor + 0x38)
+        # Use the suit's roughness string and the fabric's other strings.
+        nflags, nopts = struct.unpack_from('<HH', f.data, target + 0x46)
+        body = struct.unpack_from(f'<{nopts}H', f.data, f.u64(target + 0x38))
+        index = body.index(indices[roughness]) - nflags
+        choices[rough] = f.u64(f.u64(target + 0x30) + 8 * index)
+    else:
+        active = [indices[key] for key in keys]
+        # BFRES stores an inverse map immediately after the active slots.
+        # Every unused dictionary entry must resolve to -1.
+        reverse = [-1] * count
+        for index, slot in enumerate(active):
+            reverse[slot] = index
+        mapped = f.alloc(struct.pack(f'<{total}H{count}h', *active, *reverse))
+        choices = [f.add_string('2' if i == rough else source.string(ptr)) for i, ptr in enumerate(choices)]
     values = f.alloc(struct.pack(f'<{len(choices)}Q', *choices))
     f.add_reloc(values, 1, len(choices), 0)
-    # Model.Product.110 has opaque variants for five and eight weights.
-    opaque = f.alloc(struct.pack('<Q', bits & ~alpha))
-    for target in (info, leather):
-        struct.pack_into('<3Q', f.data, target + 0x28, opaque, values, f.u64(donor + 0x38))
-        struct.pack_into('<HH', f.data, target + 0x46, flags, total)
+    bits = source.u64(source.u64(donor + 0x28))
+    # Keep the petticoat's cutout. The other garments use opaque fabric.
+    opaque = bits & ~(1 << keys.index(0xB8BA8FCF6F964ED9)) & ~(1 << keys.index(0xF0442D453BF6F60A))
 
     def parameter(material, key, *components):
         fmt = f'<{len(components)}f'
         offset = model.shader_param_offset(material, key, fmt)
         if offset is None:
-            raise ValueError(f'Missing Sheik {material} parameter {key:#x}')
+            raise ValueError(f'Missing {original} {material} parameter {key:#x}')
         struct.pack_into(fmt, f.data, offset, *components)
 
     # The fabric expression blends the texture with color1 using its alpha.
     # Leaving that input white dilutes the hue from the color0 scatter path.
     strength = .95
+    option_bits = {}
     for material, tint in colors.items():
+        target = shader(model, material)
+        if f.u64(f.u64(target) + 0x40) != table:
+            raise ValueError(f'Unexpected shader reflection for {material}')
+        toggles = opaque
+        if material == 'Mt_Metal':
+            # The four-weight shoulder caps use the alpha-enabled variant.
+            toggles |= 1 << keys.index(0xB8BA8FCF6F964ED9)
+        elif material == 'Mt_Petticoat':
+            toggles = bits
+        if toggles not in option_bits:
+            option_bits[toggles] = f.alloc(struct.pack('<Q', toggles))
+        struct.pack_into('<3Q', f.data, target + 0x28, option_bits[toggles], values, mapped)
+        struct.pack_into('<HH', f.data, target + 0x46, flags, total)
         parameter(material, CLOTH_COLOR, *tint)
         parameter(material, CLOTH_BLEND, *tint, strength)
         parameter(material, CLOTH_MIX, strength)
         parameter(material, SCATTER_DISTANCE, .55)
         parameter(material, SCATTER_COEFF, 2.)
+
+    if trim is not None:
+        # Keep the original trim expressions, blend alpha and mix factor.
+        for material in ('Mt_Fabric', 'Mt_Fabric_Fur'):
+            parameter(material, CLOTH_COLOR, *trim)
+            parameter(material, CLOTH_BLEND, *trim)
+            parameter(material, SCATTER_DISTANCE, .55)
+            parameter(material, SCATTER_COEFF, 2.)
 
     rename_costume(f, name)
     return f.build()

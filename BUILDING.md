@@ -1,4 +1,4 @@
-# Build an installer
+# Build Hyrule Survivors 4.0.1
 
 Run the matching command from the directory containing this guide
 (`public-git-release` in the development checkout). The builders download their
@@ -19,15 +19,8 @@ installers and the native Longshot package use the same generator for The Heroes
 
 ## Sheik’s tunics and adult Zelda’s dresses
 
-Build or reinstall with your full RomFS. The installer uses `astc-encoder-py`
-to generate the red Goron and blue Zora variants from these files in `Tex/`.
-
-| Character | Original color textures |
-| --- | --- |
-| Sheik | `Mt_Body_Npc_Hylia_WU_Sheik_Alb.bntx.zs` and `Mt_Leather_Npc_Hylia_WU_Sheik_Alb.bntx.zs` |
-| Adult Zelda | `Mt_Cloth_Npc_Hylia_WU_Zelda_Adult_Alb.bntx.zs` and `Mt_Satin_Npc_Hylia_WU_Zelda_Adult_Alb.bntx.zs` |
-
-Loose `.bntx` files also work. Both characters keep their original colors
+The installer applies Goron and Zora colors to the fitted models’
+materials, using the original game textures. Both characters keep their original colors
 when you select Normal. You can change tunics, masks and boots while
 playing as adult Zelda. Her outfit is restored on loading and fast travel.
 
@@ -36,33 +29,22 @@ distribution. The installer reads those inputs locally during the build.
 
 ## Windows setup choices
 
-Extract the script ZIP and double-click **Install for Longshot.cmd**, or run
-the x64 EXE. Automatic Longshot 4 setup finds a nearby Ocarina `.nup` and
+Run the x64 EXE. Automatic Longshot 4 setup finds a nearby Ocarina `.nup` and
 handles both `Longshot/data` and `LongshotLauncher-data`, then installs into
 a selected profile. Manual setup accepts a `.nup` or an existing `romfs`
-and creates `HyruleSurvivors-mod` to add in the launcher. See the included
-README for placement instructions. Allow about 5 minutes to build the mod.
+and creates `HyruleSurvivors-mod` to add in the launcher. Allow about 5 minutes to build the mod.
 If RomFS extraction from a `.nup` is needed, allow about 5 extra minutes and
 25 GB of temporary free space on the output drive.
 
-Older tools and versions can use the EXE's **Other programs (not Longshot)**
-option or the ZIP's `install-scripts/install-win.ps1`. Both build from a
-local `romfs` and install as `HylianSurvivors` in the legacy `mods` folder.
+For older tools, select **Other programs (not Longshot)** in the EXE.
 
 ## Python and native installers
 
-The script ZIP uses the user's installed Python. To use its command-line
-installer directly, open `install-scripts/` with a Python 3.12 or 3.13 virtual
-environment and run:
-
-```sh
-python -m pip install -r requirements.txt
-python install.py --romfs "/path/to/romfs" --mods "/path/to/mods"
-```
-
-Add `--create-mods` if the destination `mods` folder does not exist. The EXE,
-AppImage and macOS app bundle Python. The macOS builder ad-hoc signs its
-app without notarizing it.
+The ZIP uses the user's installed Python and contains no Windows launcher.
+Follow the [included instructions](installers/templates/README-win.md) to
+build a Longshot folder from a RomFS or `.nup`, or install a legacy overlay.
+The EXE, AppImage and macOS app bundle Python. The macOS builder ad-hoc
+signs its app without notarizing it.
 
 Building one of the four installers above needs no game data. Each installer generates the mod
 locally from the user's own compatible game files. No ROM image, stock RomFS
@@ -97,7 +79,7 @@ python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder 
 
 On Windows, point `--longshot-builder` at the builder executable. Use
 `--out "path/to/test.lsmod"` to change the default output of
-`dist/local.hyrulesurvivors_1.0.0.lsmod`. The local test uses
+`dist/local.hyrulesurvivors_4.0.1.lsmod`. The local test uses
 `local/hyrulesurvivors` and leaves the license unset. Longshot will flag
 both settings during its checks. Use a separate test
 profile to avoid replacing an existing import with the same ID. Do not
@@ -127,10 +109,10 @@ Add `--version` to build a release with the project's author and license.
 Use a new three-part version for every published build.
 
 ```sh
-python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder "/path/to/longshot-builder" --version 1.0.0
+python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder "/path/to/longshot-builder" --version 4.0.1
 ```
 
-This writes `dist/hyraald.hyrulesurvivors_1.0.0.lsmod` with the ID
+This writes `dist/hyraald.hyrulesurvivors_4.0.1.lsmod` with the ID
 `hyraald/hyrulesurvivors` and author `hyraald`. The package includes the
 [GNU GPL version 3](LICENSE) and declares `GPL-3.0-only`. The source link
 defaults to [raald/hyrule-survivors](https://github.com/raald/hyrule-survivors).

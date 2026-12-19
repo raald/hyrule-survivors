@@ -16,28 +16,29 @@ import pond_round
 import waystone_travel as travel
 
 
-AREA = 'HyruleCastle_Inside'
+LEGACY_AREA = 'HyruleCastle_Inside'
+AREA = 'LightAges_RoyalResidence'
 STOCK = 'HyruleCastle'
 COURTYARD_ZELDA = 13027585550451396507
 COURTYARD_STORY = 'DoorOfTime_IsAfter_Step2_2_Exp'
-HIDE_COURTYARD_ZELDA = AREA + '_HideCourtyardZelda_Exp'
-PRESENCE = AREA + '_IsYoungZelda_Exp'
+HIDE_COURTYARD_ZELDA = LEGACY_AREA + '_HideCourtyardZelda_Exp'
+PRESENCE = LEGACY_AREA + '_IsYoungZelda_Exp'
 # The original castle already forces the map's era. Its childhood-only
 # guards and placed prompts can read the saved character switch directly.
 OUTDOOR_PRESENCE = outfit.ACTIVE
-GATE = AREA + '_RoyalGate'
-BACK = AREA + '_RoyalCorridorDoor'
-SPEAKER = AREA + '_RoyalGreeting'
-ESCORT = AREA + '_RoyalEscort'
-OUTER_ENTER = AREA + '_RoyalOuterGateEnter'
-OUTER_EXIT = AREA + '_RoyalOuterGateExit'
-NORTH_ENTER = AREA + '_RoyalNorthGateEnter'
-NORTH_EXIT = AREA + '_RoyalNorthGateExit'
+GATE = LEGACY_AREA + '_RoyalGate'
+BACK = LEGACY_AREA + '_RoyalCorridorDoor'
+SPEAKER = LEGACY_AREA + '_RoyalGreeting'
+ESCORT = LEGACY_AREA + '_RoyalEscort'
+OUTER_ENTER = LEGACY_AREA + '_RoyalOuterGateEnter'
+OUTER_EXIT = LEGACY_AREA + '_RoyalOuterGateExit'
+NORTH_ENTER = LEGACY_AREA + '_RoyalNorthGateEnter'
+NORTH_EXIT = LEGACY_AREA + '_RoyalNorthGateExit'
 PACK_ACTORS = (GATE, BACK, OUTER_ENTER, OUTER_EXIT, NORTH_ENTER, NORTH_EXIT)
 FLOWS = (*PACK_ACTORS, SPEAKER, ESCORT)
-START_INSIDE = AREA + '_GuardPost'
-START_BOSS = AREA + '_BossDoorLanding'
-START_OUTSIDE = AREA + '_RoyalGateReturn'
+START_INSIDE = LEGACY_AREA + '_GuardPost'
+START_BOSS = LEGACY_AREA + '_BossDoorLanding'
+START_OUTSIDE = LEGACY_AREA + '_RoyalGateReturn'
 OUTER_GATE = ('Obj_HrlCastle_SwitchShutter_A_01', 8371233441195837107)
 GATE_FRAME = ('Land_HrlCastle_Gate_A_01', 16586982061788855908)
 NORTH_GUARDS = (5849184516331461612, 4190347007581537023)
@@ -47,7 +48,7 @@ GATE_LANDING = 2759706333998427883  # stock Player_BackFromCastle, on the inner 
 ESCORT_GUARD = 'Npc_Hylia_Soldier_009_Child'
 ESCORT_HASH = 7238753400714067764
 ESCORT_STORY = 'DoorOfTime_IsAfter_Step03_Exp'
-ESCORT_LINK = AREA + '_EscortStockStory_Exp'
+ESCORT_LINK = LEGACY_AREA + '_EscortStockStory_Exp'
 SECURITY = {'ca9c': 8, '6b19': 5}
 SCRIPT = {'76cf': 2, '6d27': 2, '66df': 1, '941f': 1}
 MODULES = {f'Logic/HyruleCastle_Prefab_{suffix}.logic.module.ainb': security
@@ -167,7 +168,7 @@ def configure(chart, actor, outdoor):
             allowed = cross_gate(event, 'CrossGate', outdoor[CROSSINGS[actor]])
         else:
             dest = (AREA, START_BOSS) if actor == GATE else (STOCK, START_OUTSIDE)
-            allowed = pond_round.change_scene(event, 'RoyalPassage', *dest, boot=talk.event_name(AREA + '_Arrival'))
+            allowed = pond_round.change_scene(event, 'RoyalPassage', *dest, boot=talk.event_name(LEGACY_AREA + '_Arrival'))
             if actor == GATE:
                 from kings_second_helping import outside_gate
 

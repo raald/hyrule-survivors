@@ -34,6 +34,8 @@ def create_bundle(work):
     with ZipFile(bundle, 'w', compression=ZIP_DEFLATED) as archive:
         for path in sorted(payload.rglob('*')):
             if path.is_file():
+                if path.suffix.lower() in {'.cmd', '.bat', '.ps1', '.nup', '.bfres', '.bntx', '.zs', '.ainb', '.bfevfl'}:
+                    raise ValueError(f'Unexpected file in Windows payload: {path.relative_to(payload)}')
                 archive.write(path, path.relative_to(payload))
     return bundle
 

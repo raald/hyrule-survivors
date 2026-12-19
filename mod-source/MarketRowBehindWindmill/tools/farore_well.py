@@ -265,8 +265,8 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
 
     result = {}
     additions = {dialogue.POUCH_MESSAGES: MESSAGES, MENU_MESSAGES: flow.MENU_MESSAGES,
-                 community_hall.LOCATION_MESSAGES: {community_hall.AREA: community_hall.TITLE,
-                                                    mansion_garden.AREA: mansion_garden.TITLE}}
+                 community_hall.LOCATION_MESSAGES: {community_hall.LEGACY_AREA: community_hall.TITLE,
+                                                    mansion_garden.LEGACY_AREA: mansion_garden.TITLE}}
     private_tables = {f'{talk.message_file(actor)}.msbt': dialogue.make_message_table(
         pages if isinstance(pages, dict) else talk.pages_table(pages)) for actor, pages in speaker_pages.items()}
     intro = f'{talk.message_file(carpenter_tent.INTRO)}.msbt'
@@ -309,10 +309,10 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
             if name == community_hall.LOCATION_MESSAGES:
                 titles = light_temple.LOCATION_TITLES
                 labels = labels | {light_temple.LOCATION: titles.get(language, titles['en']),
-                                   inside_hyrule_castle.AREA: inside_hyrule_castle.title(language),
-                                   flooded_wasteland.AREA: flooded_wasteland.DESTINATIONS.get(
+                                   inside_hyrule_castle.LEGACY_AREA: inside_hyrule_castle.title(language),
+                                   flooded_wasteland.LEGACY_AREA: flooded_wasteland.DESTINATIONS.get(
                                        language, flooded_wasteland.DESTINATIONS['en'])[1],
-                                   flooded_wasteland.NOWHERE: flooded_wasteland.nowhere_title(language),
+                                   flooded_wasteland.LEGACY_NOWHERE: flooded_wasteland.nowhere_title(language),
                                    **inside_hyrule_castle.kings.map_labels(language)}
             files[name] = dialogue.append_message_labels(files[name], labels)
         files[dialogue.POUCH_MESSAGES] = pond_prize.update_bag_captions(files[dialogue.POUCH_MESSAGES], dialogue)
@@ -876,7 +876,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
         path = talk.flow_path(guard_actor)
         files[path] = (talk.ASSETS / Path(path).name).read_bytes()
         resource.need(path, len(files[path]) + 8192)
-    from community_hall import AREA as hall_area
+    from community_hall import LEGACY_AREA as hall_area
     schedule_expressions[flags.HALL_PAIR] = [
         (0, flags.name_hash(flags.LOADED[project])) for project in flags.SITES['lake']
     ] + [(3,)]
@@ -923,12 +923,12 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                           defeat_counters=(*pond_round.DEFEAT_KEYS, *kings.dreams.SKELETON_ACTORS.values(),
                                            *kings.plan.DEFEAT_ACTORS),
                           location_aliases=community_hall.location_labels(),
-                          locations=(hall_area, mansion_garden.AREA, light_temple.LOCATION,
-                                     inside_hyrule_castle.AREA, flooded_wasteland.AREA, flooded_wasteland.NOWHERE),
+                          locations=(hall_area, mansion_garden.LEGACY_AREA, light_temple.LOCATION,
+                                     inside_hyrule_castle.LEGACY_AREA, flooded_wasteland.LEGACY_AREA, flooded_wasteland.LEGACY_NOWHERE),
                           independent_flags=(flags.HALL_CLOCK_SHIFTED, *light_temple.SAVED_FLAGS,
                                              *mansion_garden.sages.FLAGS, light_temple.combat.PHANTOM.flag,
                                              *light_temple.realm.LEGACY_FLAGS, *light_temple.PROGRESS_FLAGS,
-                                             f'IsVisitLocation.{mansion_garden.AREA}',
+                                             f'IsVisitLocation.{mansion_garden.LEGACY_AREA}',
                                              *light_temple.combat.STALCHILD_REINFORCEMENTS,
                                              nayru.WELCOME_COMPLETE),
                           late_upgrades=nayru.save_records(),

@@ -24,9 +24,6 @@ def build(output):
         scripts.mkdir(parents=True)
         stage_source(scripts)
         stage_ainb(scripts, work)
-        for name in ('install-win.ps1', 'install-win-longshot.ps1', 'longshot-setup-ui.ps1'):
-            shutil.copyfile(SOURCE / name, scripts / name)
-        shutil.copyfile(SOURCE / 'Install for Longshot.cmd', payload / 'Install for Longshot.cmd')
         shutil.copyfile(SOURCE / 'README-win.md', payload / 'README.md')
 
         archive = work / output.name

@@ -91,9 +91,9 @@ PURSUIT_HOP_FRAMES = 60
 PURSUIT_HOP_DISTANCE = 1.
 GARDEN_MIN_CHASE_PROGRESS = .30
 GARDEN_CHASE_SAMPLE = 'GardenChaseStartXZ'
-GARDEN_TURN_LIMIT = 600
-GARDEN_TURN_TIMED_OUT = 'GardenTurnTimedOut'
-GARDEN_REFILL_RETRY_FRAMES = 12
+TURN_LIMIT = 600  # Longer than the periodic teleport and its entire follow-up.
+REFILL_RETRY_FRAMES = 12
+DECK_MARGIN = .25  # Inside the 0.16 m inner face of the six player rails.
 STAGGER_FRAMES = 18
 WINDUP_FRAMES, THRUST_FRAMES, RECOVERY_FRAMES, COOLDOWN_FRAMES = 32, 26, 32, 108
 CONTACT_START, CONTACT_FRAMES = 8, 9
@@ -255,6 +255,13 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
             allowed = graph.select(graph.less_equal(lo + margin, (xyz, axis)), allowed, outside, hold=True)
         return allowed
 
+    def teleport(position):
+        warp = graph.native('Animal_Cucco.action.Stop.module', 'OneShotPhysicsCctChangePosition',
+                            TargetPos=position)
+        # Apply the landing once, even if the action stays active for another frame.
+        warp['Properties']['Bool'][0]['Default Value'] = False
+        return warp
+
     def chase_if_reachable(allowed, outside):
         return graph.select(can_chase, allowed, outside, hold=True)
 
@@ -275,9 +282,7 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
                         X=(actor_xyz, 0), Y=floor_y, Z=(actor_xyz, 2))
     level = combat
     if not rematch:
-        replant = graph.sequence(leave_chase,
-                                graph.native('Animal_Cucco.action.Stop.module', 'OneShotPhysicsCctChangePosition',
-                                             TargetPos=foot))
+        replant = graph.sequence(leave_chase, stop, teleport(foot), graph.wait_frames(TELEPORT_SETTLE_FRAMES))
         # Correct displacement between turns on the flat Sacred Realm deck.
         level = graph.select(graph.less_equal((actor_xyz, 1), floor_y - HEIGHT_TOLERANCE), replant,
                              graph.select(graph.less_equal(floor_y + HEIGHT_TOLERANCE, (actor_xyz, 1)),
@@ -310,19 +315,13 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
                           InputA=tuple(center), InputB=player_feet)
     inside_edge = offset(player_feet, inward, TELEPORT_DISTANCE)
 
-    def teleport(position):
-        return graph.native('Animal_Cucco.action.Stop.module', 'OneShotPhysicsCctChangePosition',
-                            TargetPos=position)
-
     def garden_landing(position, fallback):
         # Check the courtyard surface under each destination. Casting near
         # the floor height avoids using raised scenery as a landing point.
         ground = graph.native('Kokko.action.forcereturnhome.module', 'QueryPhysicsRayCastDistanceToGroundFromPosition',
                               Position=position, RayLength=2., YOffset=.6, IsOnlyGroundAndObjectAndWater=True)
         landing = graph.look_at((ground, 1), (0., FOOT_CLEARANCE, 0.))
-        warp = teleport(landing)
-        warp['Properties']['Bool'][0]['Default Value'] = False
-        grounded = graph.select(ground, warp, fallback, output=1, hold=True)
+        grounded = graph.select(ground, teleport(landing), fallback, output=1, hold=True)
         return inside_garden(graph.xyz(position), grounded, fallback, margin=TELEPORT_EDGE_MARGIN)
 
     pursuing = graph.read(realm.PURSUING)
@@ -332,18 +331,21 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
         skip_hop = graph.dummy()
         hop = garden_landing(hop_target, skip_hop)
     else:
-        hop_from_center = graph.native('AISchedule.decideRoamTarget.module', 'QueryMathSubVector3f',
-                                       InputA=hop_target, InputB=tuple(center))
-        hop = teleport(hop_target)
-        hop['Properties']['Bool'][0]['Default Value'] = False
+        def on_deck(position, inside, outside):
+            # Link's rails don't collide with Ganondorf. Check the actual six
+            # planes, not a circle that would reject the playable corners.
+            relative = graph.native('AISchedule.decideRoamTarget.module', 'QueryMathSubVector3f',
+                                    InputA=position, InputB=tuple(center))
+            for side in range(6):
+                angle = side * math.tau / 6
+                projection = graph.native('ActorCommon.QueryMathWhichSideIsTargetOnDotAndCross.module',
+                                          'QueryMathDotVector', FromVector=relative,
+                                          ToVector=(math.cos(angle), 0., math.sin(angle)))
+                inside = graph.select(graph.less_equal(projection, apothem - DECK_MARGIN), inside, outside, hold=True)
+            return inside
+
         skip_hop = graph.dummy()
-        # Check the six rail planes, including the walkable area in the corners.
-        for side in range(6):
-            angle = side * math.tau / 6
-            projection = graph.native('ActorCommon.QueryMathWhichSideIsTargetOnDotAndCross.module',
-                                       'QueryMathDotVector', FromVector=hop_from_center,
-                                       ToVector=(math.cos(angle), 0., math.sin(angle)))
-            hop = graph.select(graph.less_equal(projection, apothem - .25), hop, skip_hop, hold=True)
+        hop = on_deck(hop_target, teleport(hop_target), skip_hop)
     too_close = within(foot, player_feet, PURSUIT_HOP_DISTANCE)
     hop = graph.select(too_close, skip_hop, hop, hold=True)
     if not rematch:
@@ -377,8 +379,6 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
         # the boss on top of a player currently standing in his spawn.
         spawn, alternate = tuple(garden_spawn), tuple(garden_fallback)
         back_to_spawn, other_side = teleport(spawn), teleport(alternate)
-        for warp in (back_to_spawn, other_side):
-            warp['Properties']['Bool'][0]['Default Value'] = False
         crowded = within(spawn, player_feet, 1.25)
         escape = graph.select(crowded, other_side, back_to_spawn, hold=True)
         after_chase = graph.select(in_reach, skip_hop, graph.select(blocked, escape, hop, hold=True), hold=True)
@@ -396,6 +396,13 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
         # Near a rail, the inward landing keeps the spear within striking range.
         teleport_safe = within(deck_center, behind, apothem - TELEPORT_EDGE_MARGIN)
         relocate = graph.select(teleport_safe, teleport(behind), teleport(inside_edge), hold=True)
+        # Never correct height at the same unsupported X/Z. If Link is in
+        # the middle, use a second clear point on the flat arena floor.
+        alternate = (center[0] + TELEPORT_DISTANCE, floor_y, center[2])
+        escape = graph.select(within(deck_center, player_feet, 1.25), teleport(alternate),
+                              teleport(deck_center), hold=True)
+        return_inside = graph.sequence(leave_chase, stop, no_hit(True), escape, settle_pose)
+        level = on_deck(foot, level, return_inside)
     teleport_due = graph.read(realm.TELEPORT_DUE)
     teleport_done = graph.native('BabyDodongo.brain.landbattle.module', 'QueryInvertBool', Bool=teleport_due)
     periodic = graph.sequence(graph.wait_frames(TELEPORT_INTERVAL), graph.write(realm.TELEPORT_DUE, True))
@@ -450,14 +457,11 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
     hit_streak = graph.sequence(increment_streak, streak_limit)
     react = graph.sequence(receive(False), count, hit_streak,
                            timed(STAGGER_FRAMES, play(STAGGER), face, emit(WOUNDED_VOICE)), settle_pose, milestone)
-    if rematch:
-        # Retry the native refill if its one-shot was interrupted. Until
-        # actual life is full the old damage packet cannot earn another hit.
-        refill_clock = graph.sequence(refill(), graph.wait_frames(GARDEN_REFILL_RETRY_FRAMES), loop=True)
-        ready_target = graph.sequence(receive(False), graph.parallel(wait_until(compare((life, 0), (life, 1))),
-                                                                     refill_clock, result_policy=1))
-    else:
-        ready_target = graph.sequence(receive(False), refill(), wait_until(compare(MAX_LIFE, (life, 1))))
+    # Keep the target closed until the native life reset actually completes.
+    # An interrupted refill must not strand the boss or count one hit twice.
+    refill_clock = graph.sequence(refill(), graph.wait_frames(REFILL_RETRY_FRAMES), loop=True)
+    ready_target = graph.sequence(receive(False), graph.parallel(wait_until(compare((life, 0), (life, 1))),
+                                                                 refill_clock, result_policy=1))
     end_turn = graph.sequence(leave_chase, stop, no_hit(True), clear_dark_energy(),
                               graph.select(injured, react, graph.wait_frames(1), hold=True))
     turn = graph.sequence(ready_target, receive(True), fight, end_turn)
@@ -495,20 +499,27 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
                                    teleport_attack, receive(True), follow_up, end_turn)
 
     initiative = graph.select(teleport_due, teleport_turn, turn, hold=True)
+    timeout_key = 'GardenTurnTimedOut' if rematch else 'RealmTurnTimedOut'
+    graph.data['Blackboard']['Bool'] = [{'Name': timeout_key, 'Notes': '', 'Blackboard Index': 0,
+                                          'Inherit Mode': 'DontInherit', 'Default Value': False}]
+    local = {'Int': [talk.prop('BlackboardType', 0)],
+             'String': [talk.prop('BlackboardKey', timeout_key)]}
+
+    def mark_timeout(value):
+        return graph.add('UserDefined', 'ExecuteBlackboardSetBool', inputs={'Bool': [talk.input_value('Bool', value)]},
+                         props=dict(local, Bool=[talk.prop('ExecuteOnce', True),
+                                                 talk.prop('IsIgnoreNotExistsError', False)]))
+
+    timed_out = graph.add('UserDefined', 'QueryBlackboardGetBool',
+                          outputs={'Bool': [{'Name': 'Bool', 'Is Output': True}]},
+                          props=dict(local, Bool=[talk.prop('OutputOnlyOnEnter', False)]))
+
+    def bounded_turn(task):
+        timeout = graph.sequence(graph.wait_frames(TURN_LIMIT), mark_timeout(True))
+        race = graph.parallel(task, timeout, result_policy=1)
+        return graph.sequence(mark_timeout(False), race, graph.select(timed_out, recover, nothing, hold=True))
+
     if rematch:
-        graph.data['Blackboard']['Bool'] = [{'Name': GARDEN_TURN_TIMED_OUT, 'Notes': '', 'Blackboard Index': 0,
-                                              'Inherit Mode': 'DontInherit', 'Default Value': False}]
-        local = {'Int': [talk.prop('BlackboardType', 0)],
-                 'String': [talk.prop('BlackboardKey', GARDEN_TURN_TIMED_OUT)]}
-
-        def mark_timeout(value):
-            return graph.add('UserDefined', 'ExecuteBlackboardSetBool', inputs={'Bool': [talk.input_value('Bool', value)]},
-                             props=dict(local, Bool=[talk.prop('ExecuteOnce', True),
-                                                     talk.prop('IsIgnoreNotExistsError', False)]))
-
-        timed_out = graph.add('UserDefined', 'QueryBlackboardGetBool',
-                              outputs={'Bool': [{'Name': 'Bool', 'Is Output': True}]},
-                              props=dict(local, Bool=[talk.prop('OutputOnlyOnEnter', False)]))
         wounded = graph.read(finale.WOUNDED)
         battling = graph.read(finale.BATTLING)
         leave_pause = graph.native('BabyDodongo.brain.landbattle.module', 'QueryInvertBool', Bool=wounded)
@@ -520,11 +531,6 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
                                  graph.wait_frames(TELEPORT_SETTLE_FRAMES), refill(), receive(True), lock_on(True))
         nothing = graph.dummy()
         recover = graph.select(battling, graph.select(wounded, nothing, unstick, hold=True), nothing, hold=True)
-
-        def bounded_turn(task):
-            timeout = graph.sequence(graph.wait_frames(GARDEN_TURN_LIMIT), mark_timeout(True))
-            race = graph.parallel(task, timeout, result_policy=1)
-            return graph.sequence(mark_timeout(False), race, graph.select(timed_out, recover, nothing, hold=True))
 
         # Play one grounded strike at the entrance before restoring the normal AI.
         opening_turn = bounded_turn(graph.sequence(ready_target, magical_strike, receive(True), recovery, end_turn))
@@ -543,8 +549,16 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
                                   wait_until(graph.read(finale.BATTLING)), enter,
                                   graph.parallel(graph.sequence(battle, loop=True), clock)))
         return graph.binary()
+    # Only live combat turns have a deadline. An interrupted warp can
+    # leave the spear pose running with the target and lock-on both off.
+    # Return to guard without replaying the intro or writing any hit counts.
+    nothing = graph.dummy()
+    unstick = graph.sequence(leave_chase, stop, no_hit(True), receive(False), clear_dark_energy(),
+                             gravity, escape, settle_pose, refill(), receive(True), lock_on(True))
+    event = graph.native('Kokko.action.getangry.module', 'QueryIsPlayingMainEvent')
+    recover = graph.select(event, nothing, unstick, hold=True)
     revival = graph.sequence(graph.write(realm.FAIRY_RESCUE, True), settle_pose)
-    battle = graph.select(needs_rescue, revival, initiative, hold=True)
+    battle = graph.select(needs_rescue, revival, bounded_turn(initiative), hold=True)
     battle = graph.select(graph.read(realm.FAIRY_RESCUE), graph.wait_frames(1), battle, hold=True)
     for ready, _, released in realm.BATTLE_MILESTONES:
         if released is None:

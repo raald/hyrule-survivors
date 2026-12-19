@@ -1,36 +1,36 @@
-# Hyrule Survivors setup
+# Hyrule Survivors 4.0.1 · Python installer
 
-*The Village and the Temple*
-
-Extract the entire installer before running it. Close the game first.
+Extract the entire ZIP. Close the game and Longshot Launcher. Open a terminal
+in `install-scripts` and use a Python 3.12 or 3.13 virtual environment.
+Install the dependencies once with `python -m pip install -r requirements.txt`.
+Check the release with `python install.py --version`.
 
 ## Longshot 4
 
-Double-click **Install for Longshot.cmd**.
+Choose an existing output folder. Substitute your own paths in one command below.
+For a complete extracted RomFS, run
 
-- **Automatic** finds your Ocarina `.nup` and installs the mod into a Longshot
-  profile. The installer and `.nup` can go next to the portable `Longshot`
-  folder or inside it, beside `data`. Setup also searches the nearby parent
-  and immediate subfolders. The older `LongshotLauncher-data` layout still works.
-- **Manual** lets you select an existing `romfs` or a `.nup`. When setup
-  finishes, select the generated `HyruleSurvivors-mod` folder in
-  **Longshot Launcher → Mods → Add mods → Add a folder**.
-
-Allow about **5 minutes** to build the mod. If RomFS extraction from a `.nup`
-is needed, allow about **5 extra minutes** and **25 GB of temporary free space**
-on the output drive.
-
-## Older versions and tools
-
-Use this option if your setup uses sibling `romfs` and `mods` folders.
-Place the entire `HyruleSurvivors-install` folder inside `mods`. Open
-PowerShell in the installer folder and run:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\install-scripts\install-win.ps1"
+```sh
+python install.py --romfs "/path/to/romfs" --output-dir "/path/to/output" --output-name HyruleSurvivors-mod
 ```
 
-The generated `HylianSurvivors` folder goes directly into `mods`.
-You can remove the installer folder after the build finishes.
+For your own game image and installed Longshot builder, run
 
-[About Hyrule Survivors on GameBanana](https://gamebanana.com/mods/743269)
+```sh
+python install.py --nup "C:\Games\Ocarina.nup" --longshot-builder "C:\Longshot\data\versions\your-version\Longshot.exe" --output-dir "C:\Output" --output-name HyruleSurvivors-mod
+```
+
+Allow about 5 minutes for the build. Image extraction can take another
+5 minutes and requires about 25 GB of temporary space on the output drive.
+In Longshot Launcher, choose **Mods → Add mods → Add a folder** and select
+the generated `HyruleSurvivors-mod` folder. Enable the mod in your profile.
+
+## Other loaders
+
+For a loader that reads overlays from a `mods` folder, run
+
+```sh
+python install.py --romfs "/path/to/romfs" --mods "/path/to/mods"
+```
+
+Add `--create-mods` if needed. Run `python install.py --help` for all options.

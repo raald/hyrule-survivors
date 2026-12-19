@@ -33,7 +33,7 @@ exec "$bundle/python/bin/python3.13" -I -B -u -X utf8 "$bundle/SetupLinux.py"
 
 DESKTOP_ENTRY = '''[Desktop Entry]
 Type=Application
-Name=Hylian Survivors Setup
+Name=Hyrule Survivors Setup 4.0.1
 Exec=AppRun
 Icon=hylian-survivors-setup
 Categories=Utility;
@@ -59,11 +59,13 @@ def stage_app(app, work):
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
         archive.extractall(app, filter='data')
     library = app / 'python' / 'lib' / 'python3.13'
+    # Setup runs its bundled interpreter directly and never activates a virtual environment.
+    (library / 'venv/scripts/common/Activate.ps1').unlink(missing_ok=True)
     install_wheels(app / 'requirements.txt', library / 'site-packages', abi='cp313',
                    platforms=('manylinux_2_17_x86_64', 'manylinux_2_28_x86_64'))
     subprocess.run([
         app / 'python' / 'bin' / 'python3.13', '-I', '-B', '-c',
-        'import sys, tkinter, evfl, mmh3, zstandard, astc_encoder; '
+        'import sys, tkinter, evfl, mmh3, zstandard; '
         'tkinter.Tcl(); sys.path.insert(0, sys.argv[1]); import ainb.expression',
         str(app / 'third-party' / 'AINB'),
     ], check=True)

@@ -28,16 +28,6 @@ REGISTRY_FILES = (
 )
 REQUIRED_ROMFS = ('Pack/ZsDic.pack.zs', 'GameData/GameDataList.Product.110.byml.zs', *REGISTRY_FILES)
 
-# The Windows embeddable runtime gets its import paths from a ._pth file.
-RUN_SCRIPT = '''
-import runpy
-import sys
-
-sys.path[:0] = sys.argv[1:4]
-sys.argv = sys.argv[4:]
-runpy.run_path(sys.argv[0], run_name='__main__')
-'''
-
 
 def stock_event(romfs, name):
     for suffix in ('.bfevfl.zs', '.bfevfl'):
@@ -174,7 +164,7 @@ def build(romfs, work, progress=None):
                 7: 'Building quests and encounters',
                 11: 'Assembling mod files',
             }[index])
-        command = [sys.executable, '-X', 'utf8', '-B', '-u', '-c', RUN_SCRIPT, *paths, script, *args]
+        command = [sys.executable, '-X', 'utf8', '-B', '-u', HERE / 'run_generator.py', *paths, script, *args]
         # Windows can use extended paths in the absolute arguments without
         # requiring CreateProcess to adopt a potentially long current directory.
         run_build_step(script, command, cwd=None if os.name == 'nt' else work, env=env, creationflags=creationflags)
@@ -329,6 +319,7 @@ def describe_package(package, *, longshot):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--version', action='version', version='Hyrule Survivors Setup 4.0.1')
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--romfs', type=Path, help='Complete, unmodified game romfs folder')
     source.add_argument('--nup', type=Path, help='Your own supported game .nup image')

@@ -26,7 +26,7 @@ import waystone_travel as travel
 
 TAG = 'HyruleCastle_KingsSecondHelping_'
 TITLE = "The Princess's Plan"
-TIME1, TIME2, TIME3, TIME4 = TIMES = tuple(f'HyruleCastle_Inside_Time{i:02}' for i in range(2, 6))
+TIME1, TIME2, TIME3, TIME4 = TIMES = tuple(f'LightAges_RoyalResidence_Time{i:02}' for i in range(2, 6))
 CASTLE_BED = TAG + 'Bed'
 KAKARIKO_BED = TAG + 'KakarikoSleep'
 QUEST_EXIT = TAG + 'CastleExit'
