@@ -66,7 +66,7 @@ def messages(language):
     from princess_plan_localization import localize
 
     hint, rest, yes, no = TEXT.get(language, TEXT['en'])
-    locked = localize(language, 'Sleep', {'Locked': 'This bed is quiet. Sheik’s journey starts in Kakariko.'}, width=43)
+    locked = localize(language, 'Sleep', {'Locked': 'This bed is quiet. Find Impa in Mirage Sea.'}, width=43)
     return {SLEEP: {'Hint': hint, 'Rest': rest, **locked,
                     '0001': talk.choice_period(yes), '0002': talk.choice_period(no)}}
 

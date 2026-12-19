@@ -83,6 +83,8 @@ def messages(language):
     cards.update(ChooseChildTraveler=traveler, ChooseAdultTraveler=traveler,
                  ChooseChildHere=traveler, ChooseAdultHere=traveler)
     cards.update({f'{label:04d}': name for label, name in travel.TRAVELERS.items()})
+    if language == 'de':
+        cards[f'{travel.SHEIK_TRAVELER:04d}'] = 'Shiek'
     cards[INSCRIPTION] = encode(INSCRIPTIONS.get(language, INSCRIPTIONS['en']))
     return cards
 

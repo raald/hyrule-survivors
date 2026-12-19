@@ -416,15 +416,15 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
         can_advance = graph.select(graph.read(ready), graph.dummy(), graph.write(ready, True))
         return graph.select(compare(hits, wounds), can_advance, otherwise, hold=True)
 
-    def garden_round(link, sheik):
-        # The handoff sets this after equipping Sheik. It stays set across
+    def garden_round(link, zelda):
+        # The handoff sets this after equipping adult Zelda. It stays set across
         # missed sealing shots but is cleared by a whole-fight retry.
-        return graph.select(graph.read(finale.FIRST_SEAL_FAILED), sheik, link, hold=True)
+        return graph.select(graph.read(finale.FIRST_SEAL_FAILED), zelda, link, hold=True)
 
     milestone = graph.dummy()
     if rematch:
         milestone = garden_round(reaches_wounds(finale.REQUIRED_HITS, finale.WOUNDED, milestone),
-                                 reaches_wounds(finale.SHEIK_REQUIRED_HITS, finale.WOUNDED, milestone))
+                                 reaches_wounds(finale.ZELDA_REQUIRED_HITS, finale.WOUNDED, milestone))
     else:
         for i, (ready, _, _) in enumerate(realm.BATTLE_MILESTONES, 1):
             # Descending priority if more than one threshold has been satisfied.
@@ -446,10 +446,9 @@ def battle_graph(templates, center, apothem=None, *, garden_bounds=None, garden_
 
     streak_limit = reaches_streak(TELEPORT_HITS)
     if rematch:
-        streak_limit = garden_round(streak_limit, reaches_streak(finale.SHEIK_TELEPORT_HITS))
+        streak_limit = garden_round(streak_limit, reaches_streak(finale.ZELDA_TELEPORT_HITS))
     hit_streak = graph.sequence(increment_streak, streak_limit)
-    supplies = (finale.drop_low_supplies(graph, self_pos),) if rematch else ()
-    react = graph.sequence(receive(False), count, hit_streak, *supplies,
+    react = graph.sequence(receive(False), count, hit_streak,
                            timed(STAGGER_FRAMES, play(STAGGER), face, emit(WOUNDED_VOICE)), settle_pose, milestone)
     if rematch:
         # Retry the native refill if its one-shot was interrupted. Until
@@ -781,11 +780,11 @@ def prepare_cutscene_poses(maps, tables, resource, raw, api):
 
 
 def prepare_pose_actor(name, as_path, animations, play_rate, maps, tables, resource, raw, api, *, talk_root=None, collision_bounds=None, tight_talk=False,
-                       talk_radius_scale=1., talk_offset=None):
+                       talk_radius_scale=1., talk_offset=None, radii=None, performer=False, model_name=None):
     from ainb import AINB
     from light_temple import EVENT_NPC, SAGES
 
-    radii = {'calc': 24., 'display': 32., 'load': 48.}
+    radii = radii or {'calc': 24., 'display': 32., 'load': 48.}
     if collision_bounds is None:
         packs, _ = api.static_props.make(name, APPEARANCE, None, tables, resource, raw, api, radii=radii)
     else:
@@ -802,7 +801,7 @@ def prepare_pose_actor(name, as_path, animations, play_rate, maps, tables, resou
     ai_root = f'AI/{name}.root.ainb'
     actor = api.byml.loads(files[actor_path])
     actor['Components'].update(ASRef='?' + as_path, AnimationRef='?' + anim_path, AIInfoRef='?' + ai_info)
-    if name == DIALOGUE_ACTOR:
+    if name == DIALOGUE_ACTOR or performer:
         performer = api.zstool.Sarc(raw(f'Pack/Actor/{SAGES[0][1]}.pack.zs'))
         files[EVENT_NPC] = performer.read(EVENT_NPC)
         actor['Components']['EventPerformerRef'] = '?' + EVENT_NPC
@@ -824,6 +823,12 @@ def prepare_pose_actor(name, as_path, animations, play_rate, maps, tables, resou
         resource.need(entry, len(files[entry]) + 8192)
     row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == name)
     row['AnimationResources'] = animations
+    if model_name:
+        model_path = actor['Components']['ModelInfoRef'][1:]
+        model = api.byml.loads(files[model_path])
+        model['FmdbName'] = row['FmdbName'] = model_name
+        files[model_path] = api.byml.dumps(model)
+        resource.need(model_path, len(files[model_path]) + 8192)
     maps[path] = api.zsmod.sarc_pack(files, like=data)
     resource.need(path, len(maps[path]) + 65536)
 

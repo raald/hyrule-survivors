@@ -211,6 +211,19 @@ def crop_static_prop(source, name, expected, cuts, *, throne_part=None, upright_
     return result, record
 
 
+# Local coordinates of the cut madam-house sofa. X runs from the front
+# edge to the back. The crown rises above the upholstered backrest.
+SOFA_SEAT_Y = 1.135
+
+
+def sofa_boxes(bounds):
+    x, y, z = bounds['min']
+    end, _, far = bounds['max']
+    split = 6.68
+    return (dict(min=[x, y, z], max=[split, SOFA_SEAT_Y, far]),
+            dict(min=[split, y, z + .05], max=[end, 2.05, far - .05]))
+
+
 def prepare(maps, tables, resource, raw, api, *, market=False, roles=None, visual_only=False, solid_roles=None):
     tag, source, project, path_stock, marker = (MARKET_TAG, MARKET_SOURCE, MARKET_PROJECT, MARKET_SCENE, MARKET_MARKER
                                                 ) if market else (TAG, SOURCE, PROJECT, SCENE, MARKER)
@@ -241,8 +254,9 @@ def prepare_extracted(maps, tables, resource, raw, api, tag, source, project, pa
             output, item = api.static_props.make(name, source, None, tables, resource, raw, api, radii=radii,
                                               instance_headroom=REPEATED_PROP_HEADROOM)
         else:
+            slabs = sofa_boxes(bounds) if name == MARKET_TAG + 'Sofa' else bounds
             output, _, _ = make_runtime_actor(name, source, None, tables, resource, raw, api, radii,
-                                               slab_bounds=bounds, instance_headroom=REPEATED_PROP_HEADROOM)
+                                               slab_bounds=slabs, instance_headroom=REPEATED_PROP_HEADROOM)
             item = dict(actor=name, source_actor=source, physical=True, collision_shape=api.paths(name)['shape'])
         pack_path, = output
         pack = api.zstool.Sarc(output[pack_path])

@@ -352,6 +352,15 @@ class Model:
         offset = self.shader_param_offset(material, key, fmt)
         return None if offset is None else struct.unpack_from(fmt, self.f.data, offset)
 
+    def replace_albedo(self, material, original, replacement):
+        """Rebind the first texture of a material with a known albedo slot."""
+        f = self.f
+        fmat = f.u64(self.off + 0x38) + self.material_names.index(material) * MATERIAL_SIZE
+        slot = f.u64(fmat + 0x20)
+        if not slot or f.string(f.u64(slot)) != original:
+            raise ValueError(f'Unexpected albedo for {material}')
+        struct.pack_into('<Q', f.data, slot, f.add_string(replacement))
+
     def shader_param_offset(self, material, key, fmt):
         f = self.f
         fmat = f.u64(self.off + 0x38) + self.material_names.index(material) * MATERIAL_SIZE

@@ -1,5 +1,6 @@
 """Grand side galleries, stone dividers and royal alcoves for the private castle."""
 import math
+import struct
 
 import castle_exhibits as exhibits
 import castle_furnishings as furnishings
@@ -21,6 +22,12 @@ DOOR = TAG + '_OrganDoor'
 HANDLE = TAG + '_OpenCastleDoor'
 DECK = TAG + '_WingDeck'
 COLUMN = TAG + '_GalleryColumn'
+COLUMN_PLANTER = TAG + '_ColumnPlanter'
+COLUMN_MODEL = f'Model/Land_HrlCity_ShopMedicine_Inside.{COLUMN_PLANTER}.bfres.zs'
+COLUMN_ALBEDO = 'Mt_Body_Stone_Trim_Alb'
+COLUMN_TEXTURE = f'Tex/{COLUMN_ALBEDO}.bntx.zs'
+COLUMN_RGB = (185, 178, 165)  # Warm stone, near the previous sRGB 178 luminance
+COLUMN_VASE = 'CmnTex_Map_CityPropsSet_Land_HrlCity_ShopMedicine_inside_vase'
 COLUMN_LOD = 1
 LAMP = TEMPLE_DECOR['Chandelier']
 COLUMN_SOURCE = 'Land_GreatFairyFountain_Pillar_A_01'
@@ -34,7 +41,7 @@ WOOD_PANEL = TAG + '_ForestPedestal'
 FINISHES = (FOREST_ARCH, BALLROOM_TILE, BALLROOM_CEILING, WOOD_PANEL)
 RELIEF = .035
 DECK_THICKNESS = .22
-PACK_ACTORS = (PANEL, BRICK, FRAME, DOOR, HANDLE, DECK, COLUMN, *FINISHES, *trial.PACK_ACTORS,
+PACK_ACTORS = (PANEL, BRICK, FRAME, DOOR, HANDLE, DECK, COLUMN, COLUMN_PLANTER, *FINISHES, *trial.PACK_ACTORS,
                *furnishings.PACK_ACTORS, *exhibits.PACK_ACTORS)
 GANON_FLOOR = ('Obj_InsideGanonCastle_BrokenFloor_A_01',
                'Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs', 12725936198988656586)
@@ -110,6 +117,65 @@ def fixed_columns(tables, resource, raw, api, radii, headroom):
     attach_prop_ai(output, COLUMN, graph.binary(), resource, api)
     return output, dict(asset, lod_level=COLUMN_LOD, source_scene='Banc/HyruleCastle/HyruleCastle_Dynamic.bcett.byml.zs',
                         source_hash=9562142530894117644)
+
+
+def column_texture(texture):
+    """Fill an existing single-image ASTC layout with opaque warm stone."""
+    import castle_cat
+
+    # Use just the layout of the known 8x8 sRGB texture. A constant-color
+    # ASTC block works at every mip, regardless of the console's tile order.
+    data = bytearray(castle_cat.map_albedo(texture, castle_cat.ALBEDO, COLUMN_ALBEDO, (2, 3, 4)))
+    table, = struct.unpack_from('<Q', data, 0x28)
+    info, = struct.unpack_from('<Q', data, table)
+    fmt, = struct.unpack_from('<I', data, info + 0x1c)
+    size, = struct.unpack_from('<I', data, info + 0x50)
+    levels, = struct.unpack_from('<Q', data, info + 0x70)
+    start, = struct.unpack_from('<Q', data, levels)
+    # BRTD also includes padding up to the relocation table.
+    reloc, = struct.unpack_from('<I', data, 0x18)
+    if (fmt != 0x3406 or not size or size % 16 or data[start - 16:start - 12] != b'BRTD'
+            or start + size > reloc or data[reloc:reloc + 4] != b'_RLT'):
+        raise ValueError('Unexpected column texture layout')
+    # LDR void-extent block, followed by four unsigned 16-bit components.
+    rgb = [channel * 257 for channel in COLUMN_RGB]
+    block = bytes.fromhex('fc fd ff ff ff ff ff ff') + struct.pack('<4H', *rgb, 65535)
+    data[start:start + size] = block * (size // 16)
+    return bytes(data)
+
+
+def install_column_trim(pot, maps, tables, resource, raw, api):
+    import bfres
+    import castle_cat
+
+    try:
+        template = raw(castle_cat.STOCK_TEXTURE)
+    except FileNotFoundError:
+        template = raw(castle_cat.STOCK_TEXTURE.removesuffix('.zs'))
+    maps[COLUMN_TEXTURE] = column_texture(template)
+    resource.need(COLUMN_TEXTURE, len(template) + 65536)
+
+    # Keep the vase normal map, relief, material and geometry.
+    fres = bfres.Fres(maps[pot['model_path']])
+    model = fres.model()
+    if model.name != pot['model_actor']:
+        raise ValueError('Unexpected apothecary planter model')
+    model.replace_albedo('Mt_' + COLUMN_VASE, COLUMN_VASE + '_Alb', COLUMN_ALBEDO)
+    fres.rename_model(COLUMN_PLANTER)
+    maps[COLUMN_MODEL] = fres.build()
+    resource.need(COLUMN_MODEL, max(resource.get(pot['model_path']), len(maps[COLUMN_MODEL]) + 65536))
+
+    path = f'Pack/Actor/{COLUMN_PLANTER}.pack.zs'
+    pack = api.zstool.Sarc(maps[path])
+    files = {key: pack.read(key) for key in pack.names()}
+    key = api.paths(COLUMN_PLANTER)['model']
+    binding = api.byml.loads(files[key])
+    files[key] = api.byml.dumps(dict(binding, FmdbName=COLUMN_PLANTER))
+    maps[path] = api.zsmod.sarc_pack(files, like=maps[path])
+    resource.need(key, len(files[key]) + 8192)
+    resource.need(path, len(maps[path]) + 65536)
+    row, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == COLUMN_PLANTER)
+    row['FmdbName'] = COLUMN_PLANTER
 
 
 def prepare(maps, tables, resource, raw, api, *, lab_enabled, surface_depth):
@@ -194,6 +260,20 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
         raise ValueError('Water Temple face depth must be positive and no larger than the collision depth')
     models, original, assets, trial_stock = prepare(maps, tables, resource, raw, api, lab_enabled=lab_enabled,
                                                    surface_depth=surface_depth)
+    # Reuse the apothecary pot's model without its solid floor box. The
+    # foliage is a separate actor and is never placed on these capitals.
+    pot = corridor_assets['ApothecaryFloorPlanter']
+    pot_model = models[pot['model_actor']]
+    visual, trim = api.static_props.make(
+        COLUMN_PLANTER, pot['actor'], None, tables, resource,
+        lambda path: maps[path] if path in maps else raw(path), api,
+        radii={'calc': 85., 'display': 100., 'load': 125.}, instance_headroom=0)
+    maps.update(visual)
+    install_column_trim(pot, maps, tables, resource, raw, api)
+    assets[COLUMN_PLANTER] = dict(trim, model_path=COLUMN_MODEL, texture_path=COLUMN_TEXTURE,
+                                  source_scene=pot['source_scene'],
+                                  source_hash=pot['source_hash'])
+    column_planters = {}
     x, _, z = source['Translate']
     pivot = [x, floor, z]
     outer, inner = layout['side_offsets_x']
@@ -391,6 +471,29 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
             level = [spot[0], offset * model_height * scale[1], spot[1]]
             parts.append(fit(static, COLUMN, f'Column/{label}/{i}', model, at(level),
                              [math.pi if i % 2 else 0., 0., 0.], scale))
+        # The full pillar bounds include the flared marble socket. The
+        # patterned face is about 77% as wide in the castle reference.
+        # Expose the rounded belly at the center of each face, clear of the corners.
+        trim = config['column_planters']
+        span = diameter * trim['face_fraction'] + 2 * trim['projection_m']
+        # The wider, freestanding shafts expose both outside tips of the carving.
+        if '/Colonnade/' in label:
+            span += 2 * trim['colonnade_extra_projection_m']
+        pots = column_planters[label] = []
+        pw, ph, pd = size(pot_model)
+        for i in range(0, len(parts) - 1, 2):
+            lo = parts[i + 1]['bounds']['min'][1]
+            hi = parts[i]['bounds']['max'][1]
+            middle = (lo + hi) / 2
+            # Keep the rims under the edges of the white band. The narrow
+            # bases disappear inside the shaft beyond the brown patches.
+            gap = (hi - lo) * trim['socket_fraction'] / 2 - trim['toward_joint_m']
+            rise = (hi - lo) * trim['height_fraction'] + trim['extra_height_m']
+            for side, angle in enumerate((0., math.pi)):
+                bottom = middle - gap - rise if side == 0 else middle + gap
+                center = [spot[0] + x, bottom, spot[1] + z]
+                pots.append(fit(static, COLUMN_PLANTER, f'ColumnTrim/{label}/{i}/{side}', pot_model,
+                                center, [angle, 0., 0.], [span / pw, rise / ph, span / pd]))
         # The capital is tucked through the ceiling, as in the Temple of Light.
         lo, hi = extent(parts)
         camera_boxes[label] = lo, [hi[0], floor + top, hi[2]]
@@ -634,12 +737,12 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
         cap_v = cap['z'] + cap['wall_tapestryward_m']
         gallery_end = run('GalleryEnd', (cap_inner, cap_v), (-cap['corner_wall_trim_m'], cap_v),
                           inside=-1, h=cap['height'], thickness=cap['wall_depth'])
-        gallery_post = post('GalleryEndPost', cap_inner, cap['z'], cap['post_diameter'], cap['height'])
+        gallery_post = post('GalleryEndPost', cap_inner, cap['z'], cap['post_diameter'])
         # Offset both jambs of the checkerboard passage toward the hall
         # and away from the boss door. Keep the adjoining wall skins fixed.
         inset = .03
         corner_post = post('GalleryEndOuterPost', cap['corner_post_wingward_m'] - inset, cap['z'] + inset,
-                           cap['post_diameter'], cap['height'])
+                           cap['post_diameter'])
 
         # Follow the marked longitudinal checkerboard edge. A single
         # outward face backs the stock wall, instead of crossing the carpet.
@@ -1090,4 +1193,4 @@ def add(static, dynamic, source, floor, layout, stack, used, srts, maps, tables,
                 handle=dict(handle, event=talk.event_name(HANDLE)),
                 destination=dict(area=royal.STOCK, start=royal.START_OUTSIDE, arrival=talk.event_name(TAG + '_Arrival')),
                 wings=wings, enclosure=closure, royal=royals, furniture=furniture, exhibits=display,
-                columns=columns, fills=fills, routes_xz=routes)
+                columns=columns, column_planters=column_planters, fills=fills, routes_xz=routes)

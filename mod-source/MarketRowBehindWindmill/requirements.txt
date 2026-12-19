@@ -1,2 +1,4 @@
 zstandard==0.25.0
 evfl==1.3.0
+astc-encoder-py==0.1.12
+archspec==0.2.9

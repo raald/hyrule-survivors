@@ -40,7 +40,6 @@ PAGES = {
     'FireChestReminder': "The key I gave you opens the\nchest right beside me.",
     'FireTempleReminder': "Try your new waypoint as a child.\nTake the lift by the scarecrow, then\nclimb to the highest platform.\nMove fast in that heat!",
     'OfferDrain': "Blueprint E shows how to repair\nthe old drain. Shall we bring a\nbit of life back to the village?",
-    'DrainWait': "I'll clear the channel. Take a walk\nand see it flow when you come back.",
     'DrainDeclined': "Let me know when you're ready.",
     'DrainRestored': "\"Time passes, people move...\nThe clear water's surface reflects\ngrowth.\"",
     'DrainSpeech': "A guy passing through here\nmumbled something like this, like\nhe was practicing a speech.",

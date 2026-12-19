@@ -67,30 +67,55 @@ LAKE_PAGES.update(ChoosePlan='Wanna have a look at blueprint C or D?',
                   OfferD='Want me to build Evening Light Housing?')
 CAMP_PAGES = {'kakariko': PAGES, 'lake': LAKE_PAGES}
 ADULT_CAMP_PAGES = {
-    'kakariko': PAGES,
+    'kakariko': {k: v for k, v in PAGES.items() if k != 'AwaitReturn'},
     'lake': {
         'NeedPlan': "Find me a set of plans and I'll get\nthese lakeside houses started.",
         'ChoosePlan': 'Which set of plans should we look at?\nC or D?',
         'OfferC': 'Shall I put up Morning Light Housing\nby the lab?',
         'OfferD': 'Ready for Evening Light Housing\nby the fishing pond?',
         'Decline': "Whenever you're ready.\nYou know where to find me.",
-        'AwaitReturn': "I'll get my tools. Come back\nafter you've been out of the area.",
         'NeedRemainingPlan': "We've still got one more job to do.\nKeep an eye out for those plans.",
         'Proud': "People are coming back to Hyrule\nalready! Thanks to us.\nWe should be proud.",
         'RooftopTerrace': 'Now where can I build myself\na rooftop terrace here?',
     },
 }
 CAMP_CHOICES = {'kakariko': CHOICES, 'lake': {**CHOICES, '9995': 'Blueprint C', '9996': 'Blueprint D'}}
-BUILD_TIMING_CHOICES = (9989, 9990, 9991)
-BUILD_TIMING_TEXT = {
-    '9989': 'I can wait...',
-    '9990': f'Do it now! ({mission.PRICE} rupees)',
-    '9991': 'Thanks!',
+# Each boot event is reserved only by the corresponding accepted offer.
+# World-space camera eye, focus and vertical FOV at the two ends of the pan.
+REVEALS = {letter: f'Housing_Build{letter}' for letter in 'ABCDEF'}
+SHOTS = {
+    # Follow the lift from its lower stop up to the landing.
+    'A': (([-12., 109., 64.], [-9.5, 105., 76.], 52.), ([-18., 126., 84.], [-4., 114., 73.], 54.)),
+    # Track the west-facing row from the gate, staying clear of the windmill.
+    'B': (([0., 132., 73.], [18., 121., 66.], 53.), ([8., 127., 66.], [18., 121., 54.], 55.)),
+    # Look back from the lake across the lab and fishing pond terraces.
+    'C': (([-157., 152., 433.], [-143., 138., 406.], 49.), ([-98., 150., 426.], [-119., 137., 399.], 50.)),
+    'D': (([-120., 151., 442.], [-93., 135., 453.], 46.), ([-100., 149., 424.], [-80., 134., 447.], 48.)),
+    # Trace the water from the well to the two cascades.
+    'E': (([-16., 112., 55.], [-25., 100., 44.], 46.), ([-51., 109., 53.], [-40., 98., 44.], 49.)),
+    # Pull back over the water to reveal the turn and the climb to the cliff.
+    'F': (([-206., 161., 490.], [-227., 141., 466.], 54.),
+          ([-208., 182., 420.], [-247., 147., 458.], 59.)),
 }
-BUILD_TIMING_PAGES = {
-    'WaitConfirmed': "See you when it's done.",
-    'NeedRupees': "Sorry, but you don't have that much money on you.",
-}
+
+
+def configure_reveal(chart, *, letter):
+    import light_temple as temple
+    import light_temple_realm_story as story
+    import waystone_travel as travel
+
+    chart.events.clear()
+    event = travel.EventGraph(chart)
+    (eye, focus, fov), (end, target, wide) = SHOTS[letter]
+    resume = story.return_to_player(event, temple.wait(event, 'SettleCamera', 5,
+                                    story.fade(event, 'BackAtCamp', 'In')))
+    hold = temple.wait(event, 'HoldView', 24, story.fade(event, 'LeaveView', 'Out', resume))
+    pan = story.shot(event, 'SurveyBuild', end, target, 152 if letter == 'F' else 114, wide, hold)
+    show = story.fade(event, 'ShowBuild', 'In', temple.wait(event, 'Establish', 12, pan))
+    view = story.shot(event, 'FrameBuild', eye, focus, 0, fov, show)
+    load = event.action('LoadWorksite', 'GameSystemActor', 'EventTraverseAroundAndWaitCreateActor',
+                        {'IsFastLoad': True, 'IsWaitEnd': True}, temple.wait(event, 'SettleBuild', 12, view))
+    story.finish(chart, temple.keep_screen_black(event, temple.wait_for_loading(event, load)))
 
 
 def configure_flow(chart, letters, *, secret_site=None, fire_trial=False):
@@ -133,11 +158,10 @@ def configure_flow(chart, letters, *, secret_site=None, fire_trial=False):
         cards[before].data.nxt = make_index(cards[after])
     game_queries = ('EventQueryIsGameDataBool',)
     if secret_site:
-        game_queries += ('EventQueryIsGameDataInt', 'EventQueryIsGameDataEnum')
+        game_queries += ('EventQueryIsGameDataEnum',)
     game_data = system_actor('GameDataActor', game_queries, ('EventTriggerSetGameDataBool',))
     reserve_action = ('EventReserveBancChange',) if secret_site else ()
     system = system_actor('GameSystemActor', ('EventQueryTalkChoice2', 'EventQueryTalkChoice3'), reserve_action)
-    waiting = cards['AwaitReturn']
 
     def check(name, flag, yes, no):
         return switch(name, game_data, 0, {0: yes, 1: no}, {'GameDataName': flag, 'Index': -1})
@@ -164,38 +188,36 @@ def configure_flow(chart, letters, *, secret_site=None, fire_trial=False):
     def set_flag(name, flag, after=None):
         return action(name, game_data, {'GameDataName': flag, 'Index': -1, 'Value': True}, after)
 
-    paid = None
+    reveal = {}
     if secret_site:
         import pedestal_quest as quest
 
-        def reload(name, bank, start):
-            return action(name, system, {
+        ui = system_actor('UISystemActor', (), ('EventEventFadeOut',))
+
+        def reload(letter, name, bank, start):
+            return action(name + letter, system, {
                 'IsWaitEnd': True, 'NextPosition': [0., 0., 0.], 'NextStartRot': [0., 0., 0.],
-                'NextBanc': bank, 'NextStartPos': start, 'BootEventName': '', 'FadePattern': 1,
-                'IsStartOnEvent': False, 'EventStarterName': '', 'IsItemWarp': False,
+                'NextBanc': bank, 'NextStartPos': start, 'BootEventName': talk.event_name(REVEALS[letter]),
+                'FadePattern': 1, 'IsStartOnEvent': False, 'EventStarterName': '', 'IsItemWarp': False,
             })
 
-        if secret_site == 'kakariko':
-            _, normal, burned = quest.RETURN_SITES['Kakariko']
-            target = check('BuildInBurnedVillage', quest.KAKARIKO_ALTERNATIVE,
-                           reload('ReloadBurnedVillage', burned, quest.TEST_START),
-                           reload('ReloadVillage', normal, quest.TEST_START))
-        else:
-            target = reload('ReloadLakeCamp', mission.LAKE_BANC, mission.LAKE_START)
-        ui = system_actor('UISystemActor', (), ('EventEventFadeOut',))
-        fade = action('FadeForConstruction', ui, {'Color': 0, 'Length': 1, 'IsNoPlayAnime': False,
-                                                  'IsWaitEnd': True}, target)
-        pouch = system_actor('PouchSystemActor', (), ('EventTriggerIncreaseRupee',))
-        charge = action('PayForConstruction', pouch, {'Value': -mission.PRICE}, fade)
-        # The native query compares Value (the price) against the wallet.
-        paid = switch('CanAffordConstruction', game_data, 1, {0: cards['NeedRupees'], 1: charge, 2: charge},
-                      {'GameDataName': mission.WALLET, 'Index': -1, 'Value': mission.PRICE})
-        timing = {0: cards['WaitConfirmed'], 1: paid}
-        menu(waiting, BUILD_TIMING_CHOICES, timing)
+        for letter in (*letters, 'E' if fire_trial else 'F'):
+            if secret_site == 'kakariko':
+                _, normal, burned = quest.RETURN_SITES['Kakariko']
+                target = check('BuildInBurnedVillage' + letter, quest.KAKARIKO_ALTERNATIVE,
+                               reload(letter, 'ReloadBurnedVillage', burned, quest.TEST_START),
+                               reload(letter, 'ReloadVillage', normal, quest.TEST_START))
+            else:
+                target = reload(letter, 'ReloadLakeCamp', mission.LAKE_BANC, mission.LAKE_START)
+            reveal[letter] = action('FadeForConstruction' + letter, ui, {
+                'Color': 0, 'Length': 1, 'IsNoPlayAnime': False, 'IsWaitEnd': True}, target)
+    else:
+        # The standalone placement prototype has no adult reload events.
+        reveal = dict.fromkeys(letters, cards['AwaitReturn'])
 
     offers = {}
     for letter in letters:
-        accept = set_flag('Commission' + letter, flags.AWAIT_RELOAD[letter], waiting)
+        accept = set_flag('Commission' + letter, flags.AWAIT_RELOAD[letter], reveal[letter])
         offer = cards['Offer' + letter]
         menu(offer, BUILD_CHOICES, {0: accept, 1: cards['Decline']})
         offers[letter] = offer
@@ -219,16 +241,14 @@ def configure_flow(chart, letters, *, secret_site=None, fire_trial=False):
         key = cards['FireChestKey']
         cards['Blink'].data.nxt = make_index(key)
         key.data.nxt = make_index(set_flag('ReceiveFireChestKey', flags.FIRE_CHEST_KEY))
-        commission = set_flag('CommissionDrain', flags.DRAIN_PENDING, cards['DrainWait'])
+        commission = set_flag('CommissionDrain', flags.DRAIN_PENDING, reveal['E'])
         menu(cards['OfferDrain'], BUILD_CHOICES, {0: commission, 1: cards['DrainDeclined']})
-        if paid is not None:
-            menu(cards['DrainWait'], BUILD_TIMING_CHOICES, timing)
         for before, after in zip(fire.RESTORED_CARDS, fire.RESTORED_CARDS[1:]):
             cards[before].data.nxt = make_index(cards[after])
         travel = check('FireWaypointKnown', quest.FIRE_FLAG,
                        cards['FireTempleReminder'], cards['FireChestReminder'])
         offer = check('HaveBlueprintE', flags.BLUEPRINT_E, cards['OfferDrain'], travel)
-        pending = check('DrainAwaitingReturn', flags.DRAIN_PENDING, cards['DrainWait'], offer)
+        pending = check('DrainAwaitingReturn', flags.DRAIN_PENDING, reveal['E'], offer)
         repaired = check('DrainIsFlowing', flags.DRAIN_FLOWING, cards['DrainRestored'], pending)
         complete = check('HaveFireChestKey', flags.FIRE_CHEST_KEY, repaired, proud)
     a_built = check('BothProjectsLoaded', flags.LOADED[second], complete,
@@ -236,8 +256,8 @@ def configure_flow(chart, letters, *, secret_site=None, fire_trial=False):
     a_unbuilt = check(f'OnlyProject{second}Loaded', flags.LOADED[second],
                       check(f'RemainingPlan{first}', found_a, a, remaining), unbuilt)
     finished = check(f'Project{first}Loaded', flags.LOADED[first], a_built, a_unbuilt)
-    pending_b = check(f'AwaitingProject{second}', flags.AWAIT_RELOAD[second], waiting, finished)
-    start = check(f'AwaitingProject{first}', flags.AWAIT_RELOAD[first], waiting, pending_b)
+    pending_b = check(f'AwaitingProject{second}', flags.AWAIT_RELOAD[second], reveal[second], finished)
+    start = check(f'AwaitingProject{first}', flags.AWAIT_RELOAD[first], reveal[first], pending_b)
     if secret_site is not None:
         import pedestal_quest as quest
 
@@ -252,13 +272,15 @@ def configure_flow(chart, letters, *, secret_site=None, fire_trial=False):
                 cases = {0: begin}
                 if otherwise is not None:
                     cases[1] = otherwise
-                return switch(name + suffix, game_data, 2, cases,
+                return switch(name + suffix, game_data, 1, cases,
                               {'GameDataName': journal.step_flag, 'Index': -1, 'Value': step})
 
             ready = at_step('Ready', mission.READY, after)
             return at_step('Unstarted', mission.NOT_STARTED, ready)
 
-        remember = set_flag('RememberPedestalSecret', secret, start_journal('StartJournalAfterClue'))
+        # If plans are already in the pouch, offer the job on this visit.
+        plans = check('BroughtFirstPlan', found_a, start, check('BroughtOtherPlan', found_b, start, cards['NeedPlan']))
+        remember = set_flag('RememberPedestalSecret', secret, start_journal('StartJournalAfterClue', plans))
         clues = [cards[label] for label in quest.CLUES[secret_site]]
         for card, following in zip(clues, [*clues[1:], remember], strict=True):
             card.data.nxt = make_index(following)
@@ -268,6 +290,13 @@ def configure_flow(chart, letters, *, secret_site=None, fire_trial=False):
         give_key = check('FirstTalkAfterBothProjects', flags.FIRE_CHEST_KEY, start, proud)
         both = check('KakarikoHousesReadyForKey', flags.LOADED[second], give_key, start)
         start = check('KakarikoAccessReadyForKey', flags.LOADED[first], both, start)
+    if secret_site == 'lake':
+        import bridge_blueprint as bridges
+
+        build = set_flag('CommissionBridges', bridges.BUILT, reveal['F'])
+        menu(cards['OfferBridges'], BUILD_CHOICES, {0: build, 1: start})
+        offer = check('AlreadyBuiltBridges', bridges.BUILT, start, cards['OfferBridges'])
+        start = check('HaveBlueprintF', bridges.PLAN, offer, start)
     chart.entry_points[0].main_event = make_index(start)
 
 
@@ -319,7 +348,8 @@ def add_chest_rewards(tables, resource, raw, api, *, reward_models=None, pouch_r
         # behavior keeps the donor item's inventory and ability state separate.
         components['ActorNameRef'] = components['ActorNameRef'].replace(model, reward)
         components['PouchContentRef'] = '?' + pouch.format(reward)
-        del components['CaptureRef'], components['GameParameterTableRef']
+        del components['CaptureRef']
+        components.pop('GameParameterTableRef', None)  # Small keys have no parameter table.
         actor_path = api.paths(reward)['actor']
         files = {path: source.read(path) for path in source.names()
                  if path != template_path and not path.startswith(discard_prefixes)}

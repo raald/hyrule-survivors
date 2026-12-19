@@ -45,16 +45,31 @@ def outfit_cards(language):
 def ensure_loaded(event, position, following):
     from light_temple import SHEIK
 
-    settled = event.action('LoadAroundSheik', 'GameSystemActor', 'EventTraverseAroundAndWaitCreateActor',
-                           {'IsFastLoad': True, 'IsWaitEnd': True}, following)
-    request = event.action('RequestSheik', 'GameSystemActor', 'EventWaitForActorPresence',
-                           {'ActorName': SHEIK, 'InstanceName': INSTANCE, 'IsActorCreateRequest': True,
+    return ensure_actor_loaded(event, 'Sheik', SHEIK, INSTANCE, position, following)
+
+
+def ensure_actor_loaded(event, label, actor, instance, position, following, *, missing=None):
+    # A create request must never block on a placement that isn't loaded.
+    # Let the caller choose a bounded fallback after the traversal.
+    def exists(name, yes, no):
+        return event.switch(name, 'GameSystemActor', 'EventQueryExistActor', {0: yes, 1: no},
+                            {'ActorName': actor, 'IsCheckEquippedEnemy': False,
+                             'IsCheckEquippedNPC': False, 'IsCheckLife': False})
+
+    ready = following
+    if missing is not None:
+        from light_temple import wait
+
+        check = exists('Verify' + label, following, missing)
+        ready = wait(event, 'Settle' + label, 30, check)
+    settled = event.action('LoadAround' + label, 'GameSystemActor', 'EventTraverseAroundAndWaitCreateActor',
+                           {'IsFastLoad': True, 'IsWaitEnd': True}, ready)
+    request = event.action('Request' + label, 'GameSystemActor', 'EventWaitForActorPresence',
+                           {'ActorName': actor, 'InstanceName': instance, 'IsActorCreateRequest': True,
                             'IsWaitEnd': False}, settled)
-    load = event.action('IncludeSheikInActorCulling', 'GameSystemActor', 'EventTriggerAddPreComputedCullingBasePos',
+    load = event.action('Include' + label + 'InActorCulling', 'GameSystemActor', 'EventTriggerAddPreComputedCullingBasePos',
                         {'StartPos': position, 'EndPos': position}, request)
-    return event.switch('IsSheikLoaded', 'GameSystemActor', 'EventQueryExistActor', {0: settled, 1: load},
-                        {'ActorName': SHEIK, 'IsCheckEquippedEnemy': False,
-                         'IsCheckEquippedNPC': False, 'IsCheckLife': False})
+    return exists('Is' + label + 'Loaded', settled if missing is None else following, load)
 
 
 def configure(chart, native, config, shots):

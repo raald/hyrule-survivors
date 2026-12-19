@@ -471,13 +471,7 @@ TEXT = (
         'Quando vuoi. Sai dove trovarmi.',
         'Quand tu veux. Tu sais où me trouver.',
     ),
-    (
-        "I'll get my tools. Come back\nafter you've been out of the area.",
-        'Ich hol mein Werkzeug. Schau wieder rein, wenn du eine Weile weg warst.',
-        'Voy por las herramientas. Sal de la zona y vuelve luego.',
-        'Prendo gli attrezzi. Torna dopo aver lasciato la zona.',
-        'Je vais chercher mes outils. Reviens après avoir quitté les environs.',
-    ),
+    None,  # Retired construction dialogue. Keep later label indices stable.
     (
         "We've still got one more job to do.\nKeep an eye out for those plans.",
         'Eine Baustelle fehlt noch. Halt nach den Plänen Ausschau.',
@@ -541,41 +535,11 @@ TEXT = (
         'Sul sigillo dello spirito, soffia rapidamente tre volte. Arriverai al campo di tiro a cavallo Gerudo.',
         "Sur le sceau de l'esprit, souffle vite trois fois. Tu arriveras au stand gerudo de tir à l'arc à cheval.",
     ),
-    (
-        "See you when it's done.",
-        'Bis nach getaner Arbeit!',
-        '¡Nos vemos cuando esté listo!',
-        'Ci vediamo a lavoro finito!',
-        "À tout à l'heure, quand ce sera fini !",
-    ),
-    (
-        "Sorry, but you don't have that much money on you.",
-        'Tut mir leid, aber so viele Rubine hast du nicht dabei.',
-        'Lo siento, no llevas tantas rupias encima.',
-        'Mi spiace, ma non hai abbastanza rupie con te.',
-        "Désolé, tu n'as pas assez de rubis sur toi.",
-    ),
-    (
-        'I can wait...',
-        'Ich kann warten ...',
-        'Puedo esperar…',
-        'Posso aspettare…',
-        'Je peux attendre…',
-    ),
-    (
-        'Do it now! (500 rupees)',
-        'Sofort! (500 Rubine)',
-        '¡Ahora! (500 rupias)',
-        'Subito! (500 rupie)',
-        'Tout de suite ! (500 rubis)',
-    ),
-    (
-        'Thanks!',
-        'Danke!',
-        '¡Gracias!',
-        'Grazie!',
-        'Merci !',
-    ),
+    None,  # Retired construction dialogue. Keep later label indices stable.
+    None,
+    None,
+    None,
+    None,
     (
         'My dad, <c0>@darunia@</c>, is the strongest!\nI bet he could lift this whole\nhouse with one hand.',
         'Mein Papa, <c0>@darunia@</c>, ist der Stärkste! Der hebt bestimmt das ganze Haus mit einer Hand hoch.',
@@ -629,7 +593,7 @@ TEXT = (
         "I wonder if he's seeing someone?",
         'Ob er wohl schon vergeben ist?',
         '¿Estará saliendo con alguien?',
-        'Chissà se frequenta qualcuno…',
+        'Chissà se frequenta qualcuno...',
         "Tu crois qu'il voit quelqu'un ?",
     ),
     (
@@ -1094,13 +1058,7 @@ TEXT = (
         "D'accordo. Mi trovi qui.",
         "D'accord. Je serai là.",
     ),
-    (
-        "I'm on it, come back later.\nReally! Leave, and come back.",
-        'Bin schon dran. Komm später wieder. Im Ernst! Geh erst weg, dann komm zurück.',
-        'Me pongo a ello. Vuelve luego. ¡En serio! Sal y vuelve a entrar.',
-        'Ci penso io. Torna più tardi. Sul serio! Vai via e poi torna.',
-        "Je m'en occupe. Reviens plus tard. Si, si ! Va-t'en et reviens.",
-    ),
+    None,  # Retired construction dialogue. Keep later label indices stable.
     (
         "There's one more blueprint out there.\nI'd like to get my hands on it.",
         'Ein Bauplan fehlt noch. Den würd ich gern in die Finger kriegen.',
@@ -1185,13 +1143,7 @@ TEXT = (
         "Il progetto E spiega come riparare il vecchio canale. Ridiamo un po' di vita al villaggio?",
         'Le plan E indique comment réparer le vieux canal. On redonne un peu de vie au village ?',
     ),
-    (
-        "I'll clear the channel. Take a walk\nand see it flow when you come back.",
-        'Ich mach den Kanal frei. Dreh eine Runde. Wenn du wiederkommst, fließt das Wasser.',
-        'Limpiaré el canal. Date una vuelta y verás cómo corre el agua cuando vuelvas.',
-        "Libero il canale. Fatti un giro: al tuo ritorno vedrai scorrere l'acqua.",
-        "Je dégage le canal. Fais un tour, et regarde l'eau couler à ton retour.",
-    ),
+    None,  # Retired construction dialogue. Keep later label indices stable.
     (
         "Let me know when you're ready.",
         'Sag Bescheid, wenn du so weit bist.',
@@ -1202,9 +1154,9 @@ TEXT = (
     (
         '"Time passes, people move...\nThe clear water\'s surface reflects\ngrowth."',
         '»Die Zeit vergeht, die Menschen ziehen weiter ... Im klaren Wasser spiegelt sich der Wandel.«',
-        '«Pasa el tiempo, la gente se va… La superficie del agua clara refleja los cambios».',
-        "«Il tempo passa, la gente va… Sulla superficie dell'acqua limpida si riflette il cambiamento».",
-        "« Le temps passe, les gens s'en vont… La surface de l'eau claire reflète le changement. »",
+        '«Pasa el tiempo, la gente se va... La superficie del agua clara refleja los cambios».',
+        "«Il tempo passa, la gente va... Sulla superficie dell'acqua limpida si riflette il cambiamento».",
+        "« Le temps passe, les gens s'en vont... La surface de l'eau claire reflète le changement. »",
     ),
     (
         'A guy passing through here\nmumbled something like this, like\nhe was practicing a speech.',
@@ -1223,9 +1175,9 @@ TEXT = (
     (
         'Hm...',
         'Hm ...',
-        'Mmm…',
-        'Mh…',
-        'Hmm…',
+        'Mmm...',
+        'Mh...',
+        'Hmm...',
     ),
     (
         'That guy was pretty cute.',
@@ -1251,9 +1203,9 @@ TEXT = (
     (
         'Do you... like it?',
         "Gefällt's dir ... wirklich?",
-        '¿Te… gusta?',
-        'Ti… piace?',
-        'Ça te plaît… vraiment ?',
+        '¿Te... gusta?',
+        'Ti... piace?',
+        'Ça te plaît... vraiment ?',
     ),
     (
         'Fire Temple.',
@@ -1515,7 +1467,6 @@ LABELS = {
         'OfferC': 64,
         'OfferD': 65,
         'Decline': 66,
-        'AwaitReturn': 67,
         'NeedRemainingPlan': 68,
         'Proud': 69,
         'RooftopTerrace': 70,
@@ -1527,11 +1478,6 @@ LABELS = {
         'PedestalIntro': 74,
         'PedestalPassage': 75,
         'PedestalSecret': 76,
-        'WaitConfirmed': 77,
-        'NeedRupees': 78,
-        '9989': 79,
-        '9990': 80,
-        '9991': 81,
     },
     'EventFlowMsg/LakeHyliaHousing_DaruniaJr.msbt': {
         'Talk_01': 82,
@@ -1672,7 +1618,6 @@ LABELS = {
         'OfferA': 153,
         'OfferB': 154,
         'Decline': 155,
-        'AwaitReturn': 156,
         'NeedRemainingPlan': 157,
         'Proud': 158,
         'ShootingGallery': 159,
@@ -1690,18 +1635,12 @@ LABELS = {
         'FireChestReminder': 166,
         'FireTempleReminder': 167,
         'OfferDrain': 168,
-        'DrainWait': 169,
         'DrainDeclined': 170,
         'DrainRestored': 171,
         'DrainSpeech': 172,
         'DrainProud': 173,
         'DrainPause': 174,
         'DrainCute': 175,
-        'WaitConfirmed': 77,
-        'NeedRupees': 78,
-        '9989': 79,
-        '9990': 80,
-        '9991': 81,
     },
     'EventFlowMsg/MarketRowWindmill_TreasureOwner.msbt': {
         'Talk_01': 176,

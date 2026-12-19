@@ -1,4 +1,4 @@
-"""Build the Lake Hylia scene transitions for the waystone and Scarecrow’s Song."""
+"""Build waystone, Scarecrow’s Song and Song of Time travel."""
 import io
 from pathlib import Path
 
@@ -13,6 +13,7 @@ KOKIRI_SWORD = 'Weapon_Sword_Kokiri'
 MASTER_SWORD = 'Weapon_Sword_Master'
 SONG_FLOW = 'Event/EventFlow/Dm_SY_Ocarina.bfevfl'
 SONG_CARD = 'Lakeside'
+TIME_SONG = 4
 SCARECROW = 12
 YES, NO = 2, 1
 LINK_TRAVELER, ZELDA_TRAVELER, SHEIK_TRAVELER = 3, 4, 5
@@ -110,14 +111,20 @@ def offer_time_travel(graph, cards):
     from evfl.util import make_index
     import character_talk as talk
     from kings_second_helping import flag
-    from light_temple import FINISHED_ONCE, wait
+    from light_temple import wait
     import outfit_state
     import pond_round
-    from princess_plan import BEGUN
+    import kings_second_helping as castle
 
     def offer_character(name, card, fallback=None):
-        started = flag(graph, name + 'PrincessPlanStarted', BEGUN, card, fallback)
-        return flag(graph, name + 'FinishedTemple', FINISHED_ONCE, card, started)
+        # The garden can unlock both forms long before the princess quest.
+        # Old saves may still have the outfit or quest but no lifetime bit.
+        for key, suffix in ((outfit_state.COMPANIONS, 'Companions'), (outfit_state.ACTIVE, 'WearingCostume'),
+                            (castle.plan.FINISHED_ONCE, 'PastPlan'), (castle.STARTED, 'CastleStarted'),
+                            (castle.plan.READY, 'LearnedTravel'), (castle.plan.BEGUN, 'PrincessPlanStarted'),
+                            (castle.DONE, 'FinishedPlan')):
+            fallback = flag(graph, name + suffix, key, card, fallback)
+        return fallback
 
     def character_choice(label, is_child, as_link, as_companion):
         card = cards[label]
@@ -182,9 +189,9 @@ def offer_time_travel(graph, cards):
                                   ChoiceDefaultNo=1, ChoiceCancelNo=1, EndDialogOption=2)
         choice.nxt = make_index(graph.switch(card + 'Answer', 'GameSystemActor', 'EventQueryTalkChoice2',
                                              {0: departure(target), 1: stay(is_child=target == ADULT)}))
-    # The knife shortcut can start the quest before time travel is available.
+    # Before the Forest Temple, allow a same-age change only.
     here = select_era(graph, 'LockedCurrentEra', cards['ChooseChildHere'], cards['ChooseAdultHere'])
-    cards['TimeLocked'].data.nxt = make_index(flag(graph, 'LockedPrincessPlanStarted', BEGUN, here))
+    cards['TimeLocked'].data.nxt = make_index(offer_character('Locked', here))
     select_age = select_era(graph, 'CurrentEra', cards['BecomeAdult'], cards['BecomeChild'])
     return graph.switch('TimeTravelUnlocked', 'GameDataActor', 'EventQueryIsGameDataBoolExp',
                         {0: select_age, 1: cards['TimeLocked']}, {'GameDataName': FOREST_COMPLETE})
@@ -219,6 +226,28 @@ def scripted_replay(chart):
     return play_auto, cleanup
 
 
+def unused_time_replay(free, scripted):
+    """Find the shared unrequested Song of Time replay, never the puzzle result."""
+    from evfl.event import ActionEvent
+
+    unused = free.cases[1].v
+    if unused is not scripted.cases[1].v:
+        raise ValueError('Expected the same unused-song dispatch in free and scripted play')
+    wait = unused.data.cases[TIME_SONG].v
+    for branch in (free, scripted):
+        if branch.cases[0].v.data.cases[TIME_SONG].v is wait:
+            raise ValueError('Song of Time must have a separate recommended result')
+    replay = wait.data
+    if (not isinstance(replay, ActionEvent) or replay.actor_action.v.v != 'EventWaitFrameOrSkip'
+            or replay.params.data.get('Frames') != 360):
+        raise ValueError('Expected the native Song of Time replay')
+    close = replay.nxt.v.data
+    if (not isinstance(close, ActionEvent) or close.actor_action.v.v != 'EventCloseMessageDialog'
+            or close.nxt.v.data.actor_action.v.v != 'EventTriggerShortFadeOcarinaMelodyHandle'):
+        raise ValueError('Unexpected Song of Time cleanup')
+    return close
+
+
 def patch_song(stock, message, *, child_arrival_event='', adult_arrival_event=''):
     from evfl import EventFlow
     from evfl.enums import Version
@@ -245,6 +274,7 @@ def patch_song(stock, message, *, child_arrival_event='', adult_arrival_event=''
     if len(parents) != 1:
         raise ValueError('Expected the no-contact check under the Scarecrow’s Song result')
     sequence, sequence_cleanup = scripted_replay(chart)
+    time_close = unused_time_replay(unmatched, sequence.nxt.v.data)
     graph = EventGraph(chart)
     cleanup = route.data.cases[0].v
     prompt_donors = [event.data.params.data for event in chart.events if isinstance(event.data, ActionEvent)
@@ -290,19 +320,23 @@ def patch_song(stock, message, *, child_arrival_event='', adult_arrival_event=''
                   and (event.data.res_flowchart_name, event.data.entry_point_name) == (scene, entry)]
         warp_checks.append(donor)
 
-    def offer(prefix, cleanup, close_replay=False):
-        departure = fade_melody
+    def checked_warp(prefix, departure, cleanup):
         for donor in warp_checks:
             check = SubFlowSwitchEvent()
             check.res_flowchart_name, check.entry_point_name = donor.res_flowchart_name, donor.entry_point_name
             check.cases = {1303515621: make_rindex(departure), 184981848: make_rindex(cleanup)}
             departure = graph.append(prefix + 'Check' + donor.res_flowchart_name, check,
                                      donor.params.data if donor.params else None)
+        return departure
+
+    def confirm(prefix, departure, cleanup, params):
         answer = graph.switch(prefix + 'Answer', 'GameSystemActor', 'EventQueryTalkChoice2',
-                              {0: departure, 1: cleanup})
-        prompt = graph.action(prefix + 'Prompt', 'SystemTextNPC', 'EventTalk',
-                              dict(prompt_params, MessageId=f'{message}:{SONG_CARD}', ChoiceDefaultNo=0,
-                                   ChoiceCancelNo=1), answer)
+                              {0: checked_warp(prefix, departure, cleanup), 1: cleanup})
+        return graph.action(prefix + 'Prompt', 'SystemTextNPC', 'EventTalk', params, answer)
+
+    def offer(prefix, cleanup, close_replay=False):
+        params = dict(prompt_params, MessageId=f'{message}:{SONG_CARD}', ChoiceDefaultNo=0, ChoiceCancelNo=1)
+        prompt = confirm(prefix, fade_melody, cleanup, params)
         if close_replay:
             prompt = graph.action(prefix + 'CloseReplay', 'GameSystemActor', 'EventCloseMessageDialog',
                                   {'IsWaitEnd': True}, prompt)
@@ -322,6 +356,42 @@ def patch_song(stock, message, *, child_arrival_event='', adult_arrival_event=''
                            {0: scripted_offer, **dict.fromkeys(range(1, 17), dispatch)})
     sequence.nxt = make_index(graph.switch(prefix + 'Result', 'GameSystemActor', 'EventQueryMelodyTypeForNormal',
                                           {**dict.fromkeys(range(SCARECROW), dispatch), SCARECROW: contact}))
+    # The stock block/sign replacement events and both recommended-song
+    # branches keep priority. Only the unused time replay closes this dialog.
+    # Cancel and declined warp checks resume its original cleanup immediately.
+    import character_talk as talk
+    import flooded_wasteland as oasis
+
+    resume = time_close.nxt.v
+
+    # Share the Lake Hylia entrance and its seaward heading in both eras.
+    trip = oasis.morning_trip(graph, 'TimeSong', oasis.AREA, oasis.sea_crossings.FROM_LAKE)
+    fade = graph.action('TimeSongFade', 'UISystemActor', 'EventEventFadeOut',
+                        {'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Color': 0, 'Length': 1}, trip)
+    lights = graph.call('TimeSongLightOff', '', 'LightOff', following=fade)
+    import kings_second_helping as castle
+
+    # Only repair the old lesson after the player accepts and the warp
+    # checks succeed. Declining a trip leaves the save untouched.
+    depart = graph.action('TimeSongFadeMelody', 'GameSystemActor', 'EventTriggerFadeOcarinaMelodyHandle', {},
+                          castle.plan.restore_lesson(graph, lights))
+    params = dict(prompt_params, MessageId=talk.message_file(oasis.ARRIVE) + ':Destinations',
+                  ChoiceNumber=2, ChoiceLabel1=YES, ChoiceLabel2=NO, ChoiceDefaultNo=0, ChoiceCancelNo=1)
+
+    prompt = confirm('TimeSong', depart, resume, params)
+    # Zelda teaches the return at the rescue, before Sheik accepts the plan.
+    from light_temple import FINISHED_ONCE
+    # Earlier releases started The Princess's Plan before the rescue
+    # existed. The saved objective alone is enough, even before Day 2.
+    plan = castle.plan
+    objectives = plan.at_objective(graph, 'TimeSong', (plan.TRAVEL, plan.MEET, *plan.SCORE,
+                                                        castle.mission.COMPLETE), prompt, resume)
+    lesson = castle.flag(graph, 'TimeSongLesson', plan.READY, prompt, objectives)
+    begun = castle.flag(graph, 'TimeSongPlan', plan.BEGUN, prompt, lesson)
+    completed = castle.flag(graph, 'TimeSongDinnerDone', castle.DONE, prompt, begun)
+    active = castle.flag(graph, 'TimeSongCastleActive', castle.STARTED, prompt, completed)
+    legacy = castle.flag(graph, 'TimeSongUnlocked', castle.plan.FINISHED_ONCE, prompt, active)
+    time_close.nxt = make_index(castle.flag(graph, 'TimeSongRescue', FINISHED_ONCE, prompt, legacy))
     output = io.BytesIO()
     if not flow.write(output):
         raise ValueError('The patched ocarina flow could not be serialized')

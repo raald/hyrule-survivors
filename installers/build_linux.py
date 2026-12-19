@@ -63,7 +63,7 @@ def stage_app(app, work):
                    platforms=('manylinux_2_17_x86_64', 'manylinux_2_28_x86_64'))
     subprocess.run([
         app / 'python' / 'bin' / 'python3.13', '-I', '-B', '-c',
-        'import sys, tkinter, evfl, mmh3, zstandard; '
+        'import sys, tkinter, evfl, mmh3, zstandard, astc_encoder; '
         'tkinter.Tcl(); sys.path.insert(0, sys.argv[1]); import ainb.expression',
         str(app / 'third-party' / 'AINB'),
     ], check=True)

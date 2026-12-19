@@ -1,0 +1,375 @@
+"""Water Temple landing, furnished Gerudo Valley tent and character handoff."""
+import math
+from pathlib import Path
+
+import character_talk as talk
+from farore_well import identity, place_start
+from fortress_visit import work_path
+from lake_details import place
+import nowhere_terrace as terrace
+
+# Reserve the retired unsaved slot to keep later Boolean indices stable.
+# No event, actor or load sequence reads or writes this setting.
+RETIRED_REFRESH = 'MirageSea_RefreshInProgress'
+START = 'ShelterIsland'
+SONG_START = 'ShelterTimeBlock'
+CASTLE_START = 'ShelterFromCastle'
+FLOOR = 'Land_Desert_SecondFloor_A_01'
+STAIRS = 'Land_Desert_MainStairs_A_01'
+TENT = 'Land_GerudoValley_Tent'
+TENT_HASH = 6631324144490466290
+BED = 13371941387969707161
+LAMPS = (7184861134956451396, 2308587352949275210)
+TAG = 'MirageSea_Shelter'
+SHADE_ACTOR = 'EnvPaletteTimeTableChangeArea'
+SHADE_MODULE = f'Logic/{TAG}Shade.logic.module.ainb'
+SHADE_TABLE = f'WorldMgr/ResEnvPaletteTimeTable/{TAG}.game__wm__ResEnvPaletteTimeTable.bgyml'
+SHADE_BINDING = 'EnvPaletteTimeTableChangeArea_6705'
+SHADE_SOURCE = 'Logic/HountedWasteland_Common_c69a.logic.module.ainb'
+TIME_BLOCK = TAG + '_TimeBlock'
+PORCH = (18.926424, 106.209564, -81.517063)  # Tent entrance shared by the outdoor speakers.
+BLOCK_SIDE = 2.5  # Native cube, with its pivot at the bottom.
+
+
+def compile_shade(romfs, destination):
+    from ainb import AINB
+    import zlib
+
+    # One independent radial blend from HountedWasteland_Adult, placement
+    # 14220580166318210992. Its outer radius is the actor's uniform scale.
+    graph = AINB.from_binary((romfs / SHADE_SOURCE).read_bytes()).as_dict()
+    node = graph['Nodes'][0]
+    if node['Properties']['String'][0]['Default Value'] != SHADE_BINDING or node['Plugs']:
+        raise ValueError('Unexpected Wasteland lighting controller')
+    graph.update(Filename=Path(SHADE_MODULE).stem, Nodes=[node], Blackboard={'F32': []})
+    graph['Blackboard ID'] = zlib.crc32(graph['Filename'].encode())
+    inputs = node['Parameters']['Inputs']
+    inputs['String'][0]['Default Value'] = 'Work/' + SHADE_TABLE.removesuffix('.bgyml') + '.gyml'
+    inputs['Float'][0]['Default Value'] = 8.
+    binary = AINB.from_dict(graph).to_binary()
+    if AINB.from_binary(binary).to_binary() != binary:
+        raise ValueError('Shelter lighting failed to round-trip')
+    (destination / Path(SHADE_MODULE).name).write_bytes(binary)
+
+
+def shade_palettes(members, sky, api):
+    # Preserve the sea's time of day, weather and sky at the door. Raise
+    # photographic EV inside the canvas and suppress automatic shadow lift.
+    table = api.byml.loads(members[sky])
+    table['Name'] = TAG
+    added = [SHADE_TABLE]
+    for slot in table['TimeTableArray']:
+        source = slot['EnvPalette'].removeprefix('Work/').removesuffix('.gyml') + '.bgyml'
+        shade = api.byml.loads(members[source])
+        # Midnight inherits both controls from the preceding night palette.
+        base = shade
+        while 'ExposureValue' not in base:
+            parent = base['$parent'].removeprefix('Work/').removesuffix('.gyml') + '.bgyml'
+            base = api.byml.loads(members[parent])
+        name = f"{TAG}_{slot['Name']}"
+        path = f'WorldMgr/ResEnvPalette/{name}.game__wm__ResEnvPalette.bgyml'
+        shade.update(Name=name, ExposureValue=base['ExposureValue'] + 1.5,
+                     ExposureShadowCorrect=0., ExposureBakeLightCorrect=0.,
+                     BloomIntensity=min(base['BloomIntensity'], .005))
+        members[path] = api.byml.dumps(shade)
+        slot['EnvPalette'] = api.fmt.work(path)
+        added.append(path)
+    members[SHADE_TABLE] = api.byml.dumps(table)
+    return added
+
+
+def add_shade(center, static, ids, maps, resource, api):
+    maps[SHADE_MODULE] = (talk.ASSETS / Path(SHADE_MODULE).name).read_bytes()
+    resource.need(SHADE_MODULE, len(maps[SHADE_MODULE]) + 65536)
+    x, y, z = center
+    area = place(static, SHADE_ACTOR, TAG + '/Shade', [x, y + 1.55, z + .8], [0.] * 3, [11.] * 3, *ids, api)
+    ref = dict(Id=SHADE_BINDING, Path=SHADE_BINDING, Reference=api.byml.U64(area['hash']))
+    group = api.windmill_elevator.fresh_id(TAG + '/ShadeGroup', ids[0])
+    static.setdefault('AiGroups', []).append(dict(Hash=group, Logic=work_path(SHADE_MODULE), References=[ref]))
+    return dict(area, group=group, palette=SHADE_TABLE, logic=SHADE_MODULE)
+
+
+FILL = 'System/GameGraphics/LocationalLightPointSetting/MirageSea_TentFill.game__gfx__LocationalLightPointSetting.bgyml'
+
+
+def fill_lights(center, maps, resource, api):
+    # Four short throws below the canvas. Keep exposure independent of
+    # the sky and leave the darker interior palette in control of bloom.
+    maps[FILL] = api.byml.dumps(dict(Name='Mirage Sea Tent Fill', Color=dict(R=1., G=.85, B=.68, A=1.),
+                                     Intensity=8., SourceRadius=1.15, SourceAttenuationDistance=6.4,
+                                     IsEnableExposure=False, IsUseColorTemperature=False))
+    resource.need(FILL, len(maps[FILL]) + 8192)
+    offsets = dict(Left=(-3.15, 2.45, -.75), Right=(3.15, 2.45, -.75),
+                   Door=(0., 2.7, 3.45), Back=(0., 2.55, -3.9))
+    return dict(setting=FILL, lights=[dict(name=TAG + '/Fill/' + side,
+                                          position=[a + b for a, b in zip(center, delta)])
+                                      for side, delta in offsets.items()])
+
+
+def platform(config, desert, static, ids, maps, tables, resource, raw, scene_path, api):
+    # The source floor and stairs share an origin at the foot of the stairs.
+    # Work from the physical surfaces rather than the overhanging trim.
+    def bounds(name, key, shape):
+        actor, = (a for a in desert['Actors'] if a['Hash'] == key and a['Gyaml'] == name)
+        native = api.zstool.Sarc(raw(f'Pack/Actor/{name}.pack.zs'))
+        path = f'Phive/ShapeParam/{name}__{shape}.phive__ShapeParam.bgyml'
+        return actor, api.byml.loads(native.read(path))['AutoCalc']
+
+    floor, slab = bounds(FLOOR, 4199544874092478934, 'Physical')
+    stair, run = bounds(STAIRS, 13220915265896891422, 'StairSlope')
+    if floor['Translate'] != stair['Translate'] or stair.get('Rotate') or stair.get('Scale'):
+        raise ValueError('Expected the original aligned desert landing')
+    ox, oy, oz = stair['Translate']
+    x = ox + .5 * (run['Min']['X'] + run['Max']['X'])
+    width = run['Max']['X'] - run['Min']['X']
+    y, front = oy + slab['Max']['Y'], oz + run['Min']['Z']
+    nx, nz = config['deck_tiles_xz']
+
+    def stone(label, pos, w, d, thickness):
+        return place(static, terrace.DOCK, TAG + '/' + label, pos, [0.] * 3,
+                     [w / 3., thickness, d / 3.], *ids, api)
+
+    deck = [stone(f'Plate/{i}/{j}', [x + 3 * (i - (nx - 1) / 2), y, front - 3 * (j + .5)], 3., 3., 1.1)
+            for i in range(nx) for j in range(nz)]
+    length = run['Max']['Z'] - run['Min']['Z']
+    rise = run['Max']['Y'] - run['Min']['Y']
+    count = round(rise / .20)
+    depth = length / count
+    level = config['causeway_y']
+    treads = []
+    for i in range(count):
+        step_y = oy + run['Max']['Y'] - (i + .5) * rise / count
+        if step_y < level:
+            break
+        treads.append(stone(f'Stair/{i}', [x, step_y, front + (i + .5) * depth], width, depth, .29))
+    # Fit the two outer slabs to the shore and last tread, keeping the
+    # Block of Time square and its physical top flush with both neighbors.
+    start = front + len(treads) * depth
+    end = config['causeway_end_z']
+    side = (end - start - width) / 2
+    if not treads or side <= 0 or treads[-1]['position'][1] - level > .21:
+        raise ValueError('Unreachable shelter steps')
+    middle = [x, level, (start + end) / 2]
+    donor_path = scene_path('GerudoTrainingGround', 'Static')
+    donor, = (a for a in api.byml.loads(raw(donor_path))['Actors']
+              if a['Hash'] == 5952412939597589656 and a['Gyaml'] == 'Obj_SongOfTimeBlock_A_01')
+    # The dungeon's song sensor would let the landing disappear underfoot.
+    source = donor['Gyaml']
+    files, block = api.static_props.make(TIME_BLOCK, source, source + '__Physical', tables, resource, raw, api,
+                                         instance_headroom=131072)
+    maps.update(files)
+    block.update(source_scene=donor_path, source_hash=donor['Hash'], top=middle)
+    path = [
+        stone('Walk/0', [x, level, start + side / 2], width, side, .15),
+        place(static, TIME_BLOCK, TAG + '/TimeBlock', [x, level - width, middle[2]], [0.] * 3,
+              [width / BLOCK_SIDE] * 3, *ids, api),
+        stone('Walk/2', [x, level, end - side / 2], width, side, .15),
+    ]
+    return dict(front=[x, y, front], deck=deck, steps=treads, causeway=path, time_block=block,
+                floor_hash=floor['Hash'], stairs_hash=stair['Hash'], source_scene='HountedWasteland_Adult_Dynamic',
+                source_actor=terrace.DOCK, collision_shape='Obj_WaterTemple_FloatBlock_A_02_Top')
+
+
+def furnish(center, static, ids, starts, dynamic, maps, tables, resource, raw, scene_path, api):
+    import kings_second_helping as quest
+    import pond_playarea
+
+    # Keep the walk-in furnishings at their original offsets. Leave the
+    # valley's indoor exposure volume and native sleep setup in the valley.
+    paths = [scene_path('GerudoValley_Adult', layer) for layer in ('Static', 'Dynamic')]
+    fixed, moving = [api.byml.loads(raw(p)) for p in paths]
+    parts = {a['Hash']: a for a in moving['Actors']}
+    tent = parts[TENT_HASH]
+    if tent['Gyaml'] != TENT + '_A_01':
+        raise ValueError('Unexpected tent donor')
+    undo = [0., -tent['Rotate'][1], 0.]
+
+    def relocate(a):
+        vector = [v - base for v, base in zip(a['Translate'], tent['Translate'], strict=True)]
+        pos = api.local_offset(center, undo, vector)
+        rot = api.matrix_euler(api.matmul(api.euler_matrix(undo), api.euler_matrix(a.get('Rotate', [0.] * 3))))
+        return pos, rot
+
+    def transfer(a, name):
+        return place(static, name, f"{TAG}/{a['Hash']}", *relocate(a), a.get('Scale', [1.] * 3), *ids, api)
+
+    assets, pieces = {}, []
+    for a in moving['Actors']:
+        source = a['Gyaml']
+        if not source.startswith((TENT + '_A_', TENT + '_Interior_')):
+            continue
+        actor = TAG + source.removeprefix(TENT)
+        if actor not in assets:
+            # Baked valley colliders don't travel with the model.
+            native = api.zstool.Sarc(raw(f'Pack/Actor/{source}.pack.zs'))
+            shape = source + '__Physical'
+            if f'Phive/ShapeParam/{shape}.phive__ShapeParam.bgyml' not in native.names():
+                shape = None
+            files, report = api.static_props.make(actor, source, shape, tables, resource, raw, api,
+                                                   instance_headroom=131072)
+            maps.update(files)
+            assets[actor] = dict(report, source_scene=paths[1], source_hash=a['Hash'])
+        pieces.append(dict(transfer(a, actor), actor=actor, source_hash=a['Hash']))
+    # Both lanterns are scenery. Keep the two burning torches out in the courtyard.
+    outside, inside = (parts[key] for key in LAMPS)
+    stock = {a['Hash']: a for a in fixed['Actors']}
+    mattress = stock[BED]
+
+    def prop(actor, donor, path, shape=None):
+        data, report = api.static_props.make(actor, donor['Gyaml'], shape, tables, resource, raw, api,
+                                              instance_headroom=131072)
+        maps.update(data)
+        assets[actor] = dict(report, source_scene=path, source_hash=donor['Hash'])
+        return dict(transfer(donor, actor), source_hash=donor['Hash'])
+
+    if outside['Gyaml'] != inside['Gyaml']:
+        raise ValueError('Expected matching lanterns at the shelter')
+    interior = prop(TAG + '_Lantern', inside, paths[1])
+    lamps = [dict(transfer(outside, TAG + '_Lantern'), source_hash=outside['Hash']), interior]
+    bed = prop(TAG + '_Bed', mattress, paths[0], mattress['Gyaml'] + '__Physical')
+    # A single Check target owns the whole interaction, including Link's
+    # one-line reply. Never run ActorLogicBed or request the sleep event.
+    check = quest.KAKARIKO_BED
+    maps.update(pond_playarea.door_pack(check, tables, resource, raw, api, dict(calc=60., display=50., load=85.),
+                                        check=True, invisible=True,
+                                        talk_area=((-1.65, -1., -.9), (1.65, 1., 1.35))))
+    pos = api.local_offset(bed['position'], bed['rotation'], [0., .7, .65])
+    prompt = place(static, check, TAG + '/BedCheck', pos, bed['rotation'], [1.] * 3, *ids, api)
+    spawn, = (a for a in fixed['Actors'] if a['Gyaml'] == 'StartPos' and a.get('Name') == 'ReturnFromDreamWorld')
+    wake = place_start(starts, spawn['Name'], TAG + '/Wake', static, dynamic, *relocate(spawn), api, template=spawn)
+    # Leave the rescue beside the bed. On the castle return, give the
+    # follow camera room inside the rear wall, past the central furniture.
+    x, y, z = center
+    castle = place_start(starts, CASTLE_START, TAG + '/CastleReturn', static, dynamic,
+                         [x, y + .05, z + 3.75], [0.] * 3, api, template=spawn)
+    return dict(center=center, assets=assets, pieces=pieces, lamps=lamps, bed=bed['hash'], check=prompt['hash'],
+                wake=wake, castle_return=castle, bed_source=paths[0], bed_source_hash=BED)
+
+
+def courtyard(config, pot, landing, desert, static, dynamic, ids, maps, tables, resource, raw, scene_path, api):
+    import bridge_blueprint as bridges
+    import mansion_garden as garden
+
+    x, y, front = landing['front']
+    models = {r['__RowId']: r for r in tables[api.fmt.ACTORINFO]}
+    # The stock shaft reaches from Z -79.13 to -87.83. Bury all four
+    # panels in sand, overlapping at the corners and under the stair head.
+    panels = []
+    near, far, side = front + .05, front - 10.1, 6.85
+    for label, center, width, angle in (
+        ('Front', [x, near], 2 * side + 1.65, math.pi),
+        ('Back', [x, far], 2 * side + 1.65, 0.),
+        ('Left', [x - side, (near + far) / 2], near - far + 1.65, math.pi / 2),
+        ('Right', [x + side, (near + far) / 2], near - far + 1.65, -math.pi / 2),
+    ):
+        panels.append(terrace.panel(static, models[terrace.SCREEN], 'Shelter' + label, center,
+                                    y - 6.6, width, 6.03, angle, *ids, api))
+
+    # Restore the tablet dais over its existing baked treads. Adding a
+    # second physical copy would duplicate the collision under the gold tile.
+    dais, = (a for a in desert['Actors'] if a['Hash'] == 2706870077164187371
+             and a['Gyaml'] == 'Land_Desert_tabletStepFloor_A_01')
+    name = TAG + '_Steps'
+    files, donor = api.static_props.make(name, dais['Gyaml'], None, tables, resource, raw, api,
+                                         instance_headroom=65536)
+    maps.update(files)
+    steps = place(static, name, name, dais['Translate'], [0.] * 3, [1.] * 3, *ids, api)
+    steps.update(donor, source_hash=dais['Hash'], source_scene=landing['source_scene'])
+    top = dais['Translate'][1] + models[dais['Gyaml']]['ModelAabbMax']['Y']
+    chest = bridges.place_chest(bridges.KEY_CHEST, [x, top, -85.18, 0.], static, ids, maps, tables,
+                                 resource, raw, api)
+    torches = [place(static, terrace.TORCH, TAG + '/Torch' + str(sign), [x + sign * 4.12, y, front - 1.32],
+                     [0.] * 3, [1.] * 3, *ids, api) for sign in (-1, 1)]
+    # Use the same private Check actor previously prepared by the garden.
+    turn, scale = [0.] * 3, [pot['scale']] * 3
+    pos = api.static_props.fit(models[pot['source_actor']], config['reset_pot_xz'], y, turn, scale, api)
+    reset = place(dynamic, garden.RESET_POT, TAG + '/Replay', pos, turn, scale, *ids, api)
+    reset.update(pot, actor=garden.RESET_POT, event=talk.event_name(garden.RESET_POT), scale=scale)
+
+    # Keep the central entrance, stairs, talk prompts and sleeping area clear.
+    path = scene_path('HountedWasteland_Adult', 'Static')
+    stock = {a['Hash']: a for a in api.byml.loads(raw(path))['Actors']}
+    baggage = []
+    for key, offset, z, yaw in (
+        (5892304212581515948, -7.65, -85.8, .45),
+        (15252764118181787373, -6.42, -85.0, .2),
+        (731999260795302545, -7.76, -84.22, -.15),
+        (3874834076148202626, 8.15, -89.12, -.3),
+        (10111529850573941795, 7.61, -88.02, .45),
+        (2170665455752159410, 8.61, -87.48, -.6),
+    ):
+        source = stock[key]['Gyaml']
+        if not source.startswith('Land_Desert_MerchantBaggage_A_'):
+            raise ValueError('Unexpected carpet seller prop')
+        name = TAG + '_Baggage' + source[-2:]
+        files, donor = api.static_props.make(name, source, source + '__Physical', tables, resource, raw, api,
+                                             instance_headroom=65536)
+        maps.update(files)
+        item = place(static, name, name, [x + offset, y, z], [0., yaw, 0.], [1.] * 3, *ids, api)
+        baggage.append(dict(item, **donor, source_hash=key, source_scene=path))
+    return dict(walls=panels, dais=steps, key_chest=chest, torches=torches, reset_pot=reset, baggage=baggage)
+
+
+def add(config, pot, desert, static, dynamic, starts, template, maps, tables, resource, raw, scene_path, api):
+    import kakariko_zelda as guide
+    import community_hall as hall
+
+    ids = identity((static, dynamic))
+    landing = platform(config, desert, static, ids, maps, tables, resource, raw, scene_path, api)
+    x, y, z = landing['front']
+    center = [x, y + .05, z - config['tent_setback_m']]
+    court = courtyard(config, pot, landing, desert, static, dynamic, ids, maps, tables, resource, raw, scene_path, api)
+    tent = furnish(center, static, ids, starts, dynamic, maps, tables, resource, raw, scene_path, api)
+    tent['shade'] = add_shade(center, static, ids, maps, resource, api)
+    # Follow the valley's 9.5 x 11.5 m indoor footprint, not the ropes
+    # and long awning in the model bounds. Leave the +Z doorway clear.
+    tent['camera_walls'] = hall.place_camera_walls(dynamic, {
+        'Back': ([-4.95, -.2, -5.95], [4.95, 4.65, -5.64]),
+        'West': ([-4.95, -.2, -5.95], [-4.65, 4.65, 5.95]),
+        'East': ([4.65, -.2, -5.95], [4.95, 4.65, 5.95]),
+        'FrontWest': ([-4.95, -.2, 5.65], [-1.6, 4.65, 5.95]),
+        'FrontEast': ([1.6, -.2, 5.65], [4.95, 4.65, 5.95]),
+        'Lintel': ([-1.6, 3.4, 5.65], [1.6, 4.65, 5.95]),
+    }, *ids, api, scene=TAG, frame=(center, [0.] * 3))
+    # Reuse the actual Kakariko outfits and Talk events, with a separate
+    # local presence group. Leave the stairs and the tent opening clear.
+    path = guide.SHELTER_MODULE
+    maps[path] = (talk.ASSETS / Path(path).name).read_bytes()
+    resource.need(path, len(maps[path]) + 65536)
+    speakers = {}
+    refs = []
+    if math.dist(PORCH, [x + 3., y, z - 1.8]) > .001:
+        raise ValueError('The outdoor speakers must line up with the tent entrance')
+    for actor in (guide.SHEIK, guide.LINK, guide.ACTOR):
+        item = place(static, actor, TAG + '/' + actor, [x + 3., y, z - 1.8], [0., -.9, 0.],
+                     [1.] * 3, *ids, api)
+        static['Actors'][-1]['Name'] = actor
+        speakers[actor] = item
+        refs.append(dict(Id=actor, Path=actor, Reference=api.byml.U64(item['hash'])))
+    # Leave the saved reunion anchor unchanged. After the seal, move
+    # Zelda opposite the replay pot and just ahead of the merchant sacks.
+    px, pz = config['reset_pot_xz']
+    rest = place(static, guide.ACTOR, TAG + '/' + guide.REST, [2 * x - px, y, pz + 1.8],
+                 [0., .9, 0.], [1.] * 3, *ids, api)
+    static['Actors'][-1]['Name'] = guide.REST
+    speakers[guide.REST] = rest
+    refs.append(dict(Id=guide.REST, Path=guide.REST, Reference=api.byml.U64(rest['hash'])))
+    import heroes_call
+    heroes_call.stage_shelter(static, ids, tent, x, y, z, api)
+    for actor, item in tent['story'].items():
+        refs.append(dict(Id=actor, Path=actor, Reference=api.byml.U64(item['hash'])))
+    group = api.windmill_elevator.fresh_id(TAG + '/Talk', ids[0])
+    static.setdefault('AiGroups', []).append(dict(Hash=group, Logic=work_path(path), References=refs))
+    static['AiGroups'].sort(key=lambda g: g['Hash'])
+
+    ax, ay, az = config['arrival']
+    yaw = math.atan2(ax - x, az - center[2])
+    arrival = place_start(starts, START, TAG + '/Arrival', static, dynamic,
+                          [ax, ay, az], [0., yaw, 0.], api, template=template)
+    # Preserve the old blue-block start for existing saves. New Song of
+    # Time warps share the Lake Hylia entrance in sea_crossings.
+    sx, sy, sz = landing['time_block']['top']
+    song = place_start(starts, SONG_START, TAG + '/Song', static, dynamic,
+                       [sx, sy + .05, sz], [0., math.pi / 2., 0.], api, template=template)
+    return dict(landing=landing, courtyard=court, tent=tent, speakers=speakers, group=group, arrival=arrival,
+                song_arrival=song)

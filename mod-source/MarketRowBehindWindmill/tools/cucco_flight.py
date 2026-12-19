@@ -28,12 +28,20 @@ def pickup_logic(romfs, actor, following, held):
     for pin in bird['Parameters']['Inputs']['Bool']:
         if pin['Node Index'] >= 0:
             pin.update({'Node Index': -1, 'Output Index': 0, 'Flags': ['Uses Default']})
-    lifted, = [i for i, pin in enumerate(bird['Parameters']['Outputs']['Bool'])
-               if pin['Name'] == 'IsLifted' and pin['Is Output']]
     rental = clone('HoldGameDataGetBoolSimple')
     rental['Parameters']['Inputs']['String'][0]['Default Value'] = following
+    attach_pickup(clone, bird, (rental['Node Index'], 0), held)
+    binary = AINB.from_dict(data).to_binary()
+    if AINB.from_binary(binary).to_binary() != binary:
+        raise ValueError('The Cucci pickup graph failed its round trip')
+    return binary
+
+
+def attach_pickup(clone, bird, enabled, held):
+    lifted, = [i for i, pin in enumerate(bird['Parameters']['Outputs']['Bool'])
+               if pin['Name'] == 'IsLifted' and pin['Is Output']]
     pulse = clone('OperateANDPulse')
-    sources = [(bird['Node Index'], lifted), (rental['Node Index'], 0)]
+    sources = [(bird['Node Index'], lifted), enabled]
     pulse['Parameters']['Inputs']['Bool'][0]['Sources'] = [
         {'Node Index': i, 'Output Index': port, 'Flags': []} for i, port in sources]
     pulse['Queries'] = [i for i, _ in sources]
@@ -43,10 +51,6 @@ def pickup_logic(romfs, actor, following, held):
         write = clone('TriggerGameDataSetBool' + port['Name'])
         write['Parameters']['Inputs']['String'][0]['Default Value'] = held
         logic.bind_bool(write, 'IsDrive', (pulse['Node Index'], i))
-    binary = AINB.from_dict(data).to_binary()
-    if AINB.from_binary(binary).to_binary() != binary:
-        raise ValueError('The Cucci pickup graph failed its round trip')
-    return binary
 
 
 def carry_actions(common, actor, bound_flag):
@@ -118,7 +122,7 @@ def riding_passenger(graph, position_pack):
 def rental_jump(raw, common, height):
     """Choose one launch on entry to Link's native Jump command, on any control layout."""
     from ainb import AINB
-    from lake_cucco_companion import BOUND, FOLLOWING, HELD
+    from lake_cucco_companion import BOUND, DUNE_BOUND, FOLLOWING, HELD
     from light_temple_echo import Graph
 
     data = AINB.from_binary(raw).as_dict()
@@ -134,12 +138,18 @@ def rental_jump(raw, common, height):
     def either(left, right):
         return graph.native('Amos.brain.landbattle.module', 'QueryLogicalDisjunction', ValueA=left, ValueB=right)
 
-    unavailable = either(graph.native('Kokko.action.getangry.module', 'QueryIsPlayerChild'),
+    from sky_course import ACTIVE as lantern_run
+
+    child = graph.native('Kokko.action.getangry.module', 'QueryIsPlayerChild')
+    outside_race = graph.native('Bokoblin.action.interruptfrozen.module', 'QueryInvertBool',
+                               Bool=both(graph.read(lantern_run), graph.read(DUNE_BOUND)))
+    unavailable = either(both(child, outside_race),
                          graph.native('Area.root', 'QueryIsPlayingMainEvent'))
     gameplay = graph.native('Bokoblin.action.interruptfrozen.module', 'QueryInvertBool', Bool=unavailable)
     hands = graph.native('ActorCommon.OnInterruptActionEnter.module', 'QueryLifterIsStateBindWithLiftable')
     cucci = either(graph.read(HELD), graph.read(BOUND))
-    eligible = both(both(gameplay, graph.read(FOLLOWING)), both(hands, cucci))
+    rented = both(graph.read(FOLLOWING), cucci)
+    eligible = both(both(gameplay, hands), either(rented, graph.read(DUNE_BOUND)))
 
     # Apply the boost once. Give the controller two simulation frames to
     # move before testing displacement, which is still zero at takeoff.

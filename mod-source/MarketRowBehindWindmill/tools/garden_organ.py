@@ -27,9 +27,6 @@ def with_organ_gains(stock, source, user, gains):
     offset_table = align_8(HEADER_SIZE + 4 * user_count)
     hashes = unpack_from(f'<{user_count}I', stock, HEADER_SIZE)
     offsets = unpack_from(f'<{user_count}Q', stock, offset_table)
-    new_hash = crc32(user.encode())
-    if new_hash in hashes:
-        raise ValueError(f'SLink already defines {user}')
     definitions = offset_table + 8 * user_count
     definition_size, user_params, asset_params, _, trigger_params = unpack_from('<5I', stock, definitions)
     asset_table = align_8(definitions + definition_size)
@@ -63,7 +60,6 @@ def with_organ_gains(stock, source, user, gains):
             available[name_at(names, key)] = record
 
     direct_table = properties + 8 * (prop_count + enum_count)
-    direct_end = direct_table + 4 * direct_count
     new_calls, new_assets, new_values = bytearray(), bytearray(), bytearray()
     extra_params = 0
     for index, (cue, gain) in enumerate(sorted(gains.items())):
@@ -97,6 +93,23 @@ def with_organ_gains(stock, source, user, gains):
     clone.extend(new_calls)
     pack_into('<Q', clone, 48, len(clone))
 
+    return append_user(stock, user, clone, new_assets, new_values, extra_params, count)
+
+
+def append_user(stock, user, clone, new_assets, new_values, extra_params, count, *, new_names=b''):
+    """Append one independent user to an XLNK bank without changing any native user."""
+    param_count, asset_count = unpack_from('<2I', stock, 12)
+    triggers, properties = unpack_from('<2Q', stock, 24)
+    prop_count, enum_count, direct_count = unpack_from('<3I', stock, 40)
+    extended, user_count, conditions, names = unpack_from('<QI4x2Q', stock, 64)
+    offset_table = align_8(HEADER_SIZE + 4 * user_count)
+    hashes = unpack_from(f'<{user_count}I', stock, HEADER_SIZE)
+    offsets = unpack_from(f'<{user_count}Q', stock, offset_table)
+    new_hash = crc32(user.encode())
+    if new_hash in hashes:
+        raise ValueError(f'XLNK already defines {user}')
+    definitions = offset_table + 8 * user_count
+    direct_end = properties + 8 * (prop_count + enum_count) + 4 * direct_count
     new_count = user_count + 1
     new_offset_table = align_8(HEADER_SIZE + 4 * new_count)
     index_growth = new_offset_table + 8 * new_count - definitions
@@ -112,12 +125,12 @@ def with_organ_gains(stock, source, user, gains):
     result.extend(stock[definitions:triggers] + new_assets)
     result.extend(stock[triggers:direct_end] + new_values)
     result.extend(stock[direct_end:conditions] + clone)
-    result.extend(stock[conditions:] + user.encode() + b'\0')
+    result.extend(stock[conditions:] + new_names + user.encode() + b'\0')
     result.extend(bytes(-len(result) % 8))
     pack_into('<I', result, 4, len(result))
     pack_into('<2I', result, 12, param_count + extra_params, asset_count + count)
     pack_into('<2Q', result, 24, triggers + param_growth, properties + param_growth)
-    pack_into('<I', result, 48, direct_count + count)
+    pack_into('<I', result, 48, direct_count + len(new_values) // 4)
     pack_into('<QI4x2Q', result, 64, extended + user_growth, new_count,
               conditions + name_growth, names + name_growth)
     return bytes(result)

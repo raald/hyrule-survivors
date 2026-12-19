@@ -95,7 +95,7 @@ ROOMS = {
         'Years later, I watched a boy about that size pick one up off a dead soldier. I couldn’t think of anything to tell him.'), ((-57.8, -260.25), (-53.1, -262.1))),
     'Library': Room((-33.2, -268.50), (9.1, 5.9), (-36.4, -268.72), (-34.25, -268.8), (-25.5, -272.25), (
         'My tutor made me copy the names of all the kings of Hyrule. Eda used to slip a book about horses under the one I was copying.',
-        'The night we fled, I rode with Impa. All the way to Kakariko I kept thinking I’d never given that book back.'), ((-34.45, -269.1), (-29.45, -268.05), (-20.65, -265.75))),
+        'The night we fled, I rode with Impa. All the way through Hyrule Field, I kept thinking I’d never given that book back.'), ((-34.45, -269.1), (-29.45, -268.05), (-20.65, -265.75))),
     'WestGallery': Room((-28.65, -259.85), (8.2, 4.), (-32, -259.0), (-29.9, -260.1), (-23.45, -262.4), (
         'Find the stones. Open the door. I made it sound so simple. He believed every word.',
         'I never once asked him if he was frightened.'), ((-36.6, -261.33), (-22.65, -259.25))),

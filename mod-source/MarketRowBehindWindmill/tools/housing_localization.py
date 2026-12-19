@@ -82,6 +82,79 @@ def layout(text, width):
     return lines
 
 
+# Approximate proportional advances at the scale of the journal panel.
+# The reference "Light and Darkness" fills about 1130 of 1210 pixels.
+# The objective has extra inset for its diamond. These limits include
+# space for accents and the variation between different letter pairs.
+DESCRIPTION_WIDTH = 1130
+OBJECTIVE_WIDTH = 1010
+
+
+def journal_width(text):
+    import unicodedata
+
+    def advance(char):
+        if char in " iIlj.,:;!'’| ":
+            return 11
+        if char in 'frt()[]-':
+            return 16
+        if char in 'MWmw':
+            return 38
+        if char.isupper():
+            return 30
+        return 24
+
+    plain = unicodedata.normalize('NFD', COLOR_TAG.sub('', text))
+    return sum(advance(c) for c in plain if not unicodedata.combining(c))
+
+
+def journal_text(label, text):
+    """Reflow old manual breaks, preserving a progress counter on its own row."""
+    if label == 'Name':
+        return text
+    objective = label.endswith('_NextAction')
+    limit = OBJECTIVE_WIDTH if objective else DESCRIPTION_WIDTH
+    lines = []
+    words = []
+    for row in text.splitlines():
+        if re.search(r'\d+/\d+', row):
+            if words:
+                lines.append(' '.join(words))
+                words.clear()
+            lines.append(row)
+            continue
+        for word in row.strip().split(' '):
+            if not word:
+                continue
+            if words and journal_width(' '.join((*words, word))) > limit:
+                lines.append(' '.join(words))
+                words.clear()
+            words.append(word)
+    if words:
+        lines.append(' '.join(words))
+    # Keep a short last phrase together, preferably at a sentence
+    # boundary. Never pull words off a counter row or add another line.
+    for i in range(1, len(lines)):
+        left, right = lines[i - 1:i + 1]
+        if re.search(r'\d+/\d+', left + right) or journal_width(right) >= limit // 2:
+            continue
+        for match in reversed(list(re.finditer(r'[.!?] ', left))):
+            head = left[:match.end() - 1]
+            tail = left[match.end():] + ' ' + right
+            if journal_width(head) >= limit // 2 and journal_width(tail) <= limit:
+                left, right = head, tail
+                break
+        while journal_width(right) < limit // 4:
+            head, sep, word = left.rpartition(' ')
+            if not sep or head.endswith(('.', '!', '?')):
+                break
+            left, right = head, word + ' ' + right
+        lines[i - 1:i + 1] = left, right
+    if len(lines) > (2 if objective else 4) or any(journal_width(line) > limit for line in lines):
+        raise ValueError(f'Journal entry too long: {label} {lines}')
+    return '\n'.join(lines)
+
+
 def encode(text):
     result = bytearray()
     pos = 0
@@ -102,9 +175,9 @@ def format_message(table, label, text, language):
     if language == 'fr':
         text = re.sub(r' (?=[:?!»])|(?<=«) ', '\u00a0', text)
     if table.startswith('ChallengeMsg/'):
-        return encode('\n'.join(layout(text, 54)))
+        return encode(journal_text(label, text))
     if not label.isdecimal():
-        width = 46
+        width = 42 if table == 'EventFlowMsg/HeroesCall_Wake.msbt' else 46
         lines = layout(text, width)
         if len(lines) > 3:
             lines = layout(text.replace('\n', ' '), width)

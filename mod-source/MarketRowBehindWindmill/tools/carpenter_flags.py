@@ -75,7 +75,8 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         schedule_expressions=None, encounter_progress=(), transient_flags=(), transient_floats=(),
         saved_ints=(), defeat_counters=(), locations=(), independent_flags=(), transient_vectors=(),
         mirror_ids=(), late_upgrades=(), transient_ints=(), trailing_saved_flags=(), trailing_transient_flags=(),
-        final_saved_flags=(), final_transient_flags=(), append_saved_flags=(), append_flags=()):
+        final_saved_flags=(), final_transient_flags=(), append_saved_flags=(), append_flags=(), append_chests=(),
+        after_chest_flags=(), location_aliases=None):
     independent_flags = tuple(independent_flags)
     final_saved_flags = tuple(final_saved_flags)
     if data[:4] != b'BY\x00\x07':
@@ -211,6 +212,13 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
             if name not in later:
                 add_flag(key, 8)
             location_members.append(append_record(location_members[0], Hash=name_hash(location), Value=key))
+        # The map labels use the original visit bits, including on old saves.
+        # Append aliases after all existing members without allocating any Bools.
+        for scene, label in (location_aliases or {}).items():
+            if scene not in locations:
+                raise ValueError(f'No visit flag for location alias {scene}')
+            key = name_hash(f'IsVisitLocation.{scene}')
+            location_members.append(append_record(location_members[0], Hash=name_hash(label), Value=key))
         append_array(pointer, location_members)
     for name in independent_flags:
         add_flag(name_hash(name), 8)
@@ -218,7 +226,6 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         # Temple of Light spells survive ordinary departures and room resets.
         add_chest(chest_id, reset_type=8)
         add_flag(name_hash(name), 8)
-    append_array(member_pointer, members)
 
     saved_bools = len(records) - size
     def append_transient(name, donor):
@@ -245,12 +252,23 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
     for name in append_saved_flags:
         add_flag(name_hash(name), 8)
         saved_bools += 1
-    for name, donor in append_flags:
-        if donor is None:
-            add_flag(name_hash(name), 8)
-            saved_bools += 1
-        else:
-            append_transient(name, donor)
+
+    def append_group(group):
+        nonlocal saved_bools
+        for name, donor in group:
+            if donor is None:
+                add_flag(name_hash(name), 8)
+                saved_bools += 1
+            else:
+                append_transient(name, donor)
+
+    append_group(append_flags)
+    for chest_id, name in append_chests:
+        add_chest(chest_id)
+        add_flag(name_hash(name), 8)
+        saved_bools += 2
+    append_group(after_chest_flags)
+    append_array(member_pointer, members)
 
     # Preserve the stock Boolean record order and append the new flags.
     append_array(bool_pointer, list(records.values()))

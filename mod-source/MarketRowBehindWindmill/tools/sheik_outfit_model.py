@@ -1,4 +1,4 @@
-"""Fit the Sheik and child Zelda costumes to their respective player skeletons."""
+"""Fit Sheik and both Zelda costumes to their respective player skeletons."""
 
 import argparse
 from functools import lru_cache
@@ -14,6 +14,8 @@ from stock_models import read_model
 NAME = 'Armor_Adult_SheikOutfit'
 SHEIK_MODEL = 'Npc_Hylia_WU_Sheik'
 LINK_MODEL = 'Player_Adult'
+ADULT_ZELDA = 'Npc_Hylia_WU_Zelda_Adult'
+DUEL_NAME = 'Armor_Adult_DuelZelda'
 CHILD_NAME = 'Armor_Child_ZeldaOutfit'
 ZELDA_MODEL = 'Npc_Hylia_WU_Zelda_Child'
 CHILD_MODEL = 'Player_Child'
@@ -51,6 +53,8 @@ class ShapeVertices:
             if name in ('_p0', '_n0', '_t0', '_i0', '_i1', '_w0', '_w1'):
                 if name == '_p0' and fmt == 0x1805:
                     layout = '<3f'
+                elif name == '_p0' and fmt == 0x1505:
+                    layout = '<3e'
                 elif name in ('_n0', '_t0') and fmt == 0x0E02:
                     layout = '<I'
                 elif name[1] in 'iw' and fmt in BYTE_FORMATS:
@@ -154,15 +158,30 @@ def skin_plan(sheik, link, sheik_frames, link_frames):
     return target_bones, bakes
 
 
-def child_skin_plan(zelda, link, zelda_frames, link_frames):
+def zelda_skin_plan(zelda, link, zelda_frames, link_frames):
     source = {bone.name: index for index, bone in enumerate(zelda.bones)}
     target = {bone.name: index for index, bone in enumerate(link.bones)}
     head = link_frames[target['Head_2']] * inverse(zelda_frames[source['Head']])
     waist = link_frames[target['Waist']] * inverse(zelda_frames[source['Waist']])
+    adult = zelda.name == ADULT_ZELDA
+    if adult:
+        # Keep the open hem just clear of the floor. A rigid waist shift
+        # alone would put the dress 13 cm below Link's boots.
+        y = zelda_frames[source['Waist']].t[1]
+        height = (link_frames[target['Waist']].t[1] - .025) / y
+        dress = Xf([[1., 0., 0.], [0., height, 0.], [0., 0., 1.]], [0., .025, 0.])
     target_bones, bakes = [], []
     for index, bone in enumerate(zelda.bones):
         skirt = re.fullmatch(r'Ph_Skirt_(\d+)_(.+)', bone.name)
-        if skirt:
+        if adult and skirt:
+            # Zelda has seven rings, Link has four and two diagonals
+            # per quadrant. Use the outer diagonal nearest the side seam.
+            segment = (1, 2, 3, 3, 4, 4, 4)[int(skirt[1]) - 1]
+            side = re.sub(r'^(Front|Back)_([LR])$', r'\1_B_\2', skirt[2])
+            name, bake = f'Ph_SkirtAdult_{segment}_{side}', dress
+        elif adult and bone.name.startswith('Ph_Belt'):
+            name, bake = 'Waist', waist
+        elif skirt:
             segment = min(int(skirt[1]), 4)
             suffix = '_1' if segment == 3 else ''
             candidate = f'Ph_Skirt_{segment}_{skirt[2]}{suffix}'
@@ -329,12 +348,6 @@ def model_from(raw, expected):
 
 
 # Linear RGB for the suit's cloth scattering. Normal uses the unmodified model.
-TUNIC_COLORS = {NAME + '_Goron': (1., .005, .36), NAME + '_Zora': (.005, .95, 1.)}
-# Royal crimson (#8B102A) and deep royal blue (#17328B), converted from sRGB to linear RGB.
-TRIM_COLORS = {NAME + '_Goron': (.258183, .005182, .023153), NAME + '_Zora': (.008568, .031896, .258183)}
-# The Zora shoulder caps and their leather underlayer use the same sapphire tint.
-LEATHER_COLORS = {NAME + '_Goron': (.85, .018, .055), NAME + '_Zora': (.025, .14, .95)}
-METAL_COLORS = {NAME + '_Goron': (1., .055, .09), NAME + '_Zora': LEATHER_COLORS[NAME + '_Zora']}
 # Keys from Shader/ExternalBinaryString.bfres.zs for this game build.
 CLOTH_COLOR = 0x68E131E72BCD91AD  # ns_param_color0
 CLOTH_BLEND = 0xE647277D46E8C1D8  # ns_param_color1
@@ -343,8 +356,8 @@ SCATTER_DISTANCE = 0xC32C09050B3BC32A  # ns_soft_diffuse_scatter_distance
 SCATTER_COEFF = 0xCDEF843527E773D5  # ns_soft_diffuse_scatter_coeff
 
 
-def tint_suit(raw, name, color):
-    """Use Sheik's own cloth color expression on the suit and armor."""
+def tint_suit(raw, name, colors):
+    """Use Sheik's cloth color expression on the suit and leather only."""
     model = model_from(raw, NAME)
     f = model.f
     materials = f.u64(model.off + 0x38)
@@ -352,9 +365,9 @@ def tint_suit(raw, name, color):
     def shader(material):
         return f.u64(materials + model.material_names.index(material) * bfres.MATERIAL_SIZE + 0x10)
 
-    info, leather, metal, donor = map(shader, ('Mt_Body', 'Mt_Leather', 'Mt_Metal', 'Mt_Fabric'))
-    if not f.u64(info) == f.u64(leather) == f.u64(metal) == f.u64(donor):
-        raise ValueError('Sheik suit, armor and fabric shader reflections differ')
+    info, leather, donor = map(shader, ('Mt_Body', 'Mt_Leather', 'Mt_Fabric'))
+    if not f.u64(info) == f.u64(leather) == f.u64(donor):
+        raise ValueError('Sheik suit, leather and fabric shader reflections differ')
 
     # The unmodified suit shader samples albedo directly and ignores color0.
     # Take just the options for the fabric's soft diffuse color expression.
@@ -380,12 +393,9 @@ def tint_suit(raw, name, color):
     values = f.alloc(struct.pack(f'<{len(choices)}Q', *choices))
     f.add_reloc(values, 1, len(choices), 0)
     # Model.Product.110 has opaque variants for five and eight weights.
-    # The four-weight shoulder caps share Mt_Metal with the buckle and
-    # greaves. Use its alpha-enabled variant, which skips the metalness map.
     opaque = f.alloc(struct.pack('<Q', bits & ~alpha))
-    cutout = f.alloc(struct.pack('<Q', bits | alpha))
-    for target, toggles in ((info, opaque), (leather, opaque), (metal, cutout)):
-        struct.pack_into('<3Q', f.data, target + 0x28, toggles, values, f.u64(donor + 0x38))
+    for target in (info, leather):
+        struct.pack_into('<3Q', f.data, target + 0x28, opaque, values, f.u64(donor + 0x38))
         struct.pack_into('<HH', f.data, target + 0x46, flags, total)
 
     def parameter(material, key, *components):
@@ -398,18 +408,10 @@ def tint_suit(raw, name, color):
     # The fabric expression blends the texture with color1 using its alpha.
     # Leaving that input white dilutes the hue from the color0 scatter path.
     strength = .95
-    for material, tint in (('Mt_Body', color), ('Mt_Leather', LEATHER_COLORS[name]), ('Mt_Metal', METAL_COLORS[name])):
+    for material, tint in colors.items():
         parameter(material, CLOTH_COLOR, *tint)
         parameter(material, CLOTH_BLEND, *tint, strength)
         parameter(material, CLOTH_MIX, strength)
-        parameter(material, SCATTER_DISTANCE, .55)
-        parameter(material, SCATTER_COEFF, 2.)
-
-    # The head wrap uses color0 for scattering and the shoulder trim uses
-    # color1. Preserve both materials' alpha, mix, and original shader options.
-    for material in ('Mt_Fabric', 'Mt_Fabric_Fur'):
-        parameter(material, CLOTH_COLOR, *TRIM_COLORS[name])
-        parameter(material, CLOTH_BLEND, *TRIM_COLORS[name])
         parameter(material, SCATTER_DISTANCE, .55)
         parameter(material, SCATTER_COEFF, 2.)
 
@@ -476,13 +478,21 @@ def validate(raw, sheik, link, *, name=NAME):
             raise ValueError(f'{shape.name}: remapped vertex skinning differs from the declared bone palette')
 
 
+def build_duel_outfit(raw_model):
+    outfit = model_from(read_model(raw_model, f'{ADULT_ZELDA}.{ADULT_ZELDA}.bfres'), ADULT_ZELDA)
+    link = model_from(read_model(raw_model, f'{LINK_MODEL}.{LINK_MODEL}.bfres'), LINK_MODEL)
+    raw, low, high = build(outfit, link, name=DUEL_NAME, plan=zelda_skin_plan)
+    validate(raw, outfit, link, name=DUEL_NAME)
+    return raw, low, high
+
+
 def build_outfit(raw_model, *, child=False):
     costume = ZELDA_MODEL if child else SHEIK_MODEL
     player = CHILD_MODEL if child else LINK_MODEL
     name = CHILD_NAME if child else NAME
     outfit = model_from(read_model(raw_model, f'{costume}.{costume}.bfres'), costume)
     link = model_from(read_model(raw_model, f'{player}.{player}.bfres'), player)
-    raw, low, high = build(outfit, link, name=name, plan=child_skin_plan if child else skin_plan)
+    raw, low, high = build(outfit, link, name=name, plan=zelda_skin_plan if child else skin_plan)
     validate(raw, outfit, link, name=name)
     return raw, low, high
 

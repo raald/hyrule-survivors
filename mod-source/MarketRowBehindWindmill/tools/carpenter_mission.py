@@ -9,8 +9,6 @@ SAVE_STEP_DONOR = 'MiniGame_Fishing'
 SAVE_EXPR_DONOR = 'SageOfShadow'
 NOT_STARTED, READY, COMPLETE = 'NotReady', 'Ready', 'Complete'
 START = 'Step01'
-PRICE = 500
-WALLET = 'PlayerStatus.CurrentRupee'
 LAKE_BANC = 'HyruleField_Adult'
 LAKE_START = 'LakeHyliaHousing_CarpenterBuildStart'
 LAKE_LANDING = (-81., 133.65, 423.)
@@ -129,8 +127,8 @@ MISSIONS = {
 
 def registered_journals():
     from kings_second_helping import JOURNAL
-
-    return (*MISSIONS.values(), JOURNAL)
+    import heroes_call
+    return (*MISSIONS.values(), JOURNAL, heroes_call.JOURNAL)
 
 
 def row_id(name):
@@ -181,13 +179,15 @@ def package(resource, raw, api, *, bootup_updates=None):
     stock_registry = raw(REGISTRY)
     registry = api.byml.loads(stock_registry)
     donor, = [row for row in registry if row['__RowId'] == row_id('SubEvent_GetMelodySun')]
+    main, = [row['Category'] for row in registry if row['__RowId'] == row_id('AllSage')]
     ready, active = donor['Steps']
     for journal in registered_journals():
         # Scripted stages advance through events and have no automatic gate.
         steps = [dict(active, Name=stage.step,
                       ForceProgressGameData=journal.gate(stage) if stage.requirements and not stage.notify else '')
                  for stage in journal.stages]
-        registry.append(dict(donor, __RowId=row_id(journal.name), Steps=[ready, *steps]))
+        category = donor['Category'] if journal.carpenter else main
+        registry.append(dict(donor, __RowId=row_id(journal.name), Category=category, Steps=[ready, *steps]))
     registry.sort(key=lambda row: row['__RowId'])
 
     stock_pack = raw(BOOTUP)

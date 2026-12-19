@@ -482,6 +482,8 @@ def build(config, maps, tables, starts, registry, resource, raw, scene_path, ban
         placement = spawn(static, 'EventRequestActor', request, position)
         static['Actors'][-1]['Dynamic'] = {'RequestEventName': talk.event_name(flow)}
         references.append((request, placement))
+    import heroes_call
+    heroes_call.place_light(static, [x, FLOOR_Y + 1.35, z], used, srts, api)
     center = [px, position[1], pz]
     spawn(static, story.FAIRY_NOTE, story.FAIRY_NOTE, center)
     fairies = place_fairies(spawn, static, center, maps, tables, resource, raw, api)

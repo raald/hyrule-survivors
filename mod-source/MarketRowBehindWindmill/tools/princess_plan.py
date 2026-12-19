@@ -10,10 +10,13 @@ import outfit_state as outfit
 import pedestal_quest as quest
 import pond_prize
 import pond_round
+import shelter_replay
 import waystone_travel as travel
 
 TAG = 'HyruleCastle_PrincessPlan_'
 BEGUN, LESSON, READY = (TAG + part for part in ('Started', 'ImpasLesson', 'TimeTravelReady'))
+# Independent of the replayable dinner flags. Append at the end of the save table.
+FINISHED_ONCE = TAG + 'FinishedOnce'
 IMPA = TAG + 'Impa'
 AT_HOME = TAG + 'ImpaAtHome'
 MODEL = 'Dm_Npc_Hylia_Impa_Adult'
@@ -156,7 +159,7 @@ CLEANSED = {
     'Cleansed3': 'Three fountains cleansed.\nReturn to Impa.',
 }
 CARD_TEXT = {
-    'Link': 'Thank you for coming, Link. But what I have to say is for Sheik. She’ll be outside. Would you send her in?',
+    'Link': 'Thank you for coming, Link. But what I have to say is for Sheik. Would you ask her to come over?',
     'First1': 'I know that look. You have a plan, child. So do I. Do you remember the lullaby we used to hum together?',
     'First2': 'One spring feeds the river beyond Zora’s Domain. Another lies across the wasteland, at the Desert Colossus.',
     'First3': 'For the third, look high above Kakariko, on Death Mountain’s windy summit.',
@@ -173,14 +176,16 @@ CARD_TEXT = {
     'Missing5': 'Just the Desert Colossus now. Mind the sand in your boots.',
     'Missing6': 'Follow the river to its source, beyond Zora’s Domain. That’s the last one.',
     'Learn1': 'Look at your hands. When you used to hum yourself to sleep, I could see that light under your door.',
-    'Learn2': 'Go upstairs to my bed. Think of a morning at the castle. Let the light carry you back to that day.',
+    'Learn2': 'Rest in the bed inside our tent. Think of a morning at the castle. Let the light carry you back to that day.',
     'Learn3': 'You needn’t tell me what you mean to do. But you can come home whenever you need to.',
-    'Ready': 'My bed is still upstairs. When you’re ready, let the light take you back.',
+    'Ready': 'The bed in our tent is ready. When you’re ready, let the light take you back.',
+    'RematchLink': 'Link, Zelda is waiting outside the tent. Speak to her when you’re ready to face Ganondorf again.',
+    'RematchSheik': 'You’ve done all you can in the past, Zelda. Go to Link. Tell him how you’ll bring him back to the Temple of Light.',
     'Returned': 'There’s still tea in the pot, if you’d like some.',
 }
-BED_HINT = 'Sheik can feel a little warmth here.\nImpa is downstairs.'
+BED_HINT = 'Sheik can feel a little warmth here.\nImpa is outside the tent.'
 BED_TRIALS = 'Sheik still needs the light of\nall three fountains.'
-BED_RETURN = 'Sheik should speak to Impa downstairs.'
+BED_RETURN = 'Speak to Impa by the tent as Sheik.'
 
 
 def stages():
@@ -188,43 +193,35 @@ def stages():
     from textwrap import fill
 
     yield Stage(MEET, 'Speak to Impa as Sheik.',
-                fill('Find Impa downstairs in her house in Kakariko. Link and Sheik can switch places outside.', 44), (), '')
+                fill('Find Impa at the tent in Mirage Sea. You can switch places with Link there.', 44), (), '')
     details = ('Impa needs the light of the springs at Zora’s Fountain, the Desert Colossus '
                'and Death Mountain’s windy summit.')
     for i, objective in enumerate(('Visit the three springs.', 'Visit the two remaining springs.',
                                    'Visit the last spring.')):
         yield Stage(SCORE[i], objective, f'Fountains cleansed · {i}/3\n' + fill(details, 44), (), '')
     yield Stage(SCORE[3], 'Bring the light to Impa.',
-                'Fountains cleansed · 3/3\n' + fill('Sheik carries the light of all three springs. Return to Impa in Kakariko.', 44), (), '')
+                'Fountains cleansed · 3/3\n' + fill('Sheik carries the light of all three springs. Return to Impa at the tent in Mirage Sea.', 44), (), '')
     yield Stage(TRAVEL, 'Travel back to Hyrule Castle.',
-                fill('Impa showed Sheik how to reach the past. Rest in the upstairs bed in Impa’s house in Kakariko.', 44), (), '')
+                fill('Impa showed Sheik how to reach the past. Play the Song of Time to reach Mirage Sea. '
+                     'Rest in the tent as Sheik.', 44), (), '')
 
 
 def messages():
     from textwrap import fill
 
     impa = {key: fill(text, width=43, break_long_words=False) for key, text in CARD_TEXT.items()}
-    knife = {
-        'Start': 'Start A Princess’s Plan as Sheik?',
-        'Restart': 'Restart A Princess’s Plan as Sheik?\nThis resets its Threads of Time entry\nand all fountain and castle progress.',
-        '0001': 'Yes.', '0002': 'No.',
-        'Replay': 'Restart A Princess’s Plan?\nThis resets the quest log. Choose where\nto begin again.',
-        '0003': 'From the beginning.', '0004': 'Castle · Day 2.', '0005': 'Cancel.',
-    }
-    return {IMPA: impa, KNIFE_CHECK: knife, **{trial.result: CLEANSED for trial in TRIALS}}
+    return {IMPA: impa, KNIFE_CHECK: shelter_replay.PAGES, **{trial.result: CLEANSED for trial in TRIALS}}
 
 
 def expressions():
     from kings_second_helping import DONE
-    from mansion_garden_epilogue import COMPLETE
 
     def read(key):
         return (0, flags.name_hash(key))
 
     hero = read(outfit.ACTIVE)  # Sheik and her younger self share the outfit state.
     return {
-        # The knife can open this quest before the garden fight.
-        AT_HOME: [read(COMPLETE), read(DONE), (4,), read(BEGUN), (4,), read(SHORTCUT), (4,)],
+        AT_HOME: [read(DONE)],
         LINK_PAD: [hero, (5,), read(STOCK_SONG_DISABLED), (5,), (3,)],
         **{trial.available: [hero, read(LESSON), (3,), read(trial.clear), (5,), (3,)]
            for trial in TRIALS},
@@ -247,10 +244,30 @@ def log(event, step, following=None, *, marker=''):
                         progress_params(JOURNAL, step), following)
 
 
-def begin(event, following, *, prefix=''):
-    from kings_second_helping import DONE, STARTED, flag, set_flag
+def at_objective(event, name, steps, yes, no):
+    from kings_second_helping import JOURNAL
 
-    entry = set_flag(event, prefix + 'StartPrincessPlan', BEGUN, log(event, MEET, following, marker=prefix))
+    for step in reversed(steps):
+        no = event.switch(name + step, 'GameDataActor', 'EventQueryIsGameDataEnum', {0: yes, 1: no},
+                          {'GameDataName': JOURNAL.step_flag, 'Value': step, 'Index': -1})
+    return no
+
+
+def restore_lesson(event, following):
+    # The original quest could reach the bed before the shelter and its
+    # flags existed. Never infer a completed trial from the earlier steps.
+    repair = shelter_replay.ensure_flags(event, 'RestoreImpasLesson',
+                                         {BEGUN: True, LESSON: True, READY: True}, following)
+    begun = shelter_replay.ensure_flags(event, 'RestorePlan', {BEGUN: True}, following)
+    earlier = at_objective(event, 'Restore', (MEET, *SCORE), begun, following)
+    return at_objective(event, 'Restore', (TRAVEL,), repair, earlier)
+
+
+def begin(event, following, *, prefix=''):
+    from kings_second_helping import DONE, STARTED, JOURNAL, flag
+
+    objective = checked_step(event, prefix + 'MeetImpa', JOURNAL, MEET, following, notify=True)
+    entry = shelter_replay.ensure_flags(event, prefix + 'StartPrincessPlan', {BEGUN: True}, objective)
     entry = flag(event, prefix + 'HasPrincessPlan', BEGUN, following, entry)
     entry = flag(event, prefix + 'CastleVisitAlreadyStarted', STARTED, following, entry)
     return flag(event, prefix + 'FeastAlreadyFinished', DONE, following, entry)
@@ -272,8 +289,45 @@ def require_clears(event, name, yes, no):
     return yes
 
 
+def verify_step(event, name, journal, step, following):
+    from light_temple import wait
+
+    # Read the saved step after the challenge system has had a chance to
+    # commit. Bound the fallback so a failed update cannot strand a fade.
+    params = {'GameDataName': journal.step_flag, 'Index': -1, 'Value': step}
+    repair = event.action(name + 'Repair', 'GameDataActor', 'EventTriggerSetGameDataEnum',
+                          params, wait(event, name + 'CommitRepair', 2, following))
+    check = event.switch(name + 'Committed', 'GameDataActor', 'EventQueryIsGameDataEnum',
+                         {0: following, 1: repair}, params)
+    return wait(event, name + 'Settle', 2, check)
+
+
+def checked_step(event, name, journal, step, following, *, notify=False):
+    from carpenter_mission import progress_params
+
+    params = progress_params(journal, step) | {'IsWaitEnd': True, 'IsIgnoreCompletedChallenge': True,
+                                               'IsIgnoreChallengeProgressUI': not notify}
+    return event.action(name + 'Progress', 'ChallengeSystemActor', 'EventExecuteProgressChallengeStep',
+                        params, verify_step(event, name, journal, step, following))
+
+
+def rewind_journal(event, journal, target, prefix=''):
+    import carpenter_mission as mission
+
+    # Roll back through the native system, then hide the journal until
+    # the checkpoint or a fresh handoff gives it a new objective.
+    clear = verify_step(event, prefix + 'Rewind', journal, mission.NOT_STARTED, target)
+    rollback = event.action(prefix + 'ReopenJournal', 'ChallengeSystemActor', 'EventExecuteRollbackChallengeStep',
+                            {'ChallengeName': journal.name, 'ChallengeStep': mission.READY,
+                             'IsIgnoreChallengeProgressUI': True, 'IsIgnoreCompletedChallenge': True,
+                             'IsWaitEnd': True}, clear)
+    return event.switch(prefix + 'HasNoPreviousStep', 'GameDataActor', 'EventQueryIsGameDataEnum',
+                        {0: target, 1: rollback},
+                        {'GameDataName': journal.step_flag, 'Index': -1, 'Value': mission.NOT_STARTED})
+
+
 def reset_story(event, quest):
-    """Clear the story and its journal before either replay destination."""
+    """Clear the story and its journal before applying checkpoint progress."""
     import kings_second_helping as q
     import navi_balloon as navi
 
@@ -285,25 +339,18 @@ def reset_story(event, quest):
     for i, key in enumerate((q.bedroom.UNLOCKED, LESSON, READY, *(trial.clear for trial in TRIALS))):
         quest = q.set_flag(event, f'ReplayFountains{i}', key, quest, value=False)
 
-    # Allow the quest to start on a save that has never been through the garden.
-    target = q.set_flag(event, 'BeginPrincessPlan', BEGUN, quest)
-    # Leave existing entries at the registered Ready step across the reload.
-    # NotReady hides the entry without reopening the live challenge.
-    clear = event.action('ResetQuestToReady', 'GameDataActor', 'EventTriggerSetGameDataEnum',
-                         {'GameDataName': q.JOURNAL.step_flag, 'Index': -1, 'Value': q.mission.READY}, target)
-    rollback = event.action('ReopenPrincessPlan', 'ChallengeSystemActor', 'EventExecuteRollbackChallengeStep',
-                            {'ChallengeName': q.JOURNAL.name, 'ChallengeStep': q.mission.READY,
-                             'IsIgnoreChallengeProgressUI': True, 'IsIgnoreCompletedChallenge': True,
-                             'IsWaitEnd': True}, clear)
-    target = event.switch('HasNoPreviousStep', 'GameDataActor', 'EventQueryIsGameDataEnum',
-                          {0: target, 1: rollback},
-                          {'GameDataName': q.JOURNAL.step_flag, 'Index': -1, 'Value': q.mission.NOT_STARTED})
+    # Only the Day 2 restart credits the prologue after both journals rewind.
+    target = q.set_flag(event, 'ClearPrincessPlan', BEGUN, quest, value=False)
+    target = rewind_journal(event, q.JOURNAL, target)
     # Only this story owns these flags. Never reset shared enemy totals,
     # garden completion, the current village variant, or unrelated hints.
     keep = {q.STARTED, SHORTCUT, q.bedroom.UNLOCKED, *SAVED, q.dreams.COMBAT_ACTIVE}
     flags = [key for key in q.SAVED_FLAGS if key not in keep]
     flags.extend((*TRANSIENT, q.bed_glow.PRESENTING, q.dreams.COMBAT_REVEAL, q.bedroom.READY))
-    flags.extend(navi.read_flag(key) for key in (*navi.CASTLE_LINES, navi.CASTLE_NIGHTMARE, navi.CASTLE_ALERT))
+    # A previous run may have missed the hint. Suppress stale requests
+    # until the next homecoming has finished and clears the read bit.
+    target = q.set_flag(event, 'DeferFutureHint', navi.read_flag(navi.FUTURE), target)
+    flags.extend(navi.read_flag(key) for key in navi.CASTLE_HINTS)
     for i, key in enumerate(flags):
         target = q.set_flag(event, f'ClearCastle{i}', key, target, value=False)
     for i, binding in enumerate(q.dreams.SKELETON_ACTORS):
@@ -313,63 +360,12 @@ def reset_story(event, quest):
     return q.time_transition(event, 'Restart', target)
 
 
-def replay_castle(event):
-    """Recreate the first bedroom wake, skipping only Impa and the springs."""
-    import kings_second_helping as q
-    from light_temple import wait
-
-    wake = pond_round.change_scene(event, 'ReplayCastle', q.VISITS['A'][0], q.bedroom.WAKE,
-                                   boot=talk.event_name(CASTLE_REPLAY), fade_out=False)
-    child = q.set_flag(event, 'ReplayChildEra', travel.ERA, wait(event, 'CommitChildEra', 2, wake))
-    child = q.set_flag(event, 'ReplayAsZelda', outfit.ACTIVE, child)
-    as_sheik = outfit.clear_departing_costume(event, 'LeaveAsSheik', is_child=False, following=child)
-    target = q.flag(event, 'AlreadyInDisguise', outfit.ACTIVE, as_sheik,
-                    outfit.remember_adult_tunic(event, 'BeforeReplay', child))
-    for i, key in enumerate((q.bedroom.UNLOCKED, LESSON, READY, *(trial.clear for trial in TRIALS))):
-        target = q.set_flag(event, f'CreditPrologue{i}', key, target)
-    return target
-
-
-def configure_knife(chart):
-    from evfl.util import make_index
-    import kings_second_helping as q
-
-    pond_round.system_speaker(chart)
-    event = travel.EventGraph(chart)
-    start, restart, replay = chart.events
-    # STARTED is preserved by reset_story and selects the post-reset route.
-    village = q.to_kakariko(event, boot=KNIFE_ARRIVAL, from_adult=True)
-    route = q.flag(event, 'ReplayAtCastle', q.STARTED, replay_castle(event), village)
-    reset = q.set_flag(event, 'UnlockTheHandoff', SHORTCUT, reset_story(event, route))
-    accept = q.set_flag(event, 'StartBeforeTheCastle', q.STARTED, reset, value=False)
-    castle = q.set_flag(event, 'StartAtTheCastle', q.STARTED, reset)
-    pond_round.choice(replay, event, {0: accept, 1: castle}, labels=(3, 4, 5), default=2, name='ReplayFrom')
-    for card in (start, restart):
-        pond_round.choice(card, event, {0: accept}, default=1, name='Confirm' + card.name)
-    # A migrated save can have a journal entry but no story flags.
-    prompt = event.switch('NoJournalEntry', 'GameDataActor', 'EventQueryIsGameDataEnum',
-                          {0: start, 1: restart},
-                          {'GameDataName': q.JOURNAL.step_flag, 'Index': -1, 'Value': q.mission.NOT_STARTED})
-    prompt = q.flag(event, 'FountainProgress', BEGUN, restart, prompt)
-    prompt = q.flag(event, 'CastleProgress', q.STARTED, restart, prompt)
-    chart.entry_points[0].main_event = make_index(q.flag(event, 'FinishedQuest', q.DONE, replay, prompt))
-
-
+# Keep both legacy arrival events for saves that already reserved one.
 def restore_objective(event, step, following):
     """Reopen Threads of Time after the scene loads and verify the new step."""
-    from carpenter_mission import progress_params
     from kings_second_helping import JOURNAL
-    from light_temple import wait
 
-    # Check the completion enum after two frames, before revealing the new scene.
-    first = {'GameDataName': JOURNAL.step_flag, 'Index': -1, 'Value': step}
-    repair = event.action('RestoreFirstObjective', 'GameDataActor', 'EventTriggerSetGameDataEnum',
-                          first, wait(event, 'CommitFirstObjective', 2, following))
-    verify = event.switch('FirstObjectiveActive', 'GameDataActor', 'EventQueryIsGameDataEnum',
-                          {0: following, 1: repair}, first)
-    return event.action('RestartQuest', 'ChallengeSystemActor', 'EventExecuteProgressChallengeStep',
-                        progress_params(JOURNAL, step) | {'IsWaitEnd': True, 'IsIgnoreCompletedChallenge': True},
-                        wait(event, 'CommitJournalRestart', 2, verify))
+    return checked_step(event, 'RestartQuest', JOURNAL, step, following)
 
 
 def restart_castle_journal(event, reveal):
@@ -379,15 +375,10 @@ def restart_castle_journal(event, reveal):
 
 
 def restart_journal(event, reveal):
-    from light_temple_realm_story import bind_nearest
-
-    # A same-village reload can retain the solid actor from the epilogue.
-    bind_nearest(event, IMPA)
+    # The replay cleared DONE. Impa is already back at the shelter, so
+    # binding a village actor here would stall the journal restart.
     save = event.action('SaveAtImpasBed', 'GameSystemActor', 'EventTriggerRequestAutoSave', {}, reveal)
-    restart = restore_objective(event, MEET, save)
-    ghost = event.action('RestoreImpasSpirit', IMPA, 'EventTriggerSetModelAlpha', {'Alpha': OPACITY}, restart)
-    return event.action('LoadImpasHouse', 'GameSystemActor', 'EventTraverseAroundAndWaitCreateActor',
-                        {'IsFastLoad': True, 'IsWaitEnd': True}, ghost)
+    return restore_objective(event, MEET, save)
 
 
 def configure_impa(chart):
@@ -398,7 +389,8 @@ def configure_impa(chart):
     talk.name_dialogue(chart, 'Npc_Hylia_Impa_Child')
     event = travel.EventGraph(chart)
     cards = dict(zip(CARD_TEXT, chart.events, strict=True))
-    for label in ('Link', 'Waiting', 'Ready', 'Returned', *(f'Missing{i}' for i in range(1, 7))):
+    for label in ('Link', 'Waiting', 'Ready', 'Returned', 'RematchLink', 'RematchSheik',
+                  *(f'Missing{i}' for i in range(1, 7))):
         link(cards[label])
     lesson = set_flag(event, 'StartTheFountainTrials', LESSON, log(event, SCORE[0], save(event, 'SaveImpasLesson')))
     grant = set_flag(event, 'LearnToTravelThroughTime', READY,
@@ -426,7 +418,9 @@ def configure_impa(chart):
     work = flag(event, 'HeardTheLesson', LESSON, work, cards['First1'])
     entry = adult_sheik(event, 'WhoIsAtImpasHouse', work, cards['Link'])
     entry = flag(event, 'AlreadyReturnedFromTheFeast', DONE, cards['Returned'], entry)
-    chart.entry_points[0].main_event = make_index(begin(event, entry))
+    import heroes_call
+    reunion = flag(event, 'ImpasAdvice', outfit.ACTIVE, cards['RematchSheik'], cards['RematchLink'])
+    chart.entry_points[0].main_event = make_index(heroes_call.at_reunion(event, reunion, begin(event, entry)))
 
 
 def after_guardians(event, trial, cleared):
@@ -671,8 +665,6 @@ def configure_wallmaster_return(chart):
 def compile_assets(romfs, destination):
     import build_row as api
     from adult_world import scene_path
-    from kings_second_helping import DONE
-    from light_temple_echo import Graph
     from mansion_garden_sages import spirit_graph
     from pond_playarea import compile_door
 
@@ -682,18 +674,12 @@ def compile_assets(romfs, destination):
         return api.zsmod.unzs((romfs / path).read_bytes(), dictionaries)[0]
 
     talk.compile_assets(WALLMASTER_RETURN, destination, '', (), configure=configure_wallmaster_return)
-    compile_door(KNIFE_CHECK, destination, ('Start', 'Restart', 'Replay'), configure_knife, check=True)
+    compile_door(KNIFE_CHECK, destination, shelter_replay.CARDS, shelter_replay.configure, check=True)
     (destination / Path(talk.flow_path(CASTLE_REPLAY)).name).write_bytes(
         outfit.arrival_flow(CASTLE_REPLAY, outfit.dress_child, before_reveal=restart_castle_journal))
     (destination / Path(talk.flow_path(KNIFE_ARRIVAL)).name).write_bytes(
         outfit.arrival_flow(KNIFE_ARRIVAL, outfit.dress_adult, before_reveal=restart_journal))
     spirit = spirit_graph(IMPA, IMPA_IDLE, opacity=OPACITY)
-    graph = Graph(spirit, api.zstool.Sarc(raw('Pack/AI.Global.Product.111.pack.zs')))
-    # After the feast, enter the ordinary idle without applying either
-    # spirit rendering command. Talk stays on the parallel branch.
-    # Re-evaluate DONE even during the looping idle when the knife resets it.
-    idle = graph.select(graph.read(DONE), graph.nodes[4], graph.nodes[1])
-    graph.nodes[0]['Plugs']['Child'][0]['Node Index'] = idle['Node Index']
     talk.compile_assets(IMPA, destination, talk.message_file(IMPA), tuple(CARD_TEXT),
                         configure=configure_impa, interaction=spirit)
     for trial in TRIALS:
@@ -809,7 +795,7 @@ def add(village, lake, shared, resource, raw, scene_path, api):
         check = place(scene, KNIFE_CHECK, f'{area}/{KNIFE_CHECK}', front, [0., heading, 0.], [1.] * 3, used, srts, api)
         village['maps'][path] = api.byml.dumps(scene)
         resource.need(path, resource.get(path) + max(0, len(village['maps'][path]) - len(old)) + 8192)
-        homes[area] = dict(entry, actor=IMPA, donor=MODEL, opacity=OPACITY, homecoming_opacity=1.,
+        homes[area] = dict(entry, actor=IMPA, donor=MODEL, opacity=OPACITY, homecoming_opacity=OPACITY,
                            knife=dict(blade, **metadata, table=props['Hash']), check=dict(check, actor=KNIFE_CHECK))
     village['report']['princess_plan_impa'] = homes
 

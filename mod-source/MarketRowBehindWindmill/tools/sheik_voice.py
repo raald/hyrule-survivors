@@ -1,4 +1,4 @@
-"""Stop stock melee grunts continuously on the live alternate-outfit player."""
+"""Suppress selected player voice cues while a matching costume is worn."""
 
 import character_talk as talk
 import sheik_blade
@@ -18,8 +18,14 @@ SWING_CUES = tuple(f'{family}_{size}_{i:02d}'
 # Charged releases are a player cue, unlike the usual weapon-side whoosh.
 ZELDA_SPIN_CUES = ('RotationCut_ChargeNoMP', 'RotationCut_Charge', 'RotationCut_ChargeFull')
 
+# Adult Zelda uses Link's dodge animations. Kill only their exertion cues,
+# leaving impacts, landing sounds, damage and the other costumes alone.
+ADULT_HOP_CUES = tuple(f'{family}_{i:02d}' for family, count in (
+    ('SideStep', 4), ('BackFlip', 3), ('RollAttack', 4), ('Jump_S', 4), ('Jump_B', 4))
+    for i in range(1, count + 1))
 
-def observer(graph, outfits, zelda_outfit, load_flags):
+
+def observer(graph, outfits, zelda_outfit, duel_worn, load_flags):
     """Cancel the emitted SLink keys without suppressing a whole voice bank."""
     # Its inputs and properties match the stock Common.event.root SLink
     # fade-by-key action. IsKill requests immediate stop, not a fade-out.
@@ -49,10 +55,13 @@ def observer(graph, outfits, zelda_outfit, load_flags):
     head, torso = model_slot(0), model_slot(1)
     silent_spin = graph.parallel(*(stop(key) for key in ZELDA_SPIN_CUES))
     spin_magic = sheik_blade.with_blade_selected(graph, silent_spin, idle)
-    zelda = graph.select(sheik_blade.actor_is(graph, head, zelda_outfit), graph.parallel(cancel, spin_magic), idle)
+    magic = graph.parallel(cancel, spin_magic)
+    zelda = graph.select(sheik_blade.actor_is(graph, head, zelda_outfit), magic, idle)
     sheik = idle
     for outfit in outfits:
         sheik = graph.select(sheik_blade.actor_is(graph, torso, outfit), cancel, sheik)
+    adult_magic = graph.parallel(magic, *(stop(key) for key in ADULT_HOP_CUES))
+    sheik = graph.select(duel_worn, adult_magic, sheik)
     player_child = graph.native(sheik_blade.PLAYER, 'QueryIsPlayerChild')
     branch = graph.select(graph.read(travel.ERA), graph.select(player_child, zelda, idle),
                           graph.select(player_child, idle, sheik))

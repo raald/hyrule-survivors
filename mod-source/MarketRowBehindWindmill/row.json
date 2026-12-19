@@ -225,7 +225,7 @@
     },
     "B": {
       "scenes": ["KakarikoVillage_Adult", "KakarikoVillage_Adult_Alternative"], "age": "adult",
-      "transform": [-10.55, 86.17, 43.4, 90.0]
+      "transform": [-10.80, 86.17, 43.4, 90.0]
     }
   },
   "well_return_pad": [-7.55, 85.194, 45.25],

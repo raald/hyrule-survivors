@@ -18,7 +18,7 @@ SLOTS.update(dict(zip(('call_bottom_x', 'call_bottom_y', 'call_bottom_z', 'call_
 TEMPLATE_SHA256 = 'afc9113e5d036c2d7847d3a8a7a2b1aedb7cef70f081b82d2a3f6e77b883e890'
 
 
-def graph(*, cycle_pause_frames=None, cycle_axis='Y', cycle_body='Body', one_way_flag=None):
+def graph(*, cycle_pause_frames=None, cycle_axis='Y', cycle_body='Body', one_way_flag=None, steering=None):
     """Build the boarding lift or a platform that cycles along one axis.
 
     The task/gate simultaneous pattern follows native UpDownLiftMove nodes
@@ -79,9 +79,10 @@ def graph(*, cycle_pause_frames=None, cycle_axis='Y', cycle_body='Body', one_way
                        props={'Int': [value('CheckLayerHitMaskEntity', 22), value('CheckLayerHitMasksensor', 0),
                                       value('NormalTargetMode', 0)], 'Bool': [value('OutputOnlyOnEnter', False)]},
                        queries=[body])
-        clear = node('UserDefined', 'QueryInvertBool', inputs={'Bool': [inp('Bool', False, contact)]},
-                     outputs={'Bool': [{'Name': 'Bool', 'Is Output': True}]}, queries=[contact],
-                     props={'Bool': [value('OutputOnlyOnEnter', False)]})
+        if steering is None:
+            clear = node('UserDefined', 'QueryInvertBool', inputs={'Bool': [inp('Bool', False, contact)]},
+                         outputs={'Bool': [{'Name': 'Bool', 'Is Output': True}]}, queries=[contact],
+                         props={'Bool': [value('OutputOnlyOnEnter', False)]})
         player = node('UserDefined', 'QueryDungeonGetPlayerPos',
                       outputs={'Vector3F': [{'Name': 'Position', 'Is Output': True}, {'Name': 'Speed', 'Is Output': False}],
                                'Pointer': [{'Name': 'Rot', 'Classname': 'const sead::Matrix33f', 'Is Output': False}]},
@@ -132,6 +133,13 @@ def graph(*, cycle_pause_frames=None, cycle_axis='Y', cycle_body='Body', one_way
         action = node('Element_Simultaneous', props=task, children=[success, motion])
         return node('Element_Simultaneous', props=sim, children=[action, finish])
 
+    if steering is not None:
+        player_ports = nodes[player]['Parameters']['Outputs']
+        player_ports['Pointer'][0]['Is Output'] = True
+        nodes[body]['Parameters']['Outputs']['Pointer'][1]['Is Output'] = True
+        steps = steering(node, inp, value, player, body, contact, height, stage, gate, velocity)
+        return finish_graph(nodes, root, steps)
+
     def travel(up):
         limit = node('UserDefined', 'QueryMathLessOrEqualF32',
                      inputs={'Float': ([inp('F32', SLOTS['top']), inp('F32Base', 0.0, height, axis)] if up else
@@ -172,6 +180,10 @@ def graph(*, cycle_pause_frames=None, cycle_axis='Y', cycle_body='Body', one_way
                                            for port in ('ElapsedFrameTime', 'PercentComplete', 'RemainingFrameTime')]})
 
         steps = (pause(), travel(True), pause(), travel(False))
+    return finish_graph(nodes, root, steps)
+
+
+def finish_graph(nodes, root, steps):
     nodes[root]['Flags'] = ['Is Root Node']
     nodes[root]['Plugs']['Child'] = [{'Node Index': c, 'Name': ''} for c in steps]
     return {'Version': 0x408, 'Filename': 'MarketRowWindmill_Elevator.root', 'Category': 'AI',

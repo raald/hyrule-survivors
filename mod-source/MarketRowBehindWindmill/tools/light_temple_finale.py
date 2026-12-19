@@ -1,4 +1,4 @@
-"""The escape from the Sacred Realm and the second stand in the garden."""
+"""Desert Province showdown. Keep the old internal scene and save IDs."""
 from functools import partial
 from pathlib import Path
 import copy
@@ -6,6 +6,7 @@ import math
 from textwrap import fill
 
 import character_talk as talk
+import heroes_call
 import light_temple_realm_story as story
 import outfit_state
 import pond_round
@@ -19,18 +20,21 @@ ARRIVE = 'LightTemple_GardenFinaleArrival'
 BREACH = 'LightTemple_GardenFinaleBreach'
 BANISH = 'LightTemple_GardenFinaleBanish'
 RESOLVE = 'LightTemple_GardenFinaleResolve'
+REVEAL = 'DesertProvince_SealReveal'
+SEAL_START = 'SagesSeal'
+BATTLE_HOUR, BATTLE_MINUTE = 19, 30
 RETRY = 'LightTemple_GardenFinaleRetry'
 RECOVER = 'LightTemple_GardenFinaleSaveRecovery'
 ZELDA = 'LightTemple_GardenZelda'
 ZELDA_HINT = 'LightTemple_GardenZeldaHint'
-FLOWS = (ESCAPE, ARRIVE, BREACH, BANISH, RESOLVE, RETRY, RECOVER, ZELDA_HINT)
-EVENT_DONORS = {talk.event_name(flow): ('FaroreWindArrive' if flow in (ARRIVE, RECOVER) else 'ShadowTemple_Gimmick_Departure')
+FLOWS = (ESCAPE, ARRIVE, BREACH, BANISH, RESOLVE, REVEAL, RETRY, RECOVER, ZELDA_HINT)
+EVENT_DONORS = {talk.event_name(flow): ('FaroreWindArrive' if flow in (ARRIVE, RECOVER, REVEAL) else 'ShadowTemple_Gimmick_Departure')
                 for flow in FLOWS if flow != ZELDA_HINT}
 EVENT_DONORS[talk.event_name(ESCAPE)] = 'Dm_SY_BancChangeGo'
 EVENT_DONORS[talk.event_name(RETRY)] = 'DreamWorld_GameOver'
 GAME_OVER_LIST = 'GameParameter/GameOverEventList/Default.game__player__GameOverEventList.bgyml'
 
-# Reuse the existing Failed slot for this visit's first sealing attempt.
+# The original Failed slot now marks Zelda's round.
 ESCAPING, AIM_FIRST, BREACHED, BOSS_PRESENT, BATTLING, WOUNDED, FIRST_SEAL_FAILED, AIM_SEAL, PORTAL_HIT, SEALED = FLAGS = tuple(
     'LightTemple_Finale' + name for name in ('Escaping', 'AimFirst', 'Breached', 'BossPresent', 'Battling',
                                             'Wounded', 'Failed', 'AimSeal', 'PortalHit', 'Sealed'))
@@ -39,13 +43,15 @@ ZELDA_SOURCE = 'Npc_Hylia_Zelda_Adult'
 ZELDA_FOOT_CLEARANCE = .035
 ZELDA_GASP = 'SurpriseM'
 STANDING_LINK = 'LightTemple_GardenStandingLink'
-SHEIK_SPEAKER = 'Npc_Hylia_Sheik_Adult'
+CREDITS_ACTOR = 'LightTemple_SealCredits'
+CREDITS_LOOP_FRAMES = (2 * 60 + 37) * 60
 HANDOFF_EFFECT = 'ZeldaHandoffLight'
 HANDOFF_EFFECT_HEIGHT = .09
 HANDOFF_FLASH = 'LightTemple_FinaleHandoffFlash'
 HANDOFF_FLASH_FRAMES = 90
-SHEIK_SPELL_SHOWN = 'LightTemple_FinaleSheikSpellShown'
-WARDROBE_FLAGS = (outfit_state.GARDEN_OUTFIT_LOCK, HANDOFF_FLASH, SHEIK_SPELL_SHOWN)
+# Reuse the retired Sheik flash's transient slot, including its reset paths.
+CREDITS_PLAYING = 'LightTemple_FinaleSheikSpellShown'
+WARDROBE_FLAGS = (outfit_state.GARDEN_OUTFIT_LOCK, HANDOFF_FLASH, CREDITS_PLAYING)
 PORTAL = 'LightTemple_FinalePortal'
 SEALED_PORTAL = 'LightTemple_FinaleSealedTriforce'
 HAND_MARK = 'LightTemple_FinaleHandMark'
@@ -77,16 +83,29 @@ TARGET_SOURCE = 'Obj_InsideGanonCastle_Core_A_01'
 SEAL_LOGIC = 'Logic/Gimmick_ArrowLight_BarrierRemove_01_ed01.logic.module.ainb'
 TARGET_HALF_EXTENTS = (1.65, .13, 1.5)
 TARGET_LIFE = 1000  # Keep the target alive so it can report and consume a hit.
-DROP_SOURCE = 'Enemy_DungeonBoss_BongoBongo_LeftHand'
-DROP_ACTION = 'Enemy_DungeonBoss_BongoBongoHand.action.smallDamage.module'
-DROP_OVERRIDE_AI = 'Enemy_LikeLike.utility.root'
-DROP_TABLES = {'GardenMagic': 'Obj_MagicJar_Small', 'GardenArrows': 'Obj_ArrowBundle_Medium'}
+SEAL_WINDOW = 7 * 60
+VALLEY_SCORE = 'BGM_GerudoFortress'  # Sound/Scenery/GerudoValley in Bootup
+# IncomingWind includes a second emitter (debriSS) that draws long
+# streaks across the camera. Use only the smoke/cloud set on the rim.
+SAND_FOG = 'EftLoc_DesertColossus_EnvFx_Fog_00'
+SAND_SOURCE = 11681970483678556192  # DesertColossus_Adult_Static
+# Align the four banks with inner torches, outside the 31 m player limit.
+# Angle on the ring, height above the paving, emitter yaw and scale.
+SAND_DRIFTS = (
+    (-76., .30, -90., .18), (16., .22, -82., .20),
+    (95., .46, -104., .17), (183., .20, -74., .19),
+)
+PUSH_STEPS = 24
+SINK_STEPS = 18
 SUPPLY_DONOR_SCENE = 'InsideTheDekuTree'
 # Both donor placements are connected to Gohma's room respawn logic.
 # Keep enough room between the live bush colliders and the courtyard wall
 # for Ganondorf's one-metre-wide controller to pass either bush.
 SUPPLY_BUSHES = {'MagicBush': ('Obj_MagicJar_Small', (6.2, 2.1), 13412951694392781478),
                  'ArrowBush': ('Obj_ArrowBundle_Medium', (7.6, 3.8), 2794401671936016215)}
+# These offsets apply only to the desert duel. The garden keeps its
+# original pair beside the tree. Leave the pillar bases and exits clear.
+PILLAR_SUPPLIES = {'MagicBush': (-25.5, -27.), 'ArrowBush': (25.5, -27.)}
 SUPPLY_REGROWTH_FRAMES = 480
 GARDEN_TREE = 1779045507264709660
 ZELDA_MAGIC = 'EftLoc_FinalBattleField_ZeldaMagic_00'
@@ -108,167 +127,65 @@ GARDEN_FALL_FRAMES = 120
 GARDEN_FADE_LENGTH = 3
 SEAL_WINDOW = 7 * 60
 REQUIRED_HITS = 20
-SHEIK_REQUIRED_HITS = 30
-SHEIK_TELEPORT_HITS = 4
+ZELDA_REQUIRED_HITS = 30
+ZELDA_TELEPORT_HITS = 4
 RETRY_LIFE = 40
 BOTTLED_FAIRY_LIFE = 32
 
-TEXT = {
-    'en': (
-        "Does it have to end here?", "What if...?",
-        "Link! Get up! You have to get out of the Sacred Realm!", "Jump down! JUMP!",
-        "Link... what happened?", "Your Triforce... I feared this would happen. The Demon King's schemes are ruthless.",
-        "We have to close the gate for good. Use the Light Arrow, Link!",
-        "I'll push him into the portal. Get ready!",
-        "We... did it.",
-        "How much time do you think we have left, Link?",
-        "I hope you enjoyed the journey.",
-        "Please feel free to share your experience with me and other players. - Hyraald",
-        "Re-start the battle?", "Try again", "Accept Link's fate", "The Hero has fallen.",
-    ),
-    'de': (
-        "Muss es hier enden?", "Was wäre, wenn...?",
-        "Link! Steh auf! Du musst das Heilige Reich verlassen!", "Spring runter! SPRING!",
-        "Link... Was ist passiert?", "Dein Triforce... Das habe ich befürchtet. Der Dämonenkönig kennt keine Gnade.",
-        "Wir müssen das Tor für immer schließen. Benutze den Lichtpfeil, Link!",
-        "Ich stoße ihn ins Portal. Mach dich bereit!",
-        "Wir... haben es geschafft.",
-        "Wie viel Zeit bleibt uns wohl noch, Link?",
-        "Ich hoffe, dir hat die Reise gefallen.",
-        "Teile deine Erlebnisse gern mit mir und anderen Spielern. - Hyraald",
-        "Den Kampf neu starten?", "Erneut versuchen", "Links Schicksal akzeptieren", "Der Held ist gefallen.",
-    ),
-    'es': (
-        "¿Tiene que acabar aquí?", "¿Y si...?",
-        "¡Link! ¡Levántate! ¡Tienes que huir del Reino Sagrado!", "¡Salta abajo! ¡SALTA!",
-        "Link... ¿qué ha pasado?", "Tu Trifuerza... Temía que esto ocurriera. El rey demonio no tiene piedad.",
-        "Tenemos que cerrar la puerta para siempre. ¡Usa la flecha de luz, Link!",
-        "Lo empujaré al portal. ¡Prepárate!",
-        "Lo... hemos conseguido.",
-        "¿Cuánto tiempo crees que nos queda, Link?",
-        "Espero que hayas disfrutado del viaje.",
-        "No dudes en compartir tu experiencia conmigo y con otros jugadores. - Hyraald",
-        "¿Reiniciar el combate?", "Volver a intentarlo", "Aceptar el destino de Link", "El héroe ha caído.",
-    ),
-    'fr': (
-        "Est-ce que ça doit se terminer ici ?", "Et si... ?",
-        "Link ! Lève-toi ! Tu dois fuir le Saint Royaume !", "Saute en bas ! SAUTE !",
-        "Link... que s’est-il passé ?", "Ta Triforce... Je le redoutais. Le roi démon est sans pitié.",
-        "Nous devons fermer la porte pour de bon. Utilise la Flèche de Lumière, Link !",
-        "Je vais le repousser dans le portail. Prépare-toi !",
-        "On... a réussi.",
-        "À ton avis, combien de temps nous reste-t-il, Link ?",
-        "J’espère que le voyage t’a plu.",
-        "N’hésite pas à partager ton expérience avec moi et les autres joueurs. - Hyraald",
-        "Recommencer le combat ?", "Réessayer", "Accepter le destin de Link", "Le héros est tombé.",
-    ),
-    'it': (
-        "Deve finire qui?", "E se...?",
-        "Link! Alzati! Devi fuggire dal Reame Sacro!", "Buttati giù! SALTA!",
-        "Link... cos’è successo?", "La tua Triforza... Temevo che sarebbe successo. Il re dei demoni è spietato.",
-        "Dobbiamo chiudere il varco per sempre. Usa la freccia di luce, Link!",
-        "Lo spingerò nel portale. Preparati!",
-        "Ce l’abbiamo... fatta.",
-        "Quanto tempo pensi che ci resti, Link?",
-        "Spero che il viaggio ti sia piaciuto.",
-        "Se vuoi, condividi la tua esperienza con me e con gli altri giocatori. - Hyraald",
-        "Ricominciare lo scontro?", "Riprova", "Accetta il destino di Link", "L’eroe è caduto.",
-    ),
+RETRY_TEXT = {
+    'en': ('Try the battle again?', 'Try again', 'Return to Mirage Sea'),
+    'de': ('Erneut kämpfen?', 'Nochmal', 'Zum Meer der Trugbilder'),
+    'fr': ('Recommencer le combat ?', 'Réessayer', 'Mer des Mirages'),
+    'es': ('¿Repetir el combate?', 'Reintentar', 'Mar de los Espejismos'),
+    'it': ('Riprovare lo scontro?', 'Riprova', 'Mare dei Miraggi'),
 }
-SEAL_REACTION = {
-    'en': 'It worked.',
-    'de': 'Es hat funktioniert.',
-    'es': 'Ha funcionado.',
-    'fr': 'Ça a marché.',
-    'it': 'Ha funzionato.',
+
+
+ENDING = {
+    'Mistake': 'Link, I made a mistake. I thought we’d be safe if we sealed Ganondorf in the Sacred Realm.',
+    'Realm': 'But the very place we chose to imprison him was full of power. And he could draw on it.',
+    'Cost': 'That’s how he became strong enough to kill you.',
+    'Feast': 'I had to put it right. I went back seven years. At the feast, I planted a part of my own Light inside him.',
+    'Hiding': 'For seven years, while Impa and I were in hiding, I came here almost every day.',
+    'Prayers': 'I’d stand right here, between these pillars, and pray to the goddesses.',
+    'Bond': 'In time, my Light became bound to this place. Even the part of it I’d left inside him.',
+    'Escape': 'So when he broke free of the Sacred Realm, that Light drew him here.',
+    'Weakened': 'It had already weakened him in the Realm. Here, where my Light is strongest, it took even more of his strength.',
+    'Victory': 'And this time, together, we beat him.',
+    'Watch': 'The sages will keep watch over him. Out here, in our world.',
+    'Safety': 'It might feel more dangerous, keeping him so close. But it’s the safest way to keep this monster in check.',
+    'Peace': 'We did it, Link. We achieved peace.',
+    'Tomorrow': 'What are we going to do now?',
 }
-CONTINUE = {
-    'en': ("The portal is inactive now. Use Sage's Help\n"
-           'to reveal some secrets in the garden.\nAnd someone is waiting in Kakariko.', 'Continue.'),
-    'de': ('Das Portal ist inaktiv. Ruf der Weisen\n'
-           'enthüllt Geheimnisse im Garten.\nUnd in Kakariko wartet jemand.', 'Weiter.'),
-    'fr': ('Le portail est inactif. Appelle le sage\n'
-           'pour découvrir les secrets du jardin.\nEt quelqu’un t’attend à Cocorico.', 'Continuer.'),
-    'es': ('El portal está inactivo. Llama al sabio\n'
-           'para descubrir secretos del jardín.\nY alguien te espera en Kakariko.', 'Continuar.'),
-    'it': ('Il portale è inattivo. Chiama il saggio\n'
-           'per scoprire segreti in giardino.\nE qualcuno ti aspetta a Kakariko.', 'Continua.'),
-}
-ESCAPE_REPLY = {
-    'en': 'Okay, here we go.',
-    'de': 'Na gut. Los geht’s.',
-    'es': 'De acuerdo, allá vamos.',
-    'fr': 'D’accord, on y va.',
-    'it': 'Va bene, andiamo.',
-}
-SEAL_DIALOGUE = {
-    'en': ('The two of you in one place. How convenient.', 'Shoot the portal, Link!'),
-    'de': ('Ihr beide am selben Ort. Wie praktisch.', 'Schieß auf das Portal, Link!'),
-    'es': ('Los dos en el mismo sitio. Qué oportuno.', '¡Dispara al portal, Link!'),
-    'fr': ('Vous deux au même endroit. Comme c’est pratique.', 'Tire sur le portail, Link !'),
-    'it': ('Voi due nello stesso posto. Che comodità.', 'Colpisci il portale, Link!'),
-}
-GANONDORF_RETURNS = {
-    'en': ('Stop your pathetic games.', 'You fools.'),
-    'de': ('Schluss mit euren erbärmlichen Spielchen.', 'Ihr Narren.'),
-    'es': ('Basta de juegos patéticos.', 'Insensatos.'),
-    'fr': ('Assez de vos jeux pitoyables.', 'Pauvres fous.'),
-    'it': ('Basta con questi patetici giochetti.', 'Stolti.'),
-}
-HANDOFF_DIALOGUE = {
-    'en': ("He just doesn't give up.", 'Let me handle it from here.',
-           'Ganondorf, your evil scheming ends here!'),
-    'de': ('Er gibt einfach nicht auf.', 'Von hier an übernehme ich.',
-           'Ganondorf, hier endet dein finsteres Treiben!'),
-    'es': ('No se rinde nunca.', 'Deja que me encargue a partir de ahora.',
-           '¡Ganondorf, aquí acaban tus malvados planes!'),
-    'fr': ('Il n’abandonne jamais.', 'Laisse-moi prendre le relais.',
-           'Ganondorf, tes sombres machinations s’arrêtent ici !'),
-    'it': ('Non si arrende mai.', 'Da qui in poi me ne occupo io.',
-           'Ganondorf, le tue macchinazioni finiscono qui!'),
-}
-SHEIK_SEAL_DIALOGUE = {
-    'en': ('I will reverse the magic of the arrows...', 'That will annihilate this path for good.'),
-    'de': ('Ich werde die Magie der Pfeile umkehren ...', 'So wird dieser Weg für immer vernichtet.'),
-    'es': ('Invertiré la magia de las flechas...', 'Así destruiremos este paso para siempre.'),
-    'fr': ('Je vais inverser la magie des flèches...', 'Cela anéantira ce passage pour de bon.'),
-    'it': ('Invertirò la magia delle frecce...', 'Così annienteremo questo passaggio per sempre.'),
-}
-ZELDA_SEAL_HINT = {
-    'en': 'Fire a Light Arrow directly at the portal.',
-    'de': 'Schieß einen Lichtpfeil direkt auf das Portal.',
-    'es': 'Dispara una flecha de luz directamente al portal.',
-    'fr': 'Tire une Flèche de Lumière directement sur le portail.',
-    'it': 'Scocca una freccia di luce direttamente sul portale.',
+CLOSING = {
+    'Thanks': 'Thank you so much for playing The Light Between Ages. I hope you enjoyed it.',
+    'Hyraald': 'Let me know what you think\nand share your experience with others.\n- Hyraald.',
+    'Home': 'Return to Kakariko?',
 }
 
 
 def messages(language):
-    text = tuple(fill(line, width=44, break_long_words=False, break_on_hyphens=False)
-                 for line in TEXT.get(language, TEXT['en']))
-    rewind, time = story.RETURN_TEXT.get(language, story.RETURN_TEXT['en'])
-    closed, proceed = CONTINUE.get(language, CONTINUE['en'])
-    entrance, first_shot = SEAL_DIALOGUE.get(language, SEAL_DIALOGUE['en'])
-    stop_games, fools = GANONDORF_RETURNS.get(language, GANONDORF_RETURNS['en'])
-    persistence, takeover, challenge = HANDOFF_DIALOGUE.get(language, HANDOFF_DIALOGUE['en'])
-    spell, annihilate = SHEIK_SEAL_DIALOGUE.get(language, SHEIK_SEAL_DIALOGUE['en'])
+    retry, yes, no = RETRY_TEXT.get(language, RETRY_TEXT['en'])
     return {
-        story.FALL: dict(Fate=text[0], **{'0001': text[1]},
-                         WhatIf=ESCAPE_REPLY.get(language, ESCAPE_REPLY['en']),
-                         Wake=story.NAVI_ATTENTION_STYLE + text[2].encode(),
-                         Jump=story.NAVI_ATTENTION_STYLE + text[3].encode()),
-        ARRIVE: dict(WhatHappened=text[4], Ruthless=text[5], LightArrow=text[6]),
-        ZELDA_HINT: dict(SealHint=ZELDA_SEAL_HINT.get(language, ZELDA_SEAL_HINT['en'])),
-        BREACH: dict(YouTwo=entrance),
-        BANISH: dict(Push=text[7], ShootFirst=first_shot, SheikSpell=spell,
-                     Annihilate=fill(annihilate, width=44, break_long_words=False, break_on_hyphens=False)),
-        RESOLVE: dict(StopGames=stop_games, Fools=fools, HeWontGiveUp=persistence, TakeOver=takeover,
-                      EndsHere=fill(challenge, width=44, break_long_words=False, break_on_hyphens=False),
-                      ItWorked=SEAL_REACTION.get(language, SEAL_REACTION['en']),
-                      WeDidIt=text[8], HowLong=text[9], ThankYou=text[10],
-                      ShareExperience=text[11], Continue=closed, **{'0001': proceed}),
-        RETRY: dict(Retry=text[12], **{'0001': text[13], '0002': text[14]}, HeroHasFallen=text[15],
-                    ThankYou=text[10], ShareExperience=text[11], Rewind=rewind, **{'0003': time}),
+        ARRIVE: heroes_call.lines({
+            'Worked': 'Link, you’re still here. It worked! We changed what happened.',
+            'Stew': 'That night at the feast, while Ganondorf lay helpless, I hid a little of my light inside him.',
+            'Blow': 'I made it wait until the instant he wanted you dead more than anything in the world.',
+            'Burst': 'When he raised his hand to finish you, the light burst free.',
+            'Chance': 'He’ll follow us here. But he’ll be weak, Link. This is our chance to finish him for good.',
+        }),
+        ZELDA_HINT: dict(SealHint='Aim at Ganondorf himself.'),
+        BREACH: dict(YouTwo='You two! You thought you could escape me?'),
+        BANISH: heroes_call.lines({
+            'Light': 'My light set this in motion.',
+            'TakeOver': 'Link, leave the rest to me.',
+            'End': 'And my light will put an end to it.',
+            'Triforce': 'Link, quickly! Shoot the Triforce with a Light Arrow before he escapes!',
+            'Target': 'Not the portal. The monster itself.',
+        }),
+        RESOLVE: {**heroes_call.lines(ENDING | CLOSING), 'Hyraald': CLOSING['Hyraald'],
+                  '0001': 'Yes.', '0002': 'Stay here.'},
+        RETRY: {'Retry': retry, '0001': yes, '0002': no},
     }
 
 
@@ -308,31 +225,6 @@ def resume_fight(event, layout, following, *, face='FaceTheReturningGanondorf'):
                          'OffsetBase': 0, 'PosOffset': [0.] * 3, 'Direction': 0., 'TurnFaceControlType': 0,
                          'IgnoreTargetPosMove': True, 'IsDoNavi': False, 'KeepTalkWait': False, 'SlowTurn': False,
                          'UseNormalTurn': True, 'UpperASCommand': '', 'IsWaitEnd': True}, centered)
-
-
-def escape_choice(event, fate, what_if, wake, jump):
-    from light_temple import set_flag, wait
-
-    navi = 'Npc_Navi'
-    story.bind_nearest(event, navi)
-    for card in (wake, jump):
-        card.data.actor, card.data.actor_action = event.command(navi, 'EventTalk', 'actions')
-    go = set_flag(event, 'LetLinkEscape', ESCAPING, True, None)
-    go = resume(event, 'Escape', go)
-    go = story.ensure_one_heart(event, 'EscapeOneHeart', go)
-    go = event.action('RiseFromThePlatform', 'Player_Event', 'EventPlayerStandUp', {'IsWaitEnd': True}, go)
-    go = event.action('ReleaseFallenLink', 'Player_Event', 'EventTriggerPlayerRagdollUnpause', {}, go)
-    story.after(jump, go)
-    story.after(wake, wait(event, 'NaviLooksToTheEdge', 38, jump))
-    camera = story.shot(event, 'NaviInTheDark', [-.72, .24, .92], [0., .02, 0.], 0, 42.,
-                        story.fade(event, 'ReturnToTheSacredRealm', 'In', wait(event, 'NaviHovers', 40, wake),
-                                   length=2), actor=navi)
-    camera.data.params.data.update(IsAtVectorReferenceActorPosOnce=False, IsPosVectorReferenceActorPosOnce=False)
-    stop = event.action('EndGameOverCueForEscape', 'SoundSystemActor', 'EventTriggerSoundStopBgmWithFade',
-                        {'BGMName': story.GAME_OVER_SCORE, 'FadeTime': 1.3}, camera)
-    story.after(what_if, stop)
-    pond_round.choice(fate, event, {0: what_if}, labels=(1,), name='ChooseLinksFate')
-    return fate
 
 
 def configure_escape(chart):
@@ -401,9 +293,9 @@ def view(event, layout, name, eye, aim, frames, fov, following):
 
 def named_cards(event, cards):
     story.bind_nearest(event, ZELDA)
-    # EVFL reads the displayed name from the stock actor's ActorName table.
-    for card in cards:
-        card.data.actor, card.data.actor_action = event.command(ZELDA, 'EventTalk', 'actions')
+    # As in the epilogue, keep the nameplate but let the system own
+    # the dialogue. Opening another page must not restart Zelda's AS.
+    talk.name_dialogue(event.chart, ZELDA_SOURCE, cards=cards)
 
 
 def cast(event, name, actor, key, sound, following):
@@ -455,84 +347,93 @@ def battle_inventory(event, following, *, restore):
     return following
 
 
-def rewind(event, prompt, *, label=1, fallen=False):
-    import mansion_garden
-
-    travel = mansion_garden.enter_garden(event, 'RewindToTheGarden', fade_out=False)
-    travel = mansion_garden.reset_progress(event, travel)
-    heal = event.action('RestoreHealthForNewJourney', 'Player_Event', 'EventTriggerHealLifeMax', {}, travel)
-    if fallen:
-        stand = event.action('StandBehindClosingBlack', 'Player_Event', 'EventPlayerStandUp', {'IsWaitEnd': True}, heal)
-        heal = event.action('ReleaseRagdollBeforeRewind', 'Player_Event', 'EventTriggerPlayerRagdollUnpause',
-                            {}, stand)
-        heal = event.action('EndGameOverCueBeforeRewind', 'SoundSystemActor', 'EventTriggerSoundStopBgmWithFade',
-                            {'BGMName': story.GAME_OVER_SCORE, 'FadeTime': 1.}, heal)
-    else:
-        heal = stop_sound(event, 'EndPreludeBeforeRewind', PRELUDE_ACTOR, PRELUDE_CUE, heal)
-    end = story.fade(event, 'FadeOutBeforeRewind', 'Out', heal, length=2)
-    pond_round.choice(prompt, event, {0: end}, labels=(label,), name='ReturnInTime')
-
-
-def arm_first_arrow(event):
+def return_to_shelter(event):
+    import flooded_wasteland as sea
+    from sea_shelter import START
     from light_temple import set_flag
-    import navi_balloon
 
-    aim = set_flag(event, 'AwaitTheFirstLightArrow', AIM_FIRST, True)
-    clear = set_flag(event, 'ClearPreviousSealHit', PORTAL_HIT, False, aim)
-    return set_flag(event, 'ResetFirstSealHint', navi_balloon.read_flag(navi_balloon.FIX_SEAL), False, clear)
+    go = pond_round.change_scene(event, 'ReturnToShelter', sea.AREA, START, boot=talk.event_name(sea.ARRIVE),
+                                 fade_out=False)
+    go = heroes_call.step(event, heroes_call.RETURN, go)
+    go = reset(event, set_flag(event, 'ResumeAsLink', outfit_state.ACTIVE, False, go))
+    original = outfit_state.adult_torso(event, 'RestoreLinkAtShelter', outfit_state.OUTFITS, go)
+    return check_flag(event, 'ReturnFromZeldasRound', FIRST_SEAL_FAILED, original, go)
+
+
+def start_encounter(event):
+    from light_temple import set_flag
+    breach = set_flag(event, 'HeHasFollowedUs', AIM_FIRST, True)
+    return set_flag(event, 'ClearPreviousArrow', PORTAL_HIT, False, breach)
+
+
+def start_score(event, name, score, following):
+    return event.action(name, 'SoundSystemActor', 'EventTriggerStartBgmSimple',
+                        {'BGMName': score, 'CommandLife': 2, 'IsReleaseDucking': True}, following)
 
 
 def configure_arrive(chart, layout):
-    from light_temple import arrival_descent, keep_screen_black, set_flag, wait
+    from light_temple import wait_for_loading, set_flag, wait
 
     pond_round.system_speaker(chart)
-    question, ruthless, shoot = chart.events
+    worked, stew, blow, burst, chance = chart.events
     event = EventGraph(chart)
     named_cards(event, chart.events)
-    story.bind_nearest(event, HAND_MARK)
-    aim = battle_inventory(event, arm_first_arrow(event), restore=False)
-    story.after(shoot, resume(event, 'FirstLightArrow', aim))
-    gate = group_shot(event, layout, 'RevealTheStillOpenGate', ('zelda', 'link', 'portal'),
-                      [.5, 5.5, 4.4], .75, 75, 64., shoot)
-    triforce = view(event, layout, 'GlideDownToTheTriforce', [-2.4, 1.8, 1.65], [0., .14, 0.],
-                    60, 43., wait(event, 'HoldOnTheOpenTriforce', 55, gate))
-    story.after(ruthless, wait(event, 'RealizeTheGateIsOpen', 110, triforce))
-    gasp = cast(event, 'ZeldaGaspsAtLinksHand', ZELDA, '', ZELDA_GASP,
-                wait(event, 'LetZeldasReactionLand', 54, ruthless))
-    reflect = wait(event, 'ZeldaLooksAtTheMark', 42, gasp)
-    hide = event.action('HideTheTriforceMark', HAND_MARK, 'EventTriggerSetModelAlpha', {'Alpha': 0.}, reflect)
-    reaction = facing_shot(event, layout, 'ZeldaUnderstands', 'zelda', 'link',
-                           [-.7, 1.68, 2.5], [0., 1.43, 0.], 90, 36., hide)
-    eye, focus, _, _ = hand_shot(layout)
-    hand = story.shot(event, 'ShowTheBackOfLinksHand', eye, focus, 40, 38.,
-                      wait(event, 'HoldOnTheBlackTriforceMark', 246, reaction))
-    show = event.action('ShowTheDarkTriforceMark', HAND_MARK, 'EventTriggerSetModelAlpha', {'Alpha': 1.}, hand)
-    story.after(question, wait(event, 'LinkAnswersWithoutWords', 52, show))
-    pos = world_point(layout, 'link')
-    yaw = facing(pos, world_point(layout, 'zelda'))
-    arrive = group_shot(event, layout, 'ZeldaFindsLink', ('zelda', 'link'), [.35, 3.65, 3.15],
-                        1.04, 80, 63., wait(event, 'DustSettlesNearZelda', 58, question))
-    arrive = arrival_descent(event, (pos, [0., yaw, 0.]),
-                             [pos[0] - 2.3, pos[1] + 3.6, pos[2] + 3.2], arrive, height=GARDEN_FALL_HEIGHT,
-                             fall_frames=GARDEN_FALL_FRAMES, fade_length=GARDEN_FADE_LENGTH)
-    arrive = event.action('HideTheHandMarkDuringArrival', HAND_MARK, 'EventTriggerSetModelAlpha',
-                          {'Alpha': 0.}, arrive)
-    # Keep the old arena's barriers and extra deck gone until the map has changed.
-    arrive = set_flag(event, 'ClearEscapeFall', ESCAPE_FALLING, False, arrive)
-    original = outfit_state.adult_torso(event, 'LinkAtTheStartOfTheFight', outfit_state.OUTFITS, arrive)
-    outfit = check_flag(event, 'WasAlreadyPlayingAsSheik', outfit_state.ACTIVE, original, arrive)
-    wardrobe = set_flag(event, 'LetTheGardenDirectOutfits', outfit_state.GARDEN_OUTFIT_LOCK, True, outfit)
-    story.finish(chart, keep_screen_black(event, wardrobe))
+    battle = battle_inventory(event, start_encounter(event), restore=False)
+    # The portal flares between the two shots. Restore the combat marks
+    # behind the flash, leaving the central seal clear for Ganondorf.
+    portal = world_point(layout, 'portal')
+    link, zelda = world_point(layout, 'link', .02), world_point(layout, 'watch', ZELDA_FOOT_CLEARANCE)
+    ready = heroes_call.white(event, 'FaceThePortal', 'In', wait(event, 'WatchThePortal', 72, battle))
+    ready = view(event, layout, 'TheReturningThreat', [-9., 3., -5.], [-2., 1., 0.], 0, 54., ready)
+    ready = show_zelda(event, 'Duel', zelda, math.degrees(facing(zelda, portal)), ready)
+    ready = warp_player(event, 'TakeTheDuelLine', link, math.degrees(facing(link, portal)), ready)
+    flash = heroes_call.white(event, 'LightBetweenThem', 'Out', ready)
+    story.after(chance, wait(event, 'PrepareToFight', 84, flash))
+    wide = group_shot(event, layout, 'TheSmallerTriforce', ('waiting', 'meeting', 'portal'),
+                      [1., 5.5, -7.4], .75, 112, 60., wait(event, 'StudyTheSeal', 42, chance))
+    story.after(burst, wait(event, 'AfterTheBurst', 42, wide))
+    story.after(blow, wait(event, 'RecallTheBlow', 58, burst))
+    story.after(stew, wait(event, 'LetTheSecretSinkIn', 58, blow))
+    close = facing_shot(event, layout, 'TheHiddenLight', 'waiting', 'meeting',
+                        [-1.12, 1.65, 2.45], [0., 1.45, 0.], 78, 42., wait(event, 'RememberTheFeast', 32, stew))
+    story.after(worked, wait(event, 'LetLinkAnswerHerLook', 48, close))
+    together = group_shot(event, layout, 'AliveTogether', ('waiting', 'meeting'),
+                          [.48, 2.14, -4.65], 1.2, 96, 50., wait(event, 'MeetHerEyes', 65, worked))
+    # Bound the walk so a blocked path cannot stall a boot event. Finish
+    # at a precise grounded mark before cutting in to the conversation.
+    meet = world_point(layout, 'meeting', .02)
+    arrived = warp_player(event, 'StandBesideZelda', meet, 90., together)
+    walk = event.action('WalkAcrossTheTriforce', 'Player_Event', 'EventPlayerMove', {
+        'WorldPos': meet, 'MoveSpeed': 1.32, 'DecSpeedDistance': .3, 'IsSheathed': True,
+        'ApplySlowMove': True, 'IsContinueMoveAnimeAfterFinish': False, 'IsWaitEnd': False,
+    }, wait(event, 'CrossTheWhiteStone', 462, arrived))
+    descend = group_shot(event, layout, 'FollowTheWalk', ('waiting', 'meeting'),
+                         [-3., 10., -13.], .75, 450, 48., walk, wait_end=False)
+    reveal = heroes_call.white(event, 'RevealDesertProvince', 'In', wait(event, 'TakeInTheCircle', 110, descend))
+    reveal = start_score(event, 'StartDesertTheme', VALLEY_SCORE, reveal)
+    landing = world_point(layout, 'arrival', .02)
+    place = warp_player(event, 'FeetOnThePaving', landing, 90., wait(event, 'SettleOnThePaving', 18, reveal))
+    wardrobe = set_flag(event, 'DirectBattleOutfits', outfit_state.GARDEN_OUTFIT_LOCK, True, place)
+    dusk = event.action('DuskOnThePaving', 'EventWorldManagerController', 'EventTrigger_SetTime',
+                        {'TimeHour': BATTLE_HOUR, 'TimeMin': BATTLE_MINUTE}, wardrobe)
+    # Establish a world-space view immediately, before the loading fade
+    # can expose a saved camera from below the elevated terrace.
+    overhead = view(event, layout, 'AboveTheProvince', [0., 74., -29.], [0., 0., 0.], 0, 59.,
+                    wait_for_loading(event, dusk))
+    story.finish(chart, heroes_call.white(event, 'HoldTheWhiteout', 'Out', overhead))
 
 
 def configure_recovery(chart):
-    import mansion_garden
-
     chart.events.clear()
     event = EventGraph(chart)
-    fallback = mansion_garden.enter_garden(event, 'RecoverAnInterruptedFinaleSave')
-    story.finish(chart, stop_organ(event, 'StopOrganBeforeGardenRecovery',
-                                   mansion_garden.clear_visit(event, fallback)))
+    # A save from the previous ending may already have the winning hit
+    # recorded while still standing in the private combat scene.
+    from shelter_replay import ensure_flags
+    stage = ensure_flags(event, 'RestoreSeal', dict.fromkeys((*heroes_call.SEAL_CUES, *heroes_call.VICTORY_FLAGS), True),
+                         enter_sealed_province(event))
+    recover = check_flag(event, 'AlreadyStruck', heroes_call.STRUCK, stage, return_to_shelter(event))
+    recover = check_flag(event, 'WonThisRun', heroes_call.WON, stage, recover)
+    story.finish(chart, stop_organ(event, 'StopOrganBeforeRecovery', recover))
 
 
 def clear_combat(event, following):
@@ -548,27 +449,9 @@ def clear_combat(event, following):
     return following
 
 
-def drop_low_supplies(graph, boss_position):
-    def stock(key):
-        return graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataInt',
-                            GameDataFullName=key, GameDataIndex=-1)
-
-    def less(value, limit):
-        return graph.native('AmosMoveToTarget.actionseq.root', 'QueryMathLessS32', S32=value, S32Base=limit)
-
-    position = graph.look_at(boss_position, (0., .75, 0.))
-    drops = []
-    for table in DROP_TABLES:
-        select = graph.native(DROP_OVERRIDE_AI, 'ExecuteBlackboardSetString', String=table)
-        drop = graph.native(DROP_ACTION, 'OneShotDropDropUseAI', IsSetDropPos=True, DropPos=position)
-        drops.append(graph.sequence(select, drop))
-    magic = stock('PlayerStatus.MP')
-    maximum = stock('PlayerStatus.MPMax')
-    twice = graph.native('Skulltula_InterruptGuardAttack.module', 'QueryMathAddS32', InputA=magic, InputB=magic)
-    four_times = graph.native('Skulltula_InterruptGuardAttack.module', 'QueryMathAddS32', InputA=twice, InputB=twice)
-    arrows = stock('PouchData.Item_Arrow_Normal.StockNum')
-    restock_arrows = graph.select(less(arrows, 5), drops[1], graph.dummy(), hold=True)
-    return graph.select(less(four_times, maximum), drops[0], restock_arrows, hold=True)
+def silence_valley(event, name, following):
+    return event.action(name, 'SoundSystemActor', 'EventTriggerSoundStopBgmWithFade',
+                        {'BGMName': VALLEY_SCORE, 'FadeTime': .45}, following)
 
 
 def configure_breach(chart, layout):
@@ -583,11 +466,11 @@ def configure_breach(chart, layout):
     fight = resume_fight(event, layout, set_flag(event, 'BeginGardenBattle', BATTLING, True),
                          face='FaceGanondorfAtTheStart')
     return_camera = view(event, layout, 'DarknessRevealsTheGardenArena', [-6.2, 2.8, 2.8], [-1., .8, .55],
-                         65, 60., fight)
+                         96, 60., fight)
     shake = event.action('HedgeShockwaveShake', 'EventCamera', 'EventTriggerRequestCameraShake',
                          {'ApplyType': 0, 'LoopEndCount': 1, 'Pattern': 0, 'IsRumbleController': True,
-                          'Power': 1.45}, wait(event, 'AfterTheShockwave', 75, return_camera))
-    erase = set_flag(event, 'RemoveTheHedgesAndTheirCollision', BREACHED, True, shake)
+                          'Power': 1.45}, wait(event, 'AfterTheShockwave', 102, return_camera))
+    erase = set_flag(event, 'RecordTheBreach', BREACHED, True, shake)
     wave = cast(event, 'BlastThroughTheGardenHedges', HEDGE_WAVE, phantom.IMPACT_EFFECT, story.MAGIC_BLAST, erase)
     origin = world_point(layout, 'portal', .6)
     for index, (dx, dz) in reversed(tuple(enumerate(((-2., 0.), (-5., -4.), (-5., 4.), (-9., 0.))))):
@@ -597,16 +480,70 @@ def configure_breach(chart, layout):
                             {'Position': [origin[0] + dx, origin[1], origin[2] + dz],
                              'YAngle': 0., 'ClothWarpMode': 0}, pulse)
     charge = cast(event, 'GanondorfBreaksTheGate', HEDGE_WAVE, phantom.CHARGE_EFFECT, '',
-                  wait(event, 'HoldBeforeTheGardenShockwave', 38, wave))
+                  wait(event, 'HoldBeforeTheGardenShockwave', 72, wave))
     story.after(entrance, charge)
-    charge = wait(event, 'SeeGanondorfStepThrough', 28, entrance)
+    charge = wait(event, 'SeeGanondorfStepThrough', 70, entrance)
     charge = start_organ(event, 'StartOrganAtGanondorfsEntrance', charge)
+    charge = silence_valley(event, 'SilenceValleyAtTheBreach', wait(event, 'LetTheValleyFade', 28, charge))
     charge = cast(event, 'HearGanondorfsEntranceBlast', HEDGE_WAVE, '', story.MAGIC_BLAST, charge)
     charge = set_flag(event, 'GanondorfEmergesFromThePortal', BOSS_PRESENT, True, charge)
-    camera = group_shot(event, layout, 'TheArrowTearsOpenTheGate', ('boss', 'portal'),
+    camera = group_shot(event, layout, 'GanondorfFollowsThem', ('boss', 'portal'),
                         [-2.6, 4.4, 4.45], .92, 0, 53., charge)
-    story.finish(chart, set_flag(event, 'FirstLightArrowSpent', AIM_FIRST, False,
+    story.finish(chart, set_flag(event, 'EndArrival', AIM_FIRST, False,
                                  clear_combat(event, story.stop_battle_music(event, 'ClearSacredRealmBattleMusic', camera))))
+
+
+def zeldas_push(event, layout, following):
+    from desert_seal import FLYING, PARK
+    from light_temple import set_flag, wait
+    import light_temple_phantom as phantom
+
+    # The roaming boss can finish anywhere. Stage him on the line from
+    # Zelda to the seal while the opening shot is tight on her face.
+    zelda = world_point(layout, 'zelda', ZELDA_FOOT_CLEARANCE)
+    seal = world_point(layout, 'portal')
+    start = [(a + b) / 2 for a, b in zip(zelda, seal, strict=True)]
+    start[1] = seal[1] + .03
+    yaw = math.degrees(facing(seal, zelda))
+    story.bind_nearest(event, FLYING)
+    story.bind_nearest(event, HEDGE_WAVE)
+
+    def place(name, actor, position, angle, next_event):
+        return event.action(name, actor, 'EventTriggerWarpToTargetPosAndRot',
+                            dict(Position=position, YAngle=angle, ClothWarpMode=0), next_event)
+
+    # The colored recoil performer used at the throne has no controller
+    # to catch on the paving. Return it under the stage on every attempt.
+    pull = place('ClearTheSeal', FLYING, PARK, yaw, following)
+    for i in reversed(range(1, SINK_STEPS + 1)):
+        t = i / SINK_STEPS
+        position = [seal[0], seal[1] + .55 - 4.55 * t * t, seal[2]]
+        pull = place(f'SinkIntoTriforce{i:02}', FLYING, position, yaw,
+                     wait(event, f'SinkFrame{i:02}', 2, pull))
+    pull = cast(event, 'CollapseIntoTheSeal', HEDGE_WAVE, phantom.IMPACT_EFFECT, '',
+                story.magic_sound(event, 'HearThePortalOpen', pull))
+    for i in reversed(range(PUSH_STEPS + 1)):
+        t = i / PUSH_STEPS
+        eased = t * t * (3. - 2. * t)
+        position = [a + (b - a) * eased for a, b in zip(start, seal, strict=True)]
+        position[1] += .55 * eased + 1.05 * math.sin(math.pi * t)
+        pull = place(f'PushGanondorfThroughTheGate{i:02}', FLYING, position, yaw,
+                     wait(event, f'PushFrame{i:02}', 3, pull))
+    # Keep Zelda and the start of the arc together, then pan with the
+    # spell. Hold on the small Triforce as he goes through the floor.
+    track = story.shot(event, 'FollowZeldasPush', [seal[0] - 2.4, seal[1] + 4.3, seal[2] + 5.3],
+                       world_point(layout, 'portal', 1.25), 75, 49., pull, wait_end=False)
+    swap = set_flag(event, 'DrawHimIntoTheTriforce', BOSS_PRESENT, False, track)
+    launch = cast(event, 'ZeldasSpellHits', BOSS, phantom.IMPACT_EFFECT, '', swap)
+    magic = event.action('ZeldaOpensTheSeal', ZELDA, 'EventTriggerPlayAS',
+                         {'ASName': 'Act_Magic_St', 'SlotIdx': 0, 'IsIgnoreSame': False},
+                         wait(event, 'GatherTheLight', 40, launch))
+    frame = group_shot(event, layout, 'ZeldaBanishesGanondorf', ('zelda', 'link', 'portal'),
+                       [.5, 3.2, 8.5], 1.2, 0, 57., magic)
+    stage = place('FaceZeldasSpell', BOSS, start, yaw, wait(event, 'SettleBeforeCast', 26, frame))
+    stage = facing_shot(event, layout, 'ZeldaTakesAim', 'zelda', 'portal',
+                        [-1.6, 1.6, 2.1], [0., 1.4, 0.], 0, 42., stage)
+    return place('TurnZeldaTowardTheGate', ZELDA, zelda, math.degrees(facing(zelda, seal)), stage)
 
 
 def configure_banish(chart, layout):
@@ -614,153 +551,171 @@ def configure_banish(chart, layout):
     import light_temple_phantom as phantom
 
     pond_round.system_speaker(chart)
-    push, shoot_first, sheik_spell, annihilate = chart.events
-    talk.name_dialogue(chart, SHEIK_SPEAKER, cards=(sheik_spell, annihilate))
+    triforce, target = chart.events
     event = EventGraph(chart)
-    named_cards(event, (push, shoot_first))
+    named_cards(event, (triforce, target))
     story.bind_nearest(event, BOSS)
-    story.bind_nearest(event, HEDGE_WAVE)
-    aim = set_flag(event, 'OpenSealWindow', AIM_SEAL, True, None)
-    aim = set_flag(event, 'ClearPreviousSealHit', PORTAL_HIT, False, aim)
-    aim = resume(event, 'AimAtTheOpenGate', aim)
-    story.after(shoot_first, aim)
-    ready = story.player_animation(event, 'SheikLowersHerHands', 'EvtWait', aim)
-    story.after(sheik_spell, annihilate)
-    story.after(annihilate, set_flag(event, 'RememberSheiksSpell', SHEIK_SPELL_SHOWN, True, ready))
-    spell = check_flag(event, 'HasSheikSpokenTheSpell', SHEIK_SPELL_SHOWN, ready, sheik_spell)
-    reveal = check_flag(event, 'IsSheikClosingTheSeal', FIRST_SEAL_FAILED, spell, shoot_first)
-    portal = world_point(layout, 'portal', .35)
     link = world_point(layout, 'link')
+    portal = world_point(layout, 'portal', 1.25)
     turn = math.degrees(facing(link, portal))
-    aim_shot = view(event, layout, 'FrameZeldasMagicAtTheSeal', [-2.4, 1.7, 1.8], [0., .14, 0.], 53, 51., reveal)
-    remove = set_flag(event, 'GanondorfDisappearsIntoTheGate', BOSS_PRESENT, False,
-                      set_flag(event, 'CompleteZeldasPush', WOUNDED, False, aim_shot))
-    vanish = wait(event, 'LetTheSealPullHimIn', 38, remove)
-    move = cast(event, 'DarkMagicCollapsesAroundGanondorf', BOSS, phantom.IMPACT_EFFECT, '',
-                story.magic_sound(event, 'PlayGanondorfBanishmentSound', vanish))
+    # A fresh receiver is enabled only after Ganondorf is in position.
+    aim = resume(event, 'AimAtGanondorf', heroes_call.step(event, heroes_call.AIM))
+    ready = story.player_animation(event, 'ZeldaLowersHerHands', 'EvtWait', aim)
+    story.after(target, ready)
+    reveal = view(event, layout, 'HeldInTheLight', [-3.6, 2.3, 2.2], [0., 2.34, 0.], 35, 48., target)
+    held = set_flag(event, 'HoldHimThere', AIM_SEAL, True, wait(event, 'HoldAboveTheTriforce', 24, reveal))
+    remove = set_flag(event, 'ExchangeBossForCaptive', BOSS_PRESENT, False, held)
+    remove = set_flag(event, 'DiscardPreviousArrow', PORTAL_HIT, False, remove)
+    move = story.magic_sound(event, 'HearTheLight', remove)
     origin = world_point(layout, 'boss', .03)
     for step in range(12, -1, -1):
         t = step / 12.
         eased = t * t * (3. - 2. * t)
         position = [a + (b - a) * eased for a, b in zip(origin, portal, strict=True)]
         position[1] += .62 * math.sin(math.pi * t)
-        move = event.action(f'PushGanondorfThroughTheGate{step:02}', BOSS, 'EventTriggerWarpToTargetPosAndRot',
+        move = event.action(f'RaiseGanondorf{step:02}', BOSS, 'EventTriggerWarpToTargetPosAndRot',
                             {'Position': position, 'YAngle': -90., 'ClothWarpMode': 0},
                             wait(event, f'HoldPortalPushFrame{step:02}', 3, move))
     move = cast(event, 'MagicGathersAroundGanondorf', BOSS, phantom.DARK_ENERGY_EFFECT, '', move)
-    sheik = group_shot(event, layout, 'SheiksMagicDrawsGanondorfIntoTheSeal', ('link', 'boss', 'portal'),
-                       [-4., 2.8, 6.5], .95, 0, 60., wait(event, 'SheiksMagicTakesHold', 44, move))
-    sheik = story.player_animation(event, 'SheikRaisesBothHands', 'DemoGetLoop', sheik, hold=True)
-    sheik = warp_player(event, 'SheikFacesTheSeal', link, turn, sheik)
-    drag = group_shot(event, layout, 'ZeldasPushAcrossTheGarden', ('zelda', 'boss', 'portal'),
-                      [-1., 2.8, 8.], .95, 54, 58., wait(event, 'GiveTheSpellTimeToTakeHold', 45, move),
-                      wait_end=False)
-    drag = event.action('ZeldaCastsFromTheGarden', ZELDA, 'EventTriggerPlayAS',
-                        {'ASName': 'Act_Magic_St', 'SlotIdx': 0, 'IsIgnoreSame': False}, drag)
-    zelda = world_point(layout, 'zelda', ZELDA_FOOT_CLEARANCE)
-    drag = event.action('TurnZeldaTowardTheGate', ZELDA, 'EventTriggerWarpToTargetPosAndRot',
-                        {'Position': zelda, 'YAngle': math.degrees(facing(zelda, portal)), 'ClothWarpMode': 0}, drag)
-    story.after(push, warp_player(event, 'SetLinkAtThePortalShootingLine', link, turn, drag))
-    first = facing_shot(event, layout, 'CutToZeldaMakingHerChoice', 'zelda', 'link',
-                        [-.85, 1.72, 2.45], [0., 1.43, 0.], 0, 38.,
-                        wait(event, 'ZeldaDrawsBreath', 43, push))
-    caster = check_flag(event, 'WhoIsCastingAtTheSeal', FIRST_SEAL_FAILED, sheik, first)
-    story.finish(chart, set_flag(event, 'PauseBattleForTheSeal', BATTLING, False, caster))
+    caster_shot = group_shot(event, layout, 'SuspendHimAboveTheTriforce', ('link', 'boss', 'portal'),
+                       [-4., 2.8, 6.5], .95, 0, 60., wait(event, 'ZeldasMagicTakesHold', 44, move))
+    caster_shot = story.player_animation(event, 'ZeldaRaisesBothHands', 'DemoGetLoop', caster_shot, hold=True)
+    caster_shot = warp_player(event, 'ZeldaFacesTheSeal', link, turn, caster_shot)
+    # Link has the old seven-second window, starting after the prompt.
+    # Only Zelda can pin him above the seal for the untimed body shot.
+    # Pass the glow from the banishment to the armed window without a
+    # dark frame. The hit receiver and countdown never run during the card.
+    opened = set_flag(event, 'OpenLinksWindow', AIM_SEAL, True,
+                      set_flag(event, 'EndLinkPreview', WOUNDED, False))
+    ready = set_flag(event, 'ClearLinksArrow', PORTAL_HIT, False, opened)
+    story.after(triforce, resume(event, 'AimAtTheTriforce', ready))
+    sight = view(event, layout, 'TheOpenTriforce', [-3.6, 2.6, 2.1], [0., .18, 0.], 32, 48.,
+                 wait(event, 'SeeTheTriforceLit', 30, triforce))
+    first = warp_player(event, 'LinkFacesTheTriforce', link, turn, zeldas_push(event, layout, sight))
+    caster = check_flag(event, 'IsItZeldasRound', FIRST_SEAL_FAILED, caster_shot, first)
+    story.finish(chart, set_flag(event, 'PauseTheDuel', BATTLING, False, caster))
+
+
+def enter_sealed_province(event):
+    from flooded_wasteland import NOWHERE
+
+    return pond_round.change_scene(event, 'EnterSealedProvince', NOWHERE, SEAL_START,
+                                   boot=talk.event_name(REVEAL), fade_out=False)
 
 
 def configure_resolve(chart, layout):
-    import community_hall
     from light_temple import set_flag, wait
+    from shelter_replay import ensure_flags
     import light_temple_phantom as phantom
-    import mansion_garden as garden
 
     pond_round.system_speaker(chart)
-    stop_games, fools, persistence, takeover, challenge, worked, relief, doubt, thanks, share, prompt = chart.events
-    talk.name_dialogue(chart, story.GANONDORF, cards=(stop_games, fools))
-    talk.name_dialogue(chart, SHEIK_SPEAKER, cards=(challenge,))
+    persistence, takeover, challenge = chart.events
     event = EventGraph(chart)
-    named_cards(event, (persistence, takeover, worked, relief, doubt))
+    named_cards(event, (persistence, takeover, challenge))
     story.bind_nearest(event, HEDGE_WAVE)
-    travel = pond_round.change_scene(event, 'ContinueInTheGarden', garden.epilogue.AREA, garden.ARRIVAL,
-                                     boot=talk.event_name(community_hall.ARRIVE_EVENT), fade_out=False)
-    finished = set_flag(event, 'ClearSealReplay', garden.epilogue.REPLAY_PENDING, False,
-                        garden.clear_visit(event, travel))
-    from princess_plan import begin
-
-    remember = set_flag(event, 'KeepTheGardenSealed', garden.epilogue.COMPLETE, True, begin(event, finished))
-    finish = stop_sound(event, 'EndPreludeBeforeContinuing', PRELUDE_ACTOR, PRELUDE_CUE, remember)
-    finish = story.fade(event, 'FadeOutBeforeContinuing', 'Out', finish, length=2)
-    pond_round.choice(prompt, event, {0: finish}, labels=(1,), name='ContinueAfterTheSeal')
-    story.after(thanks, share)
-    story.after(share, wait(event, 'RestOnTheDarkTriforceAfterThanks', 150, prompt))
-    prelude = cast(event, 'PlaySheiksPreludeOfLight', PRELUDE_ACTOR, '', PRELUDE_CUE, thanks)
-    look = view(event, layout, 'DriftDownToTheBlackTriforce', [-1.52, 2.6, 1.5], [.03, .06, -.07],
-                170, 44., wait(event, 'HoldTheSealedGateInSilence', 250, prelude))
-    walk = walk_away(event, layout, look)
-    quiet = facing_shot(event, layout, 'NoAnswerFromLink', 'link', 'zelda',
-                        [.48, 1.64, 2.0], [0., 1.46, 0.], 45, 35.,
-                        wait(event, 'LetLinksSilenceAnswer', 90, walk))
-    story.after(doubt, quiet)
-    question = facing_shot(event, layout, 'EaseCloserAsZeldaLooksBack', 'zelda', 'link',
-                           [-.66, 1.67, 2.45], [0., 1.46, 0.], 80, 38., doubt)
-    story.after(relief, wait(event, 'SilenceBeforeZeldasQuestion', 225, question))
-    story.after(worked, wait(event, 'LetZeldaTakeItIn', 75, relief))
-    survivors = group_shot(event, layout, 'HoldOnBothSurvivors', ('zelda', 'link'),
-                           [.35, 2.0, 5.45], 1.1, 85, 54.,
-                           wait(event, 'ZeldaCatchesHerBreath', 105, worked))
-    survivors = event.action('ZeldaRelaxesHerCastingStance', ZELDA, 'EventTriggerPlayAS',
-                             {'ASName': 'Act_Magic_Ed', 'SlotIdx': 0, 'IsIgnoreSame': False}, survivors)
-    link, zelda = world_point(layout, 'link'), world_point(layout, 'zelda', ZELDA_FOOT_CLEARANCE)
-    settle = wait(event, 'LetTheBlackSealSettle', 280, survivors)
-    settle = show_zelda(event, 'Ending', zelda, math.degrees(facing(zelda, link)), settle)
-    settle = warp_player(event, 'FrameLinkAfterTheSealCloses', link, math.degrees(facing(link, zelda)), settle)
-    settle = set_flag(event, 'FinishTheBattleAsLink', outfit_state.ACTIVE, False, settle)
-    settle = outfit_state.adult_torso(event, 'RestoreLinkForTheEnding', outfit_state.OUTFITS, settle)
-    extinguish = view(event, layout, 'TheLightFoldsIntoTheGate', [-2.5, 1.7, 2.4], [0., .12, 0.],
-                      0, 48., settle)
-    sealed = set_flag(event, 'TurnTheTriforceBlack', SEALED, True,
-                      stop_organ(event, 'StopOrganAsTheSealTurnsBlack', extinguish))
-    sealed = cast(event, 'InvertTheLightArrow', HEDGE_WAVE, phantom.RELEASE_EFFECT, '',
-                  story.magic_sound(event, 'PlaySealClosingSound', sealed))
+    zelda = world_point(layout, 'zelda', ZELDA_FOOT_CLEARANCE)
+    turn = math.degrees(facing(world_point(layout, 'standing_link'), world_point(layout, 'portal')))
     fight = clear_combat(event, resume_fight(event, layout,
                          set_flag(event, 'GanondorfReturnsToBattle', BATTLING, True)))
-    story.after(challenge, fight)
-    reveal = wait(event, 'HoldOnSheikAfterTheFlash', 48, challenge)
-    reveal = set_flag(event, 'RememberTheFirstSealFailed', FIRST_SEAL_FAILED, True, reveal)
+    fight = silence_valley(event, 'KeepTheValleyQuiet', fight)
+    fourth = start_organ(event, 'ZeldasOrganTheme', fight, cue=RETURN_ORGAN_CUE)
+    story.after(challenge, stop_sound(event, 'FinishLinksTheme', ORGAN_ACTOR, ORGAN_CUE, fourth))
+    reveal = wait(event, 'HoldOnZeldaAfterTheFlash', 48, challenge)
+    reveal = set_flag(event, 'BeginZeldasRound', FIRST_SEAL_FAILED, True, reveal)
     lead_in = 24
     end_flash = set_flag(event, 'EndTheHandoffFlash', HANDOFF_FLASH, False, reveal)
     lit = wait(event, 'HoldTheLightAfterTheSwap', HANDOFF_FLASH_FRAMES - lead_in, end_flash)
     portal_turn = math.degrees(facing(zelda, world_point(layout, 'portal')))
-    handoff = warp_player(event, 'SheikStepsIntoZeldasPlace', zelda, portal_turn, lit)
+    handoff = warp_player(event, 'ZeldaStepsForward', zelda, portal_turn, lit)
     parked = world_point(layout, 'zelda', -4.)
     handoff = event.action('MoveHiddenZeldaOutOfPlay', ZELDA, 'EventTriggerWarpToTargetPosAndRot',
                            {'Position': parked, 'YAngle': portal_turn, 'ClothWarpMode': 0}, handoff)
     handoff = event.action('HideZeldaDuringTheFlash', ZELDA, 'EventTriggerSetModelAlpha', {'Alpha': 0.}, handoff)
     handoff = set_flag(event, 'FlashAtZeldasFeet', HANDOFF_FLASH, True,
                        wait(event, 'LetTheFlashFillTheShot', lead_in, handoff))
-    outfit = outfit_state.adult_torso(event, 'DressSheikBehindTheCamera', outfit_state.OUTFITS.values(), handoff)
+    # A private live torso, independent of the persistent Sheik switch.
+    outfit = outfit_state.adult_torso(event, 'DressForZeldasRound', outfit_state.DRESSES.values(), handoff)
     story.after(takeover, outfit_state.remember_adult_tunic(event, 'RememberLinksBattleTunic', outfit))
     story.after(persistence, takeover)
-    gasp = cast(event, 'ZeldaGaspsAsGanondorfEscapes', ZELDA, '', ZELDA_GASP,
-                wait(event, 'HoldOnZeldaBeforeSheSpeaks', 24, persistence))
-    shot = facing_shot(event, layout, 'CutToZeldaBeforeTheHandoff', 'zelda', 'portal',
-                       [-.85, 1.68, 2.35], [0., 1.33, 0.], 0, 40., gasp)
-    story.after(stop_games, wait(event, 'HoldOnGanondorfAfterHisTaunt', 24, shot))
-    story.after(fools, fight)
-    first_return = wait(event, 'FirstSilhouetteInTheGate', 54, stop_games)
-    later_return = wait(event, 'AnotherSilhouetteInTheGate', 38, fools)
-    organ_change = start_organ(event, 'StartFourthOrganTrack', first_return, cue=RETURN_ORGAN_CUE)
-    organ_change = stop_sound(event, 'StopThirdOrganTrack', ORGAN_ACTOR, ORGAN_CUE, organ_change)
-    taunt = event.switch('ChooseGanondorfsReturnTaunt', 'GameDataActor', 'EventQueryIsGameDataBool',
-                         {0: later_return, 1: organ_change}, {'GameDataName': FIRST_SEAL_FAILED, 'Index': -1})
-    fail = view(event, layout, 'TheOpenGateStirsAgain', [-3.0, 1.45, 2.85], [0., .6, 0.], 0, 51.,
-                cast(event, 'HearGanondorfReturn', HEDGE_WAVE, phantom.CHARGE_EFFECT, phantom.MAGIC_VOICE,
-                     set_flag(event, 'GanondorfEmergesAgain', BOSS_PRESENT, True, taunt)))
-    choose = event.switch('DidTheLightArrowReachThePortal', 'GameDataActor', 'EventQueryIsGameDataBool',
-                          {0: sealed, 1: fail}, {'GameDataName': PORTAL_HIT, 'Index': -1})
-    choose = event.switch('CanSheikInvertTheLightArrow', 'GameDataActor', 'EventQueryIsGameDataBool',
-                          {0: choose, 1: fail}, {'GameDataName': FIRST_SEAL_FAILED, 'Index': -1})
-    story.finish(chart, set_flag(event, 'CloseTheSealWindow', AIM_SEAL, False, choose))
+    decide = facing_shot(event, layout, 'ZeldaMakesHerChoice', 'zelda', 'portal',
+                         [-.85, 1.68, 2.35], [0., 1.33, 0.], 0, 40., persistence)
+    first = warp_player(event, 'LinkStepsBack', world_point(layout, 'standing_link'), turn, decide)
+
+    # A timeout and a successful first seal both bring him back. Read the
+    # hit before clearing the counters, and let the player see him return
+    # before the successful branch changes the playable character.
+    watch = world_point(layout, 'watch', ZELDA_FOOT_CLEARANCE)
+    missed = show_zelda(event, 'MissedSeal', watch, math.degrees(facing(watch, world_point(layout, 'portal'))), fight)
+    escaped = check_flag(event, 'DidLinkSealTheTriforce', PORTAL_HIT, first, missed)
+    emerge = set_flag(event, 'GanondorfBreaksFree', BOSS_PRESENT, True, wait(event, 'SeeHimReturn', 64, escaped))
+    emerge = cast(event, 'HearHimReturn', HEDGE_WAVE, phantom.CHARGE_EFFECT, phantom.MAGIC_VOICE, emerge)
+    success = cast(event, 'LightStrikesTheSeal', HEDGE_WAVE, phantom.IMPACT_EFFECT, '',
+                   story.magic_sound(event, 'HearTheFirstSeal', wait(event, 'TheSealHolds', 95, emerge)))
+    stir = check_flag(event, 'DidLinkHitTheMark', PORTAL_HIT, success, emerge)
+    stir = event.action('ZeldaReleasesHerSpell', ZELDA, 'EventTriggerPlayAS',
+                        {'ASName': 'Act_Magic_Ed', 'SlotIdx': 0, 'IsIgnoreSame': False}, stir)
+    stir = view(event, layout, 'TheSealReopens', [-3.8, 2., 3.2], [0., .95, 0.], 0, 52., stir)
+    stir = set_flag(event, 'CloseLinksWindow', AIM_SEAL, False, stir)
+
+
+    # Release the wardrobe lock before the sealed province reloads.
+    leave = reset(event, enter_sealed_province(event))
+    finish = ensure_flags(event, 'Seal', dict.fromkeys((*heroes_call.VICTORY_FLAGS, *heroes_call.SEAL_CUES), True), leave)
+    finish = heroes_call.white(event, 'LightArrowFlash', 'Out', finish)
+    finish = stop_organ(event, 'SilenceTheOrgan', finish)
+    finish = set_flag(event, 'ConsumeTheArrow', PORTAL_HIT, False, finish)
+    finish = set_flag(event, 'DisarmTheTarget', AIM_SEAL, False, finish)
+    finish = set_flag(event, 'KeepHimSuspended', SEALED, True, finish)
+    story.finish(chart, check_flag(event, 'IsTheBodyTargetArmed', FIRST_SEAL_FAILED, finish, stir))
+
+
+def configure_reveal(chart):
+    import desert_seal
+    import mansion_garden
+    from inside_hyrule_castle import FEAST_CUE
+    from light_temple import set_flag
+    from carpenter_mission import COMPLETE
+    from light_temple import wait, wait_for_loading
+    from princess_plan import checked_step
+    from shelter_replay import ensure_flags
+
+    pond_round.system_speaker(chart)
+    *lines, thanks, signed, home = chart.events
+    talk.name_dialogue(chart, ZELDA_SOURCE, cards=lines)
+    event = EventGraph(chart)
+    def exit_scene(name, target):
+        release = ensure_flags(event, name + 'Epilogue', {heroes_call.EPILOGUE: False},
+                               resume(event, name, wait(event, name + 'Settle', 20, target)))
+        return stop_sound(event, name + 'EndPrelude', PRELUDE_ACTOR, PRELUDE_CUE, release)
+
+    leave = exit_scene('Leave', mansion_garden.return_to_kakariko(event, fade_out=False))
+    remain = exit_scene('Stay', story.fade(event, 'StayOnThePlateau', 'In', None))
+    pond_round.choice(home, event, {0: leave, 1: remain}, name='GoHome')
+    story.after(signed, home)
+    story.after(thanks, signed)
+    story.bind_nearest(event, PRELUDE_ACTOR)
+    prelude = cast(event, 'PlayZeldasPreludeOfLight', PRELUDE_ACTOR, '', PRELUDE_CUE, thanks)
+    credit = checked_step(event, 'CompleteHeroesCall', heroes_call.JOURNAL, COMPLETE, prelude, notify=True)
+    release = set_flag(event, 'ReleaseCreditsTrack', CREDITS_PLAYING, False, credit)
+    silence = event.action('FadeCreditsTrack', 'SoundSystemActor', 'EventTriggerSoundStopSound',
+                           {'GroupName': 'DemoDefault', 'SLinkKey': FEAST_CUE, 'FadeFrame': 90},
+                           wait(event, 'LetTheCreditsFade', 90, release))
+    closing = desert_seal.epilogue(event, lines, story.fade(event, 'CloseOnTheDesert', 'Out', silence, length=3))
+    reveal = desert_seal.sequence(event, closing)
+    # The player fired the last shot as Zelda. Restore Link in his saved
+    # tunic in the same blackout as the stage reset, also on recovery.
+    dress = outfit_state.adult_torso(event, 'DressLinkForTheSeal', outfit_state.OUTFITS, reveal)
+    stage = ensure_flags(event, 'StageTheSeal',
+                         {**dict.fromkeys(heroes_call.SEAL_CUES, True), outfit_state.ACTIVE: False,
+                          outfit_state.TRACKING: False}, dress)
+    # The castle's musician owns the SLink handle. Start its AI only
+    # after the field music has faded and retire it before the Prelude.
+    stage = set_flag(event, 'PlayCreditsTrack', CREDITS_PLAYING, True, stage)
+    stage = silence_valley(event, 'QuietTheProvince', wait(event, 'ClearTheDesertTheme', 30, stage))
+    cover = event.action('CoverTheSealLoad', 'UISystemActor', 'EventEventFadeOut',
+                         dict(Color=1, IsWaitEnd=True, IsNoPlayAnime=True, Length=1),
+                         wait_for_loading(event, stage))
+    story.finish(chart, cover)
 
 
 def configure_retry(chart, layout):
@@ -768,21 +723,22 @@ def configure_retry(chart, layout):
     from light_temple_echo import set_flags
 
     pond_round.system_speaker(chart)
-    prompt, fallen, thanks, share, travel = chart.events
+    prompt, = chart.events
     event = EventGraph(chart)
-    rewind(event, travel, label=3, fallen=True)
-    story.after(fallen, wait(event, 'HoldFallenHeroCard', 180, thanks))
-    story.after(thanks, share)
-    story.after(share, wait(event, 'HoldBeforeReturningInTime', 180, travel))
-    accept = story.fade(event, 'LetTheGardenFallIntoDarkness', 'Out', wait(event, 'QuietAfterTheFall', 75, fallen),
-                        length=3)
-    again = story.fade(event, 'ReturnForAnotherStand', 'In', resume(event, 'Retry', arm_first_arrow(event)), length=1)
+    home = event.action('RestoreHealthAtShelter', 'Player_Event', 'EventTriggerHealLifeMax', {},
+                        return_to_shelter(event))
+    home = event.action('StandBehindClosingBlack', 'Player_Event', 'EventPlayerStandUp', {'IsWaitEnd': True}, home)
+    home = event.action('ReleaseRagdollBeforeReturning', 'Player_Event', 'EventTriggerPlayerRagdollUnpause', {}, home)
+    home = event.action('EndGameOverCueForShelter', 'SoundSystemActor', 'EventTriggerSoundStopBgmWithFade',
+                        {'BGMName': story.GAME_OVER_SCORE, 'FadeTime': 1.}, home)
+    accept = story.fade(event, 'ReturnToTheSea', 'Out', home, length=3)
+    again = story.fade(event, 'ReturnForAnotherStand', 'In', resume(event, 'Retry', start_encounter(event)), length=1)
     link, portal = world_point(layout, 'link'), world_point(layout, 'portal')
-    zelda = world_point(layout, 'zelda', ZELDA_FOOT_CLEARANCE)
+    zelda = world_point(layout, 'watch', ZELDA_FOOT_CLEARANCE)
     story.bind_nearest(event, ZELDA)
     again = event.action('ZeldaWaitsForTheFirstShotAgain', ZELDA, 'EventTriggerPlayAS',
                          {'ASName': 'Wait', 'SlotIdx': 0, 'IsIgnoreSame': False}, again)
-    again = show_zelda(event, 'Restart', zelda, math.degrees(facing(zelda, link)), again)
+    again = show_zelda(event, 'Restart', zelda, math.degrees(facing(zelda, portal)), again)
     again = warp_player(event, 'RestartAtTheGardenDuelLine', link, math.degrees(facing(link, portal)), again)
     again = event.action('RestoreFullMagicForTheRetry', 'GameDataActor', 'EventTriggerCopyGameDataInt',
                          {'SrcGameDataName': 'PlayerStatus.MPMax', 'DstGameDataName': 'PlayerStatus.MP',
@@ -792,11 +748,12 @@ def configure_retry(chart, layout):
     again = event.action('ReleaseRetryRagdoll', 'Player_Event', 'EventTriggerPlayerRagdollUnpause', {}, again)
     again = event.action('SetRetryHealthToTenHearts', 'Player_Event', 'EventTriggerHealLife',
                          {'Value': RETRY_LIFE}, again)
+    again = set_flag(event, 'RetryAsLink', outfit_state.ACTIVE, False, again)
     again = set_flags(event, 'ResetGardenOpening', ((flag, False) for flag in
                       (AIM_FIRST, AIM_SEAL, BREACHED, FIRST_SEAL_FAILED, SEALED,
-                       HANDOFF_FLASH, SHEIK_SPELL_SHOWN)), clear_combat(event, again))
+                       HANDOFF_FLASH, CREDITS_PLAYING)), clear_combat(event, again))
     original = outfit_state.adult_torso(event, 'RestoreLinkForTheRetry', outfit_state.OUTFITS, again)
-    again = check_flag(event, 'DidSheikTakeOverBeforeDefeat', FIRST_SEAL_FAILED, original, again)
+    again = check_flag(event, 'DidZeldaTakeOverBeforeDefeat', FIRST_SEAL_FAILED, original, again)
     again = event.action('EndGameOverCueBeforeRestart', 'SoundSystemActor', 'EventTriggerSoundStopBgmWithFade',
                          {'BGMName': story.GAME_OVER_SCORE, 'FadeTime': .7}, again)
     again = story.fade(event, 'CutToARestart', 'Out', again, length=1)
@@ -845,40 +802,20 @@ def compile_events(destination, layout):
 
     definitions = {
         ESCAPE: (('Unused',), configure_escape),
-        ARRIVE: (('WhatHappened', 'Ruthless', 'LightArrow'), partial(configure_arrive, layout=layout)),
+        ARRIVE: (tuple(messages('en')[ARRIVE]), partial(configure_arrive, layout=layout)),
         BREACH: (('YouTwo',), partial(configure_breach, layout=layout)),
-        BANISH: (('Push', 'ShootFirst', 'SheikSpell', 'Annihilate'), partial(configure_banish, layout=layout)),
-        RESOLVE: (('StopGames', 'Fools', 'HeWontGiveUp', 'TakeOver', 'EndsHere',
-                   'ItWorked', 'WeDidIt', 'HowLong', 'ThankYou', 'ShareExperience', 'Continue'),
-                  partial(configure_resolve, layout=layout)),
-        RETRY: (('Retry', 'HeroHasFallen', 'ThankYou', 'ShareExperience', 'Rewind'),
+        BANISH: (('Triforce', 'Target'), partial(configure_banish, layout=layout)),
+        RESOLVE: (('Light', 'TakeOver', 'End'), partial(configure_resolve, layout=layout)),
+        REVEAL: ((*ENDING, *CLOSING), configure_reveal),
+        RETRY: (('Retry',),
                 partial(configure_retry, layout=layout)),
         RECOVER: (('Unused',), configure_recovery),
     }
     for flow, (labels, configure) in definitions.items():
-        talk.compile_assets(flow, destination, talk.message_file(flow), labels, configure=configure)
+        # Keep the handoff's saved message IDs when it moves to the return event.
+        message = talk.message_file({REVEAL: RESOLVE, RESOLVE: BANISH}.get(flow, flow))
+        talk.compile_assets(flow, destination, message, labels, configure=configure)
     pond_playarea.compile_door(ZELDA_HINT, destination, ('SealHint',), configure_zelda_hint)
-
-
-def walk_away(event, layout, following):
-    from light_temple import wait
-
-    zelda = world_point(layout, 'zelda')
-    link = world_point(layout, 'link')
-    walk = {'MoveSpeed': 1.2, 'DecSpeedDistance': .35, 'IsSheathed': True, 'ApplySlowMove': True,
-            'IsContinueMoveAnimeAfterFinish': False, 'IsWaitEnd': True}
-    leave = event.action('LinkWalksBesideZelda', 'Player_Event', 'EventPlayerMove',
-                         dict(walk, WorldPos=[-13.5, link[1], -83.55]), following)
-    leave = event.action('ZeldaWalksBesideLink', ZELDA, 'EventAIScheduleMoveToPos',
-                         {'Pos': [-14., zelda[1], -82.09], 'Rot': [0., -90., 0.],
-                          'DesiredGear': 1, 'ASName': '', 'IsAlignPos': False, 'IsTurnToRot': False,
-                          'IsWaitEnd': False}, leave)
-    join = event.action('LinkRunsOverToZelda', 'Player_Event', 'EventPlayerMove',
-                        dict(walk, MoveSpeed=3.5, ApplySlowMove=False,
-                             WorldPos=[zelda[0] + .8, link[1], -83.55]),
-                        wait(event, 'TheyCollectThemselves', 44, leave))
-    return group_shot(event, layout, 'LinkCrossesToZelda', ('zelda', 'link'),
-                      [-2.55, 2.0, 6.], 1.1, 62, 58., join)
 
 
 class MapLogic:
@@ -969,47 +906,59 @@ class MapLogic:
         path.write_bytes(binary)
 
 
-def compile_map(romfs, destination, hedge_count):
-    import navi_balloon
+def compile_map(romfs, destination):
+    from ainb import AINB
+    import sea_shelter
+    from flooded_wasteland import DUEL_TABLE
 
     logic = MapLogic(romfs, MODULE)
-    first, battle, breach, wounded, sealing, hit, sealed, inversion = map(
-        logic.flag, (AIM_FIRST, BATTLING, BREACHED, WOUNDED, AIM_SEAL, PORTAL_HIT, SEALED, FIRST_SEAL_FAILED))
-    aim, closed = logic.gate(first, sealing, either=True)
-    for binding, enabled in ((TARGET, first), (SECOND_TARGET, sealing)):
-        _, inactive = logic.gate(enabled, enabled)
-        logic.controller(binding, enabled, inactive, template='ActorLogicInsideGanonCastleCore', respawn=True)
-    _, first_shot_inactive = logic.gate(first, first)
-    logic.controller(ZELDA_HINT, first, first_shot_inactive, respawn=True)
+    first, battle, wounded, sealing, hit, sealed, takeover = map(
+        logic.flag, (AIM_FIRST, BATTLING, WOUNDED, AIM_SEAL, PORTAL_HIT, SEALED, FIRST_SEAL_FAILED))
+    _, link = logic.gate(takeover, takeover)
+    floor, no_floor = logic.gate(sealing, link)
+    body, no_body = logic.gate(sealing, takeover)
+    # DrawHimIntoTheTriforce removes the wounded boss before Zelda's
+    # prompt. Light only the visual here, including on Link's retries.
     boss = logic.flag(BOSS_PRESENT)
-    _, peace = logic.gate(boss, boss)
-    logic.controller(BOSS, boss, peace)
-    _, hedges = logic.gate(breach, breach)
-    for i in range(hedge_count):
-        logic.controller(f'Hedge{i}', hedges, breach, respawn=True)
-    _, open_ = logic.gate(sealed, sealed)
-    logic.controller(PORTAL, open_, sealed)
-    for beam in BEAMS:
-        logic.controller(beam, open_, sealed)
-    logic.controller(SEALED_PORTAL, sealed, open_)
-    link_visible, link_hidden = logic.gate(inversion, open_)
-    logic.controller(STANDING_LINK, link_visible, link_hidden)
+    _, paused = logic.gate(battle)
+    for index in range(len(SAND_DRIFTS)):
+        logic.controller(f'SandDrift{index}', battle, paused, respawn=True)
+    preview, _ = logic.gate(wounded, link, logic.gate(boss)[1], paused)
+    breached = logic.flag(BREACHED)
+    _, before = logic.gate(breached)
+    logic.controller('GreatTriforce', before, breached, respawn=True)
+    # Switch on the full arena palette on the exact edge that hides the
+    # crest. BATTLING drops between rounds, but the fog should persist.
+    kind = 'ActorLogicEnvPaletteTimeTableChangeArea'
+    donor = AINB.from_binary((romfs / sea_shelter.SHADE_SOURCE).read_bytes()).as_dict()['Nodes'][0]
+    if donor['Name'] != kind or donor['Plugs']:
+        raise ValueError('Unexpected desert palette controller')
+    logic.templates[kind] = donor
+    fog = logic.controller('DuelMist', breached, before, template=kind, respawn=True)
+    inputs = fog['Parameters']['Inputs']
+    inputs['String'][0]['Default Value'] = 'Work/' + DUEL_TABLE.removesuffix('.bgyml') + '.gyml'
+    inputs['Float'][0]['Default Value'] = 85.
+    lit, dark = logic.gate(before, preview, floor, either=True)
+    logic.controller(SEALED_PORTAL, dark, lit, respawn=True)
+    for binding in (PORTAL, *BEAMS):
+        logic.controller(binding, lit, dark, respawn=True)
+    for binding, active, inactive in ((TARGET, floor, no_floor), (SECOND_TARGET, body, no_body)):
+        logic.controller(binding, active, inactive, template='ActorLogicInsideGanonCastleCore', respawn=True)
+    logic.controller(BOSS, boss, logic.gate(boss, boss)[1])
+    held, free = logic.gate(body, sealed, either=True)
+    logic.controller('Captive', held, free)
+    logic.controller(ZELDA_MAGIC, held, free)
+    logic.controller(STANDING_LINK, takeover, logic.gate(takeover, takeover)[1])
     flash = logic.flag(HANDOFF_FLASH)
-    _, no_flash = logic.gate(flash, flash)
-    logic.controller(HANDOFF_EFFECT, flash, no_flash)
-    logic.controller(ZELDA_MAGIC, aim, closed)
-    logic.request(BREACH, logic.gate(first, hit)[0])
+    logic.controller(HANDOFF_EFFECT, flash, logic.gate(flash, flash)[1])
+    logic.request(BREACH, first)
     logic.request(BANISH, logic.gate(battle, wounded)[0])
-    # The scripted first escape requires a shot. Only Sheik's attempts run against the clock.
-    timed = logic.gate(sealing, inversion)[0]
-    finish, _ = logic.gate(hit, logic.delay(timed, SEAL_WINDOW), either=True)
-    logic.request(RESOLVE, logic.gate(sealing, finish)[0])
-    played = logic.flag(navi_balloon.read_flag(navi_balloon.FIX_SEAL))
-    unread = logic.gate(played, played)[1]
-    prompt, _ = logic.gate(logic.delay(first, 8), first, unread)
-    navi_balloon.logic_request(logic.graph, romfs, navi_balloon.FIX_SEAL, prompt)
+    timeout = logic.gate(floor, logic.delay(floor, SEAL_WINDOW))[0]
+    logic.request(RESOLVE, logic.gate(logic.gate(sealing, hit)[0], timeout, either=True)[0])
     logic.write(destination / Path(MODULE).name)
     compile_supplies(romfs, destination)
+    import desert_seal
+    desert_seal.compile_visibility(romfs, destination)
 
 
 def compile_supplies(romfs, destination):
@@ -1126,35 +1075,10 @@ def prepare_arrow_target(maps, tables, resource, raw, api, common):
     maps[path] = pack
     target_row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == TARGET)
     target_row.update(ModelProjectName='', FmdbName='', AnimationResources=[])
-
-
-def add_combat_drops(actor, files, bongo, resource, api):
-    # Bongo Bongo's hands already use this drop reason when struck.
-    stock_name = 'Enemy_DungeonBoss_BongoBongo_RightHand'
-    drop_param = 'Component/DropParam/{}.game__component__DropParam.bgyml'
-    table_path = 'Drop/DropTable/{}.game__drop__DropTable.bgyml'
-    subtable_path = 'Drop/DropSubTable/{}.game__drop__DropSubTable.bgyml'
-    native = api.byml.loads(bongo.read(table_path.format(stock_name)))
-    params = api.byml.loads(bongo.read(drop_param.format(stock_name)))
-    params['DropTableResourceList'] = []
-    data = {
-        drop_param.format('Default'): bongo.read(drop_param.format('Default')),
-        'Component/Blackboard/BlackboardParamTable/Drop.engine__component__BlackboardParamTable.bgyml':
-            bongo.read('Component/Blackboard/BlackboardParamTable/Drop.engine__component__BlackboardParamTable.bgyml'),
-    }
-    for name, pickup in DROP_TABLES.items():
-        table, subtable = table_path.format(name), subtable_path.format(name)
-        params['DropTableResourceList'].append(api.fmt.work(table))
-        data[table] = api.byml.dumps(dict(native, DropTableName=name, SubTableList=[api.fmt.work(subtable)]))
-        item = dict(DropActorName=api.fmt.work(api.fmt.actor_path(pickup)), DropCreateCount=1,
-                    DropProbability=100, BadLuckValueRate=1., IsReplace=True, MostDepletedResource=[],
-                    Type=api.byml.U32(126134492))  # Native fixed-actor drop type.
-        data[subtable] = api.byml.dumps({'Items': [item]})
-    actor['Components']['DropRef'] = '?' + drop_param.format(BOSS)
-    data[drop_param.format(BOSS)] = api.byml.dumps(params)
-    files.update(data)
-    for path, binary in data.items():
-        resource.need(path, len(binary) + 8192)
+    # The invisible receivers must not inherit Core_Loop or Core_Beat
+    # through ActorInfo even though their component refs are already blank.
+    target_row.pop('SLinkUserName', None)
+    target_row.pop('ELinkUserName', None)
 
 
 def prepare_actors(layout, maps, tables, resource, raw, api):
@@ -1176,11 +1100,8 @@ def prepare_actors(layout, maps, tables, resource, raw, api):
     native_path = f'Pack/Actor/{phantom.ACTOR}.pack.zs'
     files = unpack(maps[native_path])
     original = api.byml.loads(files[api.fmt.actor_path(phantom.ACTOR)])
-    bongo = api.zstool.Sarc(raw(f'Pack/Actor/{DROP_SOURCE}.pack.zs'))
     overrides = {f'AI/{name}.event.root.ainb': api.zstool.Sarc(raw(f'Pack/Actor/{name}.pack.zs'))
                  for name in ('GameSystemActor', 'GameDataActor', 'SoundSystemActor')}
-    overrides.update({f'AI/{DROP_ACTION}.ainb': bongo,
-                      f'AI/{DROP_OVERRIDE_AI}.ainb': api.zstool.Sarc(raw('Pack/Actor/Enemy_LikeLike.pack.zs'))})
 
     class Templates:
         def read(self, path):
@@ -1192,7 +1113,7 @@ def prepare_actors(layout, maps, tables, resource, raw, api):
     rematch = phantom.battle_graph(template, world_point(layout, 'arena'), garden_bounds=layout['garden_bounds'],
                                    garden_spawn=world_point(layout, 'boss', phantom.FOOT_CLEARANCE),
                                    garden_fallback=world_point(layout, 'link', phantom.FOOT_CLEARANCE))
-    add_combat_drops(original, files, bongo, resource, api)
+    original['Components'].pop('DropRef', None)
     write_actor(BOSS, phantom.ACTOR, files, original, rematch, maps, tables, resource, api)
     prepare_arrow_target(maps, tables, resource, raw, api, common)
 
@@ -1222,6 +1143,13 @@ def prepare_actors(layout, maps, tables, resource, raw, api):
             info['CalcRadius'] = max(info['CalcRadius'], 90.)
             info['LoadRadius'] = max(info['LoadRadius'], 190.)
 
+    # Include the fade and handle release in the 2:37 start-to-start interval.
+    import inside_hyrule_castle as castle
+    play = CREDITS_LOOP_FRAMES - castle.FEAST_FADE_FRAMES - castle.CREDITS_RESET_FRAMES
+    info = castle.write_credits_actor(CREDITS_ACTOR, play, maps, tables, resource, raw, api)
+    info['CalcRadius'] = max(info['CalcRadius'], 90.)
+    info['LoadRadius'] = max(info['LoadRadius'], 190.)
+
     voice_path = f'Pack/Actor/{phantom.OPENING_VOICE}.pack.zs'
     voice_files = unpack(maps[voice_path])
     voice = api.byml.loads(voice_files[api.fmt.actor_path(phantom.OPENING_VOICE)])
@@ -1235,11 +1163,17 @@ def prepare_actors(layout, maps, tables, resource, raw, api):
 
     zelda_files = unpack(raw(f'Pack/Actor/{ZELDA_SOURCE}.pack.zs'))
     zelda_actor = api.byml.loads(zelda_files[api.fmt.actor_path(ZELDA_SOURCE)])
-    zelda_actor['Components'].update(AttentionSenderRef='', BeforehandLoadEventRef='')
+    # The stationary story double inherits cloth, swish and footstep
+    # events. Keep her voice and visuals, with spell audio on the separate
+    # magic emitter. Leave the stock actor and its SLink bank unchanged.
+    zelda_actor['Components'].update(AttentionSenderRef='', BeforehandLoadEventRef='',
+                                     SLinkRef='', SoundFootStepRef='')
     stand = character_idle.graph('Wait')
     stand['Filename'] = ZELDA + '.root'
     write_actor(ZELDA, ZELDA_SOURCE, zelda_files, zelda_actor, AINB.from_dict(stand).to_binary(),
                 maps, tables, resource, api)
+    zelda_row, = (row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == ZELDA)
+    zelda_row.pop('SLinkUserName', None)
     # Zelda's cutscene-specific event performer and scheduler stay on her model.
     # A standard interaction actor owns the Talk reservation and event request.
     maps.update(pond_playarea.door_pack(ZELDA_HINT, tables, resource, raw, api,
@@ -1250,6 +1184,11 @@ def prepare_actors(layout, maps, tables, resource, raw, api):
     link_pack = make_speaker(STANDING_LINK, MODELS[0], kakariko_zelda.LINK_SHAPE, IDLES[0],
                              {f"AI/{idle['Filename']}.ainb": AINB.from_dict(idle).to_binary()},
                              tables, resource, raw, api, passive=True)
+    # Keep both story actors loaded from the opposite side of the arena.
+    for row in tables[api.fmt.ACTORINFO]:
+        if row['__RowId'] in (ZELDA, STANDING_LINK):
+            for key, radius in (('CalcRadius', 90.), ('DisplayRadius', 100.), ('LoadRadius', 125.)):
+                row[key] = max(row[key], radius)
     path, = link_pack
     members = unpack(link_pack[path])
     kakariko_zelda.standing_link_cloth(STANDING_LINK, members, tables, resource, raw, api)
@@ -1282,37 +1221,13 @@ def prepare_actors(layout, maps, tables, resource, raw, api):
             resource.need(new, len(maps[path] if new == path else members[new]) + 65536)
 
 
-def seal_lighting(layout, maps, resource, raw, api):
-    from build_row import local_offset
-    from lake_details import place_points, point_template
+def seal_lighting(maps, resource, api):
     import mansion_garden as garden
 
+    # All local light now belongs to the switchable relief and its beams.
     light_path = api.LIGHT_SCENE.format(AREA)
-    scene = garden.outdoor_light_base(maps, api)
-    point = dict(Name='Sealed Triforce backlight', Color=dict(R=.72, G=.82, B=1., A=1.),
-                 Intensity=32., SourceRadius=.64, SourceAttenuationDistance=4.,
-                 IsEnableExposure=False, IsUseColorTemperature=False)
-    x, y, z = world_point(layout, 'portal')
-    group = dict(setting=SEAL_BACKLIGHT, lights=[dict(name=SEALED_PORTAL, position=[x + 1.9, y + .58, z - 1.85])])
-    link = world_point(layout, 'link')
-    yaw = facing(link, world_point(layout, 'zelda'))
-    rim = local_offset(link, [0., yaw, 0.], [.34, 1.02, -.18])
-    hand = dict(setting=HAND_BACKLIGHT, lights=[dict(name=HAND_MARK, position=rim)])
-    eye, _, mark, _ = hand_shot(layout)
-    depth = .05 / math.dist(eye, mark)
-    behind = [point + (point - camera) * depth for point, camera in zip(mark, eye, strict=True)]
-    mark_rim = dict(setting=MARK_BACKLIGHT, lights=[dict(name=HAND_MARK + 'Rim', position=behind)])
-    place_points(scene, [group, hand, mark_rim], point_template(raw, api), raw, api)
-    maps[light_path] = api.byml.dumps(scene)
-    maps[SEAL_BACKLIGHT] = api.byml.dumps(point)
-    maps[HAND_BACKLIGHT] = api.byml.dumps(dict(point, Name="Link's hand rim light", Intensity=4.5,
-                                               SourceRadius=.12, SourceAttenuationDistance=1.25))
-    maps[MARK_BACKLIGHT] = api.byml.dumps(dict(point, Name='Dark Triforce outline light', Intensity=.35,
-                                               SourceRadius=.045, SourceAttenuationDistance=.26))
-    # Scene streaming allocates parsed placements from this resource's heap.
+    maps[light_path] = api.byml.dumps(garden.outdoor_light_base(maps, api))
     resource.need(light_path, len(maps[light_path]) + 65536)
-    for setting in (SEAL_BACKLIGHT, HAND_BACKLIGHT, MARK_BACKLIGHT):
-        resource.need(setting, len(maps[setting]) + 8192)
     return light_path
 
 
@@ -1320,13 +1235,18 @@ def place_supplies(static, layout, used, srts, raw, api, scene_path, *, area=ARE
     from adult_world import copy_placement
     from fortress_visit import work_path
 
-    tree, = [actor for actor in static['Actors'] if actor['Hash'] == GARDEN_TREE]
-    x, _, z = tree['Translate']
+    if area == AREA:
+        x, z = layout['arena_xz']
+    else:
+        tree, = [actor for actor in static['Actors'] if actor['Hash'] == GARDEN_TREE]
+        x, _, z = tree['Translate']
     source_path = scene_path(SUPPLY_DONOR_SCENE, 'Static')
     source = {actor['Hash']: actor for actor in api.byml.loads(raw(source_path))['Actors']}
     references = []
     report = []
     for name, (drop, (dx, dz), source_hash) in SUPPLY_BUSHES.items():
+        if area == AREA:
+            dx, dz = PILLAR_SUPPLIES[name]
         donor = source[source_hash]
         link, = donor['Links']
         stump = source[link['Dst']]
@@ -1348,9 +1268,10 @@ def place_supplies(static, layout, used, srts, raw, api, scene_path, *, area=ARE
     return report
 
 
-def add_scene(layout, static, dynamic, *, settings, registry, starts, start_template, portal, reset_medallion, exit_prompt, removed, hedges,
+def add_scene(layout, static, dynamic, *, settings, registry, starts, start_template, portal,
               maps, tables, resource, raw, api, scene_path, banc_path):
     import garden_organ
+    from carpenter_mission import BOOTUP
     from light_temple import DARK_WITNESS_MAGIC
     from farore_well import identity, place_start
     from fortress_visit import work_path
@@ -1359,31 +1280,22 @@ def add_scene(layout, static, dynamic, *, settings, registry, starts, start_temp
     from light_temple_zelda import place_magic
     import mansion_garden as garden
 
-    prepare_actors(layout, maps, tables, resource, raw, api)
+    import sea_shelter
+    from flooded_wasteland import NOWHERE, DUEL_WORLD, DUEL_TABLE, INTRO_TABLE, PHANTOM_SKY
+    from community_hall import PLAYER_BARRIER
+    from kings_second_helping_finale import STANDING_ROOT
+    import light_temple_phantom as phantom
     bank = raw(garden_organ.BANK)
     maps[garden_organ.BANK] = garden_organ.with_organ_gains(
         bank, ORGAN_SLINK_SOURCE, ORGAN_SLINK_USER, {ORGAN_CUE: ORGAN_GAIN, RETURN_ORGAN_CUE: RETURN_ORGAN_GAIN})
     resource.need(garden_organ.BANK, len(maps[garden_organ.BANK])
                   + max(resource.get(garden_organ.BANK) - len(bank), 65536))
-    static, dynamic = copy.deepcopy((static, dynamic))
-    marker, = [a for a in dynamic['Actors'] if a['Hash'] == reset_medallion['hash']]
-    marker['Gyaml'] = reset_medallion['source_actor']
-    door, = [a for a in dynamic['Actors'] if a['Hash'] == exit_prompt['hash']]
-    door['Gyaml'] = garden.BATTLE_EXIT
-    removed = set(removed)
+    # A private copy of Desert Province, before ordinary crossings are
+    # installed. Keep the terrain, relief, both rings and physical paving.
     for scene in (static, dynamic):
-        removed.update(a['Hash'] for a in scene['Actors']
-                       if a['Gyaml'].startswith(('BGM_', 'Npc_', 'NPC_', 'Enemy_', 'Animal_', 'SoundLocator_MarketCrowd'))
-                       or a['Gyaml'] in ('EventRequestActor', 'EventProxyRequestActor', 'Obj_FairySpirit', 'StartPos'))
-    kept_hedges = [hedge['hash'] for hedge in hedges]
-    for scene in (static, dynamic):
-        scene['Actors'] = [a for a in scene['Actors'] if a['Hash'] not in removed]
-        scene['AiGroups'] = [group for group in scene.get('AiGroups', [])
-                             if all(r.get('Reference') not in removed and r.get('Reference') not in kept_hedges
-                                    for r in group.get('References', ()))]
-        for key in ('FarDeleteGroups', 'SimultaneousGroups'):
-            if key in scene:
-                scene[key] = [group for group in scene[key] if removed.isdisjoint(group)]
+        scene['Actors'] = [a for a in scene['Actors'] if a['Gyaml'] not in
+                           ('StartPos', 'HountedWasteland_Cucci', 'AnchorAction1')]
+        scene.setdefault('AiGroups', [])
     used, srts = identity((static, dynamic))
     references = []
 
@@ -1397,16 +1309,15 @@ def add_scene(layout, static, dynamic, *, settings, registry, starts, start_temp
         return info
 
     starts[AREA] = {}
-    landing = world_point(layout, 'link', GARDEN_FALL_HEIGHT)
-    zelda = world_point(layout, 'zelda', ZELDA_FOOT_CLEARANCE)
+    landing = world_point(layout, 'arrival', .02)
+    zelda = world_point(layout, 'waiting', ZELDA_FOOT_CLEARANCE)
     arrival = place_start(starts[AREA], START, f'{AREA}/{START}', static, dynamic, landing,
                           [0., facing(landing, zelda), 0.], api, template=start_template)
     starts[AREA][''] = dict(starts[AREA][START])
     zelda_yaw = [0., facing(zelda, landing), 0.]
     spawn(ZELDA, ZELDA, zelda, zelda_yaw)
-    spawn(ZELDA_HINT, ZELDA_HINT, world_point(layout, 'zelda', .9), zelda_yaw, controlled=True)
-    fountain, = [actor['Translate'] for actor in static['Actors'] if actor['Hash'] == layout['fountain_hash']]
-    link_spot = world_point(layout, 'standing_link', .02)
+    fountain = world_point(layout, 'portal')
+    link_spot = world_point(layout, 'watch', .02)
     standing_link = spawn(STANDING_LINK, STANDING_LINK, link_spot,
                           [0., facing(link_spot, fountain), 0.], controlled=True)
     flash = place_magic(dynamic, AREA, HANDOFF_EFFECT, world_point(layout, 'zelda', HANDOFF_EFFECT_HEIGHT),
@@ -1414,26 +1325,61 @@ def add_scene(layout, static, dynamic, *, settings, registry, starts, start_temp
     references.append({'Id': HANDOFF_EFFECT, 'Path': HANDOFF_EFFECT, 'Reference': api.byml.U64(flash['hash'])})
     seal = world_point(layout, 'portal')
     boss = spawn(BOSS, BOSS, world_point(layout, 'boss', .03), [0., -math.pi / 2, 0.], controlled=True)
-    for binding in (TARGET, SECOND_TARGET):
-        spawn(TARGET, binding, world_point(layout, 'portal', .19),
-              [0., portal['rotation'][1], 0.], controlled=True)
-    spawn(PORTAL, PORTAL, portal['position'], portal['rotation'], portal['scale'], controlled=True)
-    for name, beam in zip(BEAMS, portal['beams'].values(), strict=True):
-        spawn(beam['actor'], name, beam['position'], beam['rotation'], beam['scale'], controlled=True)
-    spawn(ZELDA_MAGIC, ZELDA_MAGIC, world_point(layout, 'portal', ZELDA_MAGIC_Y_OFFSET), controlled=True)
+    # The target is an upright, Light-Arrow-only receiver across his body.
+    # Its bottom edge must clear the floor relief.
+    captive = world_point(layout, 'portal', 1.25)
+    rotation = [0., math.pi, 0.]
+    pivot = api.local_offset(captive, rotation, [-v for v in STANDING_ROOT])
+    spawn(phantom.STANDING_ACTOR, 'Captive', pivot, rotation, controlled=True)
+    floor_target = spawn(TARGET, TARGET, world_point(layout, 'portal', .19), controlled=True)
+    target = spawn(TARGET, SECOND_TARGET, [seal[0] - .25, seal[1] + 2.62, seal[2]],
+                   [0., 0., math.pi / 2], [.83, 1., .57], controlled=True)
+    model, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == garden.RELIEF)
+    relief_rotation = [-math.pi / 2, math.pi, 0.]
+    position = api.static_props.fit(model, seal[::2], seal[1] + .16, relief_rotation, portal['scale'], api)
+    from desert_seal import FLYING, PARK
+    spawn(FLYING, 'PortalRecoil', PARK)
+    from nowhere_terrace import CREST, MIST, INNER_TORCH_RADIUS, point as rim_point
+    # Remove the free-roam volume so the arrival stays clear and neither
+    # of the two battle layers is overridden at the centre.
+    mist, = (a for a in static['Actors'] if a['Gyaml'] == 'VolumeFogArea' and a['Dynamic']['FogParams'] == MIST)
+    static['Actors'].remove(mist)
+    crest, = (a for a in static['Actors'] if a['Gyaml'] == CREST)
+    static['Actors'].remove(crest)
+    dynamic['Actors'].append(crest)
+    references.append(dict(Id='GreatTriforce', Path='GreatTriforce', Reference=crest['Hash']))
+    for relief in (PORTAL, SEALED_PORTAL):
+        spawn(relief, relief, position, relief_rotation, portal['scale'], controlled=True)
+    for name, beam, height in zip(BEAMS, portal['beams'].values(), (5.6, -.10), strict=True):
+        spawn(beam['actor'], name, world_point(layout, 'portal', height), beam['rotation'], beam['scale'], controlled=True)
+    spawn(ZELDA_MAGIC, ZELDA_MAGIC, world_point(layout, 'portal', 2.62 + ZELDA_MAGIC_Y_OFFSET), controlled=True)
+    # Confine this fight to the playable centre, including the passages
+    # through the circle. Free exploration has no such inner barriers.
+    for axis in (0, 2):
+        for i, edge in enumerate(layout['garden_bounds'][axis // 2]):
+            pos, size = list(seal), [16., 6., 16.]
+            pos[axis], size[axis] = edge, .3
+            spawn(PLAYER_BARRIER, f'DuelBoundary{axis}_{i}', pos, scale=size)
     spawn(HEDGE_WAVE, HEDGE_WAVE, world_point(layout, 'portal', .26), scale=[2.6] * 3)
     spawn(DARK_WITNESS_MAGIC, DARK_WITNESS_MAGIC, world_point(layout, 'portal', .26), scale=[2.6] * 3)
     spawn(story.MAGIC_SOUND_ACTOR, story.MAGIC_SOUND_ACTOR, world_point(layout, 'portal', 1.))
     organ = spawn(ORGAN_ACTOR, ORGAN_ACTOR, world_point(layout, 'arena', 1.))
     prelude = spawn(PRELUDE_ACTOR, PRELUDE_ACTOR, world_point(layout, 'portal', 1.))
-    black = list(portal['position'])
-    black[1] += .12
-    spawn(SEALED_PORTAL, SEALED_PORTAL, black, portal['rotation'], portal['scale'], controlled=True)
-    _, _, hand_mark, hand_rotation = hand_shot(layout)
-    spawn(HAND_MARK, HAND_MARK, hand_mark, hand_rotation, scale=[.0375] * 3)
-    for i, hash_ in enumerate(kept_hedges):
-        name = f'Hedge{i}'
-        references.append({'Id': name, 'Path': name, 'Reference': api.byml.U64(hash_)})
+    # Block eager creation on entry as well as turning every drift off
+    # between rounds. Keep the visual-only stock effect out of free roam.
+    from pedestal_quest import presence
+    weather = spawn(sea_shelter.SHADE_ACTOR, 'DuelMist', seal, scale=[100.] * 3, controlled=True)
+    dynamic['Actors'][-1]['Presence'] = presence(BREACHED)
+    source_path = scene_path('DesertColossus_Adult', 'Static')
+    fog, = (a for a in api.byml.loads(raw(source_path))['Actors']
+             if a['Hash'] == SAND_SOURCE and a['Gyaml'] == SAND_FOG)
+    drifts = []
+    for index, (angle, up, yaw, scale) in enumerate(SAND_DRIFTS):
+        x, z = rim_point(seal[::2], math.radians(angle), INNER_TORCH_RADIUS, 0.)
+        point = [x, seal[1] + up, z]
+        drifts.append(spawn(fog['Gyaml'], f'SandDrift{index}', point,
+                            [0., math.radians(yaw), 0.], [scale] * 3, controlled=True))
+        dynamic['Actors'][-1]['Presence'] = presence(BATTLING)
     supplies = place_supplies(static, layout, used, srts, raw, api, scene_path)
     for flow in (BREACH, BANISH, RESOLVE):
         spawn('EventRequestActor', story.request_actor(flow), seal, controlled=True,
@@ -1443,9 +1389,12 @@ def add_scene(layout, static, dynamic, *, settings, registry, starts, start_temp
     dynamic['AiGroups'].append({'Hash': api.windmill_elevator.fresh_id(f'{AREA}/Flow', used),
                                'Logic': work_path(MODULE), 'References': references})
     settings = copy.deepcopy(settings)
-    settings.update(Banc={'Main': work}, IsEnableBakeTextureLOD=False,
-                    LocationalLightScenePlacement=api.fmt.work(seal_lighting(layout, maps, resource, raw, api)))
-    # Keep the garden's weather and environmental sound alongside the organ.
+    settings.update(Banc={'Main': work}, WorldMgrName=api.fmt.work(DUEL_WORLD), IsEnableBakeTextureLOD=False,
+                    LocationalLightScenePlacement=api.fmt.work(seal_lighting(maps, resource, api)))
+    # The valley and colossus share desert night sounds. Give the
+    # private arena no ambient bed, and start its music in the event.
+    quiet = api.zstool.Sarc(raw(BOOTUP)).read('Sound/Scenery/None.game__sound__SceneryParam.bgyml')
+    settings['SoundSceneryName'] = api.byml.loads(quiet)['Label']
     for layer, data in zip(('Static', 'Dynamic'), (static, dynamic), strict=True):
         data['FilePath'] = work
         path = scene_path(AREA, layer)
@@ -1454,8 +1403,9 @@ def add_scene(layout, static, dynamic, *, settings, registry, starts, start_temp
     path = banc_path(AREA)
     maps[path] = api.byml.dumps(settings)
     resource.need(path, len(maps[path]) + 8192)
-    donor, = [r for r in registry if r['__RowId'] == garden.AREA]
-    registry.append(dict(donor, __RowId=AREA, BancMain=work))
+    donor, = [r for r in registry if r['__RowId'] == NOWHERE]
+    registry.append(dict(donor, __RowId=AREA, BancMain=work,
+                         SoundSceneryName=settings['SoundSceneryName'], IsEnabledTimeSound=False))
     paths = (MODULE, SUPPLY_MODULE, *(talk.flow_path(flow) for flow in FLOWS if flow != ESCAPE))
     for path in paths:
         maps[path] = (talk.ASSETS / Path(path).name).read_bytes()
@@ -1467,15 +1417,20 @@ def add_scene(layout, static, dynamic, *, settings, registry, starts, start_temp
     })
     maps[GAME_OVER_LIST] = api.byml.dumps(game_over)
     resource.need(GAME_OVER_LIST, len(maps[GAME_OVER_LIST]) + 8192)
-    return {'scene': AREA, 'arrival': int(arrival), 'portal': seal, 'boss': boss, 'hedges': kept_hedges,
+    return {'scene': AREA, 'arrival': int(arrival), 'portal': seal, 'boss': boss, 'source': NOWHERE,
             'standing_link': dict(standing_link, actor=STANDING_LINK, model=LINK_MODEL, collision_shape=LINK_SHAPE),
             'handoff_flash': dict(flash, visibility_flag=HANDOFF_FLASH, frames=HANDOFF_FLASH_FRAMES),
-            'supplies': supplies, 'exit_prompt': dict(exit_prompt, actor=garden.BATTLE_EXIT),
+            'volume_fog': dict(world=DUEL_WORLD, intro_table=INTRO_TABLE, table=DUEL_TABLE, source=PHANTOM_SKY,
+                               flag=BREACHED, area=weather, floor_y=layout['floor_y']),
+            'sand_fog': dict(placements=drifts, actor=SAND_FOG, flag=BATTLING,
+                              source_scene=source_path, source_hash=fog['Hash']),
+            'supplies': supplies, 'captive': captive, 'arrow_target': target, 'triforce_target': floor_target,
             'organ': dict(organ, actor=ORGAN_ACTOR, slink_user=ORGAN_SLINK_USER, cue=ORGAN_CUE,
                           return_cue=RETURN_ORGAN_CUE, gain=ORGAN_GAIN, return_gain=RETURN_ORGAN_GAIN,
                           start_event=BREACH, stop_event=RESOLVE),
             'prelude': dict(prelude, actor=PRELUDE_ACTOR, slink_user=PRELUDE_SLINK_USER, cue=PRELUDE_CUE),
             'escape_grace_frames': ESCAPE_CAST_DELAY, 'escape_fall_frames': JUMP_DELAY,
-            'required_hits': REQUIRED_HITS, 'sheik_required_hits': SHEIK_REQUIRED_HITS,
-            'sheik_hits_per_teleport': SHEIK_TELEPORT_HITS, 'seal_frames': SEAL_WINDOW,
+            'duel_outfit': outfit_state.DUEL_MODEL,
+            'required_hits': REQUIRED_HITS, 'zelda_required_hits': ZELDA_REQUIRED_HITS,
+            'zelda_hits_per_teleport': ZELDA_TELEPORT_HITS, 'seal_frames': SEAL_WINDOW,
             'retry_hearts': RETRY_LIFE // 4, 'flows': {flow: talk.event_name(flow) for flow in FLOWS}}

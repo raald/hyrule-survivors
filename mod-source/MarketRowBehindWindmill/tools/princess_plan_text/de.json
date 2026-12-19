@@ -121,8 +121,8 @@
     "Agree5": "Ein eigener Topf für ihn? Dann würzt Ihr den kleinen. Aus meinem bekommen alle anderen.",
     "FindPumpkin1": "Wir brauchen erst die Kürbiskerne, Prinzessin.",
     "FindSpice1": "Die Kerne habt Ihr. Kit hat meine Gewürze in der Bibliothek. Vorsicht vor den Gerudo auf dem Rückweg.",
-    "Private1": "Der kleine Topf ist nur für Ganondorf. Zelda... wenn du die Kerne hineingibst, erlebt er den Morgen nicht mehr.",
-    "Commit1": "Ich habe die Kürbiskerne in sein Ragout getan.",
+    "Private1": "Der kleine Topf ist nur für Ganondorf. Zelda... was machen diese Kerne mit ihm?",
+    "Commit1": "Sie sind drin. Einen Mann wie Ganondorf töten sie nicht. Aber eine Weile wird er kaum den Löffel heben können.",
     "Commit2": "Ich bleibe bei dir. Komm, Mira wartet im Thronsaal.",
     "KeepStew1": "Der Deckel bleibt drauf. Sagt Ihr Mira, dass alles bereit ist? Sie ist im Thronsaal.",
     "Covered1": "Geht nur, Prinzessin. Den Abwasch schaffe ich allein.",
@@ -262,8 +262,8 @@
     "Dinner44": "Ach nein?",
     "Dinner45": "Und ich erkenne ein Ungeheuer, wenn ich eines sehe.",
     "Dinner46": "Was willst du damit sagen, du verwöhnte kleine Göre?",
-    "Dinner47": "Schon gut. Seine Herrschaft ist gerade zu Ende gegangen.",
-    "Dinner48": "Noch bevor sie begann.",
+    "Dinner47": "Eure Hand zittert, mein Herr.",
+    "Dinner48": "Hier. Gebt mir den Löffel.",
     "Aside1": "Ich folgte den Spuren deines Vaters bis zum Fluss. Sein Mantel hing im Schilf.",
     "Aside2": "Hast du unter der Brücke nachgesehen?",
     "Aside3": "Ja. Woher wusstest du, wo ich suchen würde?",
@@ -276,15 +276,18 @@
     "Aside10": "Und habe ich dir in all der Zeit je beigebracht, mich anzulügen?",
     "Aside11": "Du hast mir beigebracht, es gut zu machen.",
     "Aside12": "Dann sieh mich an und sag mir, dass unser Gast diesen Saal lebend verlässt.",
-    "Aside13": "Wenn ich dir jedes Kind zurückgeben könnte, das wir begraben haben, würdest du nach dem Preis fragen?",
-    "Aside14": "Ich würde fragen, wessen Kind ich an ihrer Stelle begraben muss.",
+    "Aside13": "Er wird leben. Ich brauche nur einen Moment, in dem er sich nicht wehren kann.",
+    "Aside14": "Und wenn er vorher aufwacht?",
     "Aside15": "Ich möchte immer noch, dass du mir sagst, dass ich das Richtige tue.",
     "Aside16": "Ich weiß. Daran erkenne ich dich.",
     "Aside17": "Dieser Tag könnte Geschichte schreiben, Zelda. Die Männer deines Vaters schreiben auf, was immer du ihnen sagst.",
     "0005": "Schreiben wir unsere eigene.",
     "After1": "...",
     "Return1": "Der Plan der Prinzessin ist vollendet.",
-    "0101": "Zurück nach Kakariko."
+    "0101": "Zurück nach Kakariko.",
+    "Spell1": "Er wirkt unverändert. Was hast du mit ihm gemacht?",
+    "Spell2": "Wir müssen Geduld haben. Beim Aufwachen wird er nichts ahnen.",
+    "Spell3": "Aber wenn die Zeit kommt, wird er es wissen."
   },
   "Rook": {
     "AKit1": "Geradeaus durch die Waffenkammer. Kit wartet am Eingang der Bibliothek. Er möchte mit Euch über Hannes’ Kürbis sprechen.",
@@ -333,13 +336,17 @@
     "Expecting1": "Ich halte Euch einen Platz frei, Prinzessin. Er wartet am Thron."
   },
   "KakarikoSleep": {
+    "RematchLink": "Zelda wartet vor dem Zelt. Sprich mit ihr, wenn du bereit bist.",
+    "RematchSheik": "Im Schloss ist alles erledigt. Sprich draußen mit Link, um fortzufahren.",
+    "ChildCozy": "Sieht gemütlich aus.",
+    "Cozy": "Sieht gemütlich aus. Überlass diesen Auftrag Shiek.",
     "Opening1": "Bereit, Zelda? Ich bin auf der anderen Seite bei dir.",
     "0001": "Los geht’s.",
     "Resume": "Zu welchem Tag soll Zelda zurückkehren?",
-    "Locked": "Shiek spürt hier etwas Wärme. Impa ist unten.",
+    "Locked": "Impa wartet vor dem Zelt.",
     "Trials": "Shiek braucht noch das Licht aller drei Quellen.",
-    "TalkToImpa": "Shiek sollte unten mit Impa sprechen.",
-    "0002": "In Kakariko bleiben.",
+    "TalkToImpa": "Impa wartet vor dem Zelt.",
+    "0002": "Am Meer der Trugbilder bleiben.",
     "0003": "Tag 1.",
     "0004": "Tag 2.",
     "0005": "Tag 3.",
@@ -349,7 +356,7 @@
     "Hint": "Spielt Zeldas Wiegenlied am Triforce, um den Weg zu öffnen, Prinzessin.",
     "Leave": "Zelda kann hier durch die Zeit reisen. Wohin soll sie gehen?",
     "Wait": "Zelda kann hier durch die Zeit reisen. Heute gibt es noch etwas zu erledigen.",
-    "0001": "Zurück nach Kakariko.",
+    "0001": "Zurück zum Meer der Trugbilder.",
     "0002": "Abbrechen.",
     "0003": "Tag 1.",
     "0004": "Tag 2.",
@@ -366,7 +373,7 @@
   },
   "MemoryLibrary": {
     "Thought1": "Ich musste alle Könige Hyrules abschreiben. Eda schob mir immer ein Pferdebuch unter das Buch, aus dem ich abschrieb.",
-    "Thought2": "In der Nacht unserer Flucht ritt ich mit Impa. Bis Kakariko dachte ich nur daran, dass ich das Buch noch hatte."
+    "Thought2": "In jener Nacht floh ich mit Impa. Beim Ritt durch die Hylianische Steppe dachte ich nur daran, dass ich das Buch noch hatte."
   },
   "MemoryWestGallery": {
     "Thought1": "Finde die Steine. Öffne das Tor. Bei mir klang es so einfach. Er glaubte mir jedes Wort.",
@@ -425,20 +432,25 @@
     "Missing5": "Nur noch der Wüstenkoloss. Pass auf, dass dir kein Sand in die Stiefel kommt.",
     "Missing6": "Folge dem Fluss bis zur Quelle hinter dem Dorf der Zoras. Das ist die letzte.",
     "Learn1": "Sieh dir deine Hände an. Wenn du dich früher in den Schlaf gesummt hast, sah ich dieses Licht unter deiner Tür.",
-    "Learn2": "Geh nach oben zu meinem Bett. Denk an einen Morgen im Schloss. Lass dich vom Licht zu diesem Tag zurücktragen.",
+    "Learn2": "Ruh dich im Zelt aus. Denk an einen Morgen im Schloss. Lass dich vom Licht zurücktragen.",
     "Learn3": "Du brauchst mir nicht zu sagen, was du vorhast. Aber du kannst jederzeit nach Hause kommen.",
-    "Ready": "Mein Bett steht noch oben. Wenn du bereit bist, lass dich vom Licht zurückbringen.",
+    "Ready": "Im Zelt ist ein Bett für dich. Lass dich vom Licht zurücktragen.",
+    "RematchLink": "Link, Zelda wartet vor dem Zelt. Sprich mit ihr, wenn du bereit bist, Ganondorf erneut gegenüberzutreten.",
+    "RematchSheik": "Du hast in der Vergangenheit alles getan, Zelda. Sag Link, wie du ihn zum Tempel des Lichts zurückbringen wirst.",
     "Returned": "In der Kanne ist noch Tee, wenn du magst."
   },
   "Plan.KnifeCheck": {
-    "Start": "„Der Plan der Prinzessin“ als Shiek beginnen?",
-    "Restart": "„Der Plan der Prinzessin“ als Shiek neu starten? Der Eintrag und alle Fortschritte an Quellen und im Schloss werden gelöscht.",
-    "0001": "Ja.",
-    "0002": "Nein.",
-    "Replay": "„Der Plan der Prinzessin“ neu starten? Der Tagebucheintrag wird zurückgesetzt. Wo möchtest du beginnen?",
-    "0003": "Von Anfang an.",
-    "0004": "Schloss · Tag 2.",
-    "0005": "Abbrechen."
+    "Prompt": "Welchen Moment möchtest du noch einmal erleben?",
+    "Temple": "Als Link in den Garten zurückkehren? Der Ruf der Helden beginnt von vorn und der Plan der Prinzessin wird zurückgesetzt.",
+    "Castle": "An Tag 2 als Zelda aufwachen? Die Geschichte im Schloss beginnt von vorn.",
+    "Sea": "Als Link am Meer der Trugbilder aufwachen?\nZelda erklärt die Hymne der Zeit.\nDer Plan der Prinzessin beginnt von vorn.",
+    "Hint": "Sieh dir die Tür hinter der Windmühle doch einmal an.",
+    "Busy": "Beende zuerst den Laternenlauf.",
+    "0001": "Lichttempel neu starten.",
+    "0002": "Schloss Hyrule neu starten.",
+    "0003": "Links Erwachen.",
+    "0004": "Abbrechen",
+    "0005": "Neu starten"
   },
   "Plan.RiverVictory": {
     "Cleansed1": "Eine Quelle gereinigt.",
@@ -479,12 +491,11 @@
     "Outwitted": "Und du hast ihn in dem Glauben gelassen. Du hast ihn überlistet, Zelda. Von dir könnte ich noch lernen.",
     "Trembling": "Ich musste meine Hände unter dem Tisch verstecken. Sie hörten nicht auf zu zittern.",
     "Strength": "Ich weiß, was es dich gekostet hat, sitzen zu bleiben. So viel Kraft habe ich noch nie gesehen.",
-    "Hands": "Ich muss immer an Links Hände denken. Vielleicht kann er diesmal zusehen, wie sie wachsen.",
-    "Peace": "Und vielleicht finden wir jetzt auch ein wenig Frieden.",
-    "Unwritten": "So viele werden nie erfahren, was in jener Nacht geschah.",
-    "Remember": "Ich werde mich erinnern, Zelda. Wir beide wollten doch unsere eigene Geschichte schreiben, oder?",
+    "Hands": "Ich denke immer daran, wie klein Links Hände waren. Hoffentlich kann er ihnen bald beim Wachsen zusehen.",
+    "Peace": "Und vielleicht finden auch wir bald ein wenig Frieden.",
+    "Remember": "Ich vergesse nicht, was du getan hast, Zelda. Wir wollten doch unsere eigene Geschichte schreiben, oder?",
     "Stay": "Impa... kann ich eine Weile hierbleiben?",
-    "Always": "Darum musstest du nie bitten."
+    "Always": "Natürlich."
   },
   "Map": {
     "Time02": "Tag 1 · Die Lieferung",
@@ -498,7 +509,7 @@
   "Journal": {
     "Name": "Der Plan der Prinzessin",
     "Complete": "Tag 4 · Das Festmahl · 3/3 · Abgeschlossen",
-    "PrincessPlanMeetImpa": "Impa ist unten in ihrem Haus in Kakariko. Draußen können Link und Shiek die Plätze tauschen.",
+    "PrincessPlanMeetImpa": "Impa ist am Zelt am Meer der Trugbilder. Dort können Link und Shiek die Plätze tauschen.",
     "PrincessPlanMeetImpa_NextAction": "Sprich als Shiek mit Impa.",
     "PrincessPlanFountains0": "Quellen gereinigt · 0/3\nImpa braucht das Licht der Quelle der Zoras, des Wüstenkolosses und des windigen Gipfels des Todesbergs.",
     "PrincessPlanFountains0_NextAction": "Besuche die drei Quellen.",
@@ -506,9 +517,9 @@
     "PrincessPlanFountains1_NextAction": "Besuche die beiden übrigen Quellen.",
     "PrincessPlanFountains2": "Quellen gereinigt · 2/3\nImpa braucht das Licht der Quelle der Zoras, des Wüstenkolosses und des windigen Gipfels des Todesbergs.",
     "PrincessPlanFountains2_NextAction": "Besuche die letzte Quelle.",
-    "PrincessPlanReturnToImpa": "Quellen gereinigt · 3/3\nShiek trägt das Licht aller drei Quellen. Kehre zu Impa in Kakariko zurück.",
+    "PrincessPlanReturnToImpa": "Quellen gereinigt · 3/3\nKehre zu Impa am Meer der Trugbilder zurück.",
     "PrincessPlanReturnToImpa_NextAction": "Bring Impa das Licht.",
-    "PrincessPlanUseImpasBed": "Impa zeigte Shiek den Weg in die Vergangenheit. Ruh dich oben in Impas Bett in Kakariko aus.",
+    "PrincessPlanUseImpasBed": "Impa zeigte Shiek den Weg in die Vergangenheit. Spiele die Hymne der Zeit, um zum Meer der Trugbilder zu gelangen. Ruhe dich dort als Shiek im Zelt aus.",
     "PrincessPlanUseImpasBed_NextAction": "Reise zurück zum Schloss Hyrule.",
     "Step01": "Tag 2 · Die Warnung · 0/2\nKit hat in Hannes’ Küche etwas Seltsames gesehen. Er wartet hinter der Waffenkammer am Eingang der Bibliothek.",
     "Step01_NextAction": "Frag Kit nach dem Kürbis.",
@@ -574,6 +585,6 @@
     "Scientist": "Forscher vom See"
   },
   "Sleep": {
-    "Locked": "Dieses Bett ruht still. Shieks Reise beginnt in Kakariko."
+    "Locked": "Impa wartet vor dem Zelt."
   }
 }

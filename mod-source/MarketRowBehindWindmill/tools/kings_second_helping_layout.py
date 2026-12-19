@@ -101,9 +101,16 @@ FEAST_BINDINGS = dict(Audience=False, VaraThrone=False, AudienceLink=False, Gano
                       DinnerTalk=True, VaraDinner=True)
 
 
+def standing_collision():
+    import kings_second_helping_finale as cinema
+
+    # The frozen standing clip displaces the mesh by over three metres.
+    dx, _, dz = cinema.STANDING_ROOT
+    return {edge: [x + dx, y, z + dz] for edge, (x, y, z) in KING_BODY.items()}
+
+
 def install_cast(maps, tables, resource, raw, api, radii):
     import kings_second_helping as q
-    import kings_second_helping_finale as cinema
     from light_temple_phantom import STANDING_AS, STANDING_PROJECT, prepare_pose_actor
     from kings_second_helping_patrols import ACTORS, pack as patrol_pack
 
@@ -137,12 +144,8 @@ def install_cast(maps, tables, resource, raw, api, radii):
                        talk_root=(talk.ASSETS / f'{audience}.root.ainb').read_bytes(),
                        collision_bounds=court.GANON_BODY, tight_talk=True, talk_radius_scale=TALK_SCALE)
 
-    # The frozen clip displaces the mesh by over three metres. Keep that
-    # pivot for rendering and collision only. Talk has a separate origin.
-    dx, _, dz = cinema.STANDING_ROOT
-    body = {edge: [x + dx, y, z + dz] for edge, (x, y, z) in KING_BODY.items()}
     prepare_pose_actor(DINNER_POSE, STANDING_AS, [{'ModelProjectName': STANDING_PROJECT}], 0.,
-                       maps, tables, resource, raw, api, collision_bounds=body)
+                       maps, tables, resource, raw, api, collision_bounds=standing_collision())
     maps.update(hall.door_pack(q.actor('Ganondorf'), tables, resource, raw, api, radii,
                                invisible=True, talk_area=DINNER_TALK_AREA))
 
@@ -170,9 +173,15 @@ def compile_logic(romfs, destination):
     graph.templates['ActorLogicNpc'] = npc
     state = graph.flag(q.AUDIENCE)
     ready, initial = graph.gate(state, state)
+    import heroes_call
     retire = graph.delay(ready, 3.)
+    spell = graph.flag(heroes_call.SPELL)
+    seated, gone = graph.gate(ready, graph.gate(spell, spell)[1])
     for name, enabled in FEAST_BINDINGS.items():
         template = 'ActorLogicNpc' if name.startswith('Vara') or name == 'AudienceLink' else 'ActorLogicSimpleActor'
+        if name in ('Ganondorf', 'DinnerTalk'):
+            graph.controller(name, seated, gone, template=template, respawn=True)
+            continue
         graph.controller(name, ready if enabled else initial, initial if enabled else retire,
                          template=template, respawn=enabled)
     from fortress_visit import bind_bool
@@ -498,6 +507,30 @@ def dress_visit(layers, plan, bedroom_plan, royal, guests, court_plan, kitchen, 
             dynamic['Actors'].append(instance)
         # Both the model and its Talk target appear on audience completion,
         # including a load straight into the feast after the audience.
+        import heroes_call
+        import light_temple_phantom as phantom
+        # Change marks under the fade. Neither NPC should be bound to
+        # the dinner event's invisible Talk target before the spell.
+        guard = (42.96, cinema.FLOOR, -267.77)
+        for role, mark, yaw in (
+            ('Impa', cinema.SPELL_IMPA, math.radians(-28.)),
+            ('PantryGuard', guard, cinema.facing(guard, records['Zali']['position'])),
+        ):
+            before, = (a for a in dynamic['Actors'] if a['Hash'] == records[role]['hash'])
+            before['Presence'] = pedestal_quest.presence(heroes_call.SPELL, negated=True)
+            name = 'Spell' + role
+            modifiers[name] = place(dynamic, q.actor(role), q.TAG + '/' + name, list(mark),
+                                    [0., yaw, 0.], [1.] * 3, used, srts, api)
+            dynamic['Actors'][-1].update(Name=name, Presence=pedestal_quest.presence(heroes_call.SPELL))
+        # The folded-arm clip faces +X. Roll it onto its back behind the
+        # chair, compensating for the animation's off-centre root.
+        roll = [0., 0., math.pi / 2]
+        pivot = api.local_offset(cinema.BOOTS, roll, [-v for v in cinema.STANDING_ROOT])
+        place(dynamic, phantom.STANDING_ACTOR, q.TAG + '/Unconscious', pivot, roll, [1.] * 3, used, srts, api)
+        dynamic['Actors'][-1]['Presence'] = pedestal_quest.presence(heroes_call.SPELL)
+        place(dynamic, cinema.SPELL_SOUND, q.TAG + '/SpellSound', cinema.HEART,
+              [0.] * 3, [1.] * 3, used, srts, api)
+        heroes_call.place_light(dynamic, cinema.HEART, used, srts, api)
         x, _, z = cinema.KING
         target = place(dynamic, q.actor('Ganondorf'), q.TAG + '/DinnerTalk',
                        [x, cinema.FLOOR + .95, z - .72], [0.] * 3, [1.] * 3, used, srts, api)
@@ -527,13 +560,14 @@ def dress_visit(layers, plan, bedroom_plan, royal, guests, court_plan, kitchen, 
 def add_exterior(maps, path, source_static, starts, resource, raw, api, *, plan, tables, royal):
     import kings_second_helping as q
     from castle_bed_glow import RETURN_MARK
-    from castle_royal_entry import NORTH_ENTER, NORTH_EXIT, OUTER_ENTER, OUTER_EXIT, PRESENCE, STOCK
+    from castle_royal_entry import NORTH_ENTER, NORTH_EXIT, OUTER_ENTER, OUTER_EXIT, PRESENCE, STOCK, gate_courtyard_zelda
     from castle_floor import slab
     from farore_well import identity, place_start
 
     static_path = path.replace('_Dynamic.', '_Static.')
     static_raw = maps.get(static_path) or raw(static_path)
     static, dynamic = api.byml.loads(static_raw), api.byml.loads(maps[path])
+    gate_courtyard_zelda(static)
     used, srts = identity((static, dynamic))
     result = {}
     for role, yaw in (('Holt', 2.83), ('GateGuard', -2.63)):

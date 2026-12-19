@@ -33,9 +33,13 @@ STILL_SPEED_MPS = .05
 SEAT_TOLERANCE_M = .20
 SHORE_TOLERANCE_M = .05
 # Reuse the retired double-jump queue slot for a transient, per-ride check.
-BOOST_OPEN = ACTOR + '_BoostWindow'
+# This retired, map-reset slot now tracks the stationary birds' wing bind.
+DUNE_BOUND = ACTOR + '_BoostWindow'
+DUNE_BIRD = 'HountedWasteland_Cucci'
+RACE_BIRD = 'MirageSea_LanternRunCucci'
+RACE_JOINED = RACE_BIRD + 'Joined'
 SEAT_CHECKED = ACTOR + '_BoostQueued'
-TRANSIENT_FLAGS = (HELD, BOUND, BARREL_LOCK, JOINED, ON_EPONA, BOOST_OPEN, SEAT_CHECKED)
+TRANSIENT_FLAGS = (HELD, BOUND, BARREL_LOCK, JOINED, ON_EPONA, DUNE_BOUND, SEAT_CHECKED)
 CUCCO = 'Animal_Cucco'
 DOG = 'Animal_Dog_Base'
 DOG_FOLLOW = 'Animal_Dog_Follow.actionseq.root'
@@ -339,7 +343,14 @@ def ai_graphs(global_ai, dog, cucco):
     arrival = follow.select(landing, follow.sequence(warp, joined),
                             follow.select(nav, follow.sequence(warp_to(nav), joined), idle))
     # Pause the whole ground route, including both ways to warp to Link.
-    rented = follow_on_land(follow, link, follow.select(follow.read(JOINED), catch_up, arrival), idle)
+    # The copied sea terrain and new decks have no baked field navigation.
+    # Reuse the direct step from the barrel and join only on dry ground.
+    import mirage_swim
+    sea_walk = follow.select(grounded, leave, idle)
+    sea_join = follow.sequence(warp_to(link), joined)
+    sea_follow = follow.select(follow.read(JOINED), follow.select(nearby, sea_walk, sea_join), sea_join)
+    normal_follow = follow.select(follow.read(JOINED), catch_up, arrival)
+    rented = follow_on_land(follow, link, follow.select(follow.read(mirage_swim.IN_SEA), sea_follow, normal_follow), idle)
     home_rotation = follow.native('Skulltula_InterruptGuardAttack.module', 'QueryActorGetHomeRotation')
     return_home = follow.native('Animal_Cucco.event.root', 'OneshotWarpToTargetPosAndRot', archive=cucco,
                                  Position=home, Rotation=home_rotation, UseRayCheck=False)
@@ -424,16 +435,19 @@ def compile_assets(romfs):
     for graph in (*graphs, *cucco_flight.carry_actions(common, ACTOR, BOUND)):
         (talk.ASSETS / (graph.data['Filename'] + '.ainb')).write_bytes(graph.binary())
     (talk.ASSETS / Path(cucco_flight.PICKUP).name).write_bytes(cucco_flight.pickup_logic(romfs, ACTOR, FOLLOWING, HELD))
-    for prop, event, cards, configure in ((BARREL, ACTOR, RENTAL_CARDS, configure_offer),
-                                          (SIGN, SIGN, tuple(SIGN_PAGES), anonymous)):
-        name = prop + '.root'
-        prompt = talk.graph(f'AI/{name}.ainb', 'Root')
-        prompt['Nodes'] = [talk.node(name, 0, 'Element_Simultaneous', children=(1,),
-                                     props={'Int': [talk.prop('EndPolicy', 0), talk.prop('ResultPolicy', 0)]}),
-                           talk.node(name, 1, 'UserDefined', 'ExecuteGenericDummyAction')]
-        talk.compile_assets(event, talk.ASSETS, talk.message_file(event), cards,
-                            interaction=talk.add_interaction(prompt, event, action=talk.CHECK_ACTION),
-                            configure=configure)
+    compile_check(BARREL, ACTOR, RENTAL_CARDS, configure_offer, talk.ASSETS)
+    compile_check(SIGN, SIGN, tuple(SIGN_PAGES), anonymous, talk.ASSETS)
+
+
+def compile_check(prop, event, cards, configure, destination):
+    name = prop + '.root'
+    prompt = talk.graph(f'AI/{name}.ainb', 'Root')
+    prompt['Nodes'] = [talk.node(name, 0, 'Element_Simultaneous', children=(1,),
+                                 props={'Int': [talk.prop('EndPolicy', 0), talk.prop('ResultPolicy', 0)]}),
+                       talk.node(name, 1, 'UserDefined', 'ExecuteGenericDummyAction')]
+    talk.compile_assets(event, destination, talk.message_file(event), cards,
+                        interaction=talk.add_interaction(prompt, event, action=talk.CHECK_ACTION),
+                        configure=configure)
 
 
 def check_prop(name, source, source_scene, source_hash, radius, tables, resource, raw, api, *, shape_name=None):
@@ -481,6 +495,132 @@ def bind_bird(scene, placed, anchor, home_link, presence, used, group_label, api
     })
     scene['AiGroups'].sort(key=lambda group: group['Hash'])
     return int(group_id)
+
+
+def return_beside_player(brain, pack, *, race_start=False):
+    """Put Cucci on a supported shoulder, or just in front during a glide."""
+    from young_epona_retreat_target import RAY, WATER_DONOR
+
+    player = brain.player_position()
+
+    def beside(x, z):
+        offset = brain.native('DungeonBossCommon.event.root', 'QueryMathRotateMat33FAndVector3f',
+                              Mat33F=player, Vector=(x, .25, z))
+        return brain.look_at(player, offset)
+
+    def warp(target):
+        return brain.native('Animal_Cucco.event.root', 'OneshotWarpToTargetPosAndRot', archive=pack,
+                            Position=target, Rotation=player, OffsetPos=(0., 0., 0.), UseRayCheck=False)
+
+    if race_start:
+        # The host stands ahead of the player during the countdown.
+        return warp(beside(.95, 0.))
+    # Try both shoulders at the edge of a carpet. If Link is airborne,
+    # return at his height instead of snapping to the seabed.
+    move = warp(beside(0., .8))
+    for side in (-.9, .9):
+        spot = beside(side, 0.)
+        surface = brain.native(WATER_DONOR, RAY, Position=spot, IsIncludeWater=False,
+                               IsOnlyGroundAndObjectAndWater=True, YOffset=.5, RayLength=1.6)
+        move = brain.select(surface, warp(spot), move, output=1)
+    return move
+
+
+def race_recall(brain, action, pack):
+    # The stock drown interrupt takes control away from the brain. Give
+    # only the race bird an immediate recovery instead of the hop home.
+    command, = (c for c in action.data['Commands'] if c['Name'] == 'InterruptDrown')
+    entry = action.nodes[command['Root Node Index']]
+    if entry['Name'] != 'Kokko.action.interruptdrown.module':
+        raise ValueError('Unexpected Cucco water interrupt')
+    module, = (m for m in action.data['Modules'] if m['Path'] == entry['Name'] + '.ainb')
+    action.data['Modules'].remove(module)
+    recovery = return_beside_player(action, pack)
+    if action.nodes.pop() is not recovery:
+        raise ValueError('Expected water recovery at the end of the action graph')
+    recovery.update({'Flags': ['Is Root Node'], 'GUID': entry['GUID'], 'Node Index': entry['Node Index']})
+    action.nodes[entry['Node Index']] = recovery
+
+    donor = 'AISchedule.action.ReflectFlyMove.module'
+    here = brain.native(donor, 'QueryActorGetPosition')
+    distance = brain.native(donor, 'QueryMathCalcVectorDistance', FromVector=here, ToVector=brain.player_position())
+    for prop in distance['Properties']['Bool']:
+        if prop['Name'] in ('IsCalcXZDistance', 'IsCalcSquareDistance'):
+            prop['Default Value'] = False
+    close = brain.less_equal(distance, 5.)
+    move = return_beside_player(brain, pack)
+    delayed = brain.sequence(brain.wait_frames(120), move, loop=True)
+    # Surface contact may precede the drown interrupt. Never make her
+    # wait out the delay on water, even directly under the same carpet.
+    wet = brain.native('Enemy_DungeonBoss_Morpha.action.turn_around.module', 'QueryChemicalContactWater')
+    return brain.select(wet, move, brain.select(close, brain.dummy(), delayed))
+
+
+def prepare_dune_bird(maps, tables, resource, raw, api, *, name=DUNE_BIRD):
+    """Wait in place with normal pickup. Keep rental and passenger state separate."""
+    fmt, byml = api.fmt, api.byml
+    common = api.zstool.Sarc(raw('Pack/AI.Global.Product.111.pack.zs'))
+    data = talk.graph(f'AI/{name}.brain.root.ainb', 'Root')
+    data.update(Commands=[], Nodes=[])
+    brain = Graph(data, common)
+    held = brain.native('Kokko.utility.root', 'QueryLiftableIsBindState')
+    waiting = brain.native('Kokko.brain.root', 'QueryBSAIsBrainVerb', BrainBerb=WAIT_BRAIN_VERB)
+    wait = brain.native('Kokko.brain.root', 'OneShotBSASetBrainVerbByPlug', BrainVerb=WAIT_BRAIN_VERB)
+    idle = brain.select(waiting, brain.dummy(), wait)
+    action, wings = cucco_flight.carry_actions(common, name, DUNE_BOUND)
+    source = f'Pack/Actor/{CUCCO}.pack.zs'
+    stock = raw(source)
+    pack = api.zstool.Sarc(stock)
+    if name == RACE_BIRD:
+        # Interrupt the whole countdown on pickup. Dropping Cucci starts
+        # a new two seconds, even if the previous wait was almost over.
+        recall = race_recall(brain, action, pack)
+        ready = brain.parallel(idle, recall, brain.native('Kokko.utility.root', 'ExecuteLODHoldDisableCounter'))
+        arrive = brain.sequence(return_beside_player(brain, pack, race_start=True), brain.write(RACE_JOINED, True))
+        idle = brain.select(brain.read(RACE_JOINED), ready, arrive)
+    brain.root(brain.select(held, brain.dummy(), idle))
+    files = {path: pack.read(path) for path in pack.names()}
+    for graph in (brain, action, wings):
+        files['AI/' + graph.data['Filename'] + '.ainb'] = graph.binary()
+    # Keep Kokko_Wait and the native unrestricted grab client.
+    bsa = byml.loads(files[CUCCO_BSA])
+    bsa.update(BrainAinPath=f'Work/AI/Root/{name}.brain.root.ain',
+               ActionSlotMainAin=f'Work/AI/Root/{name}.action.root.ain')
+    path = CUCCO_BSA.replace(CUCCO, name)
+    files[path] = byml.dumps(bsa)
+    actor = byml.loads(files[fmt.actor_path(CUCCO)])
+    actor['Components']['BSARef'] = '?' + path
+    files[fmt.actor_path(name)] = byml.dumps(actor)
+    for path in files.keys() - set(pack.names()):
+        resource.need(path, len(files[path]) + 65536)
+    target = f'Pack/Actor/{name}.pack.zs'
+    maps[target] = api.zsmod.sarc_pack(files, like=stock)
+    resource.need(target, max(resource.get(source), len(maps[target])) + 65536)
+    for rows in tables.values():
+        donor, = (row for row in rows if row['__RowId'] == ACTOR)
+        rows.append(dict(donor, __RowId=name))
+
+
+def place_dune_bird(scene, area, config, used, srts, raw, scene_path, api, *, name=DUNE_BIRD):
+    from lake_details import place
+
+    source = scene_path(neighborhood.VILLAGE_ADULT[0], 'Static')
+    donors = api.byml.loads(raw(source))['Actors']
+    bird, = (a for a in donors if a['Hash'] == neighborhood.CUCCO_DONOR and a['Gyaml'] == neighborhood.CUCCO)
+    anchors = {a['Hash'] for a in donors if a['Gyaml'] == 'AnchorAction1'}
+    link, = (ref for ref in bird['Links'] if ref['Dst'] in anchors)
+    label = area + '/Cucci'
+    position = config['cucci']
+    x, _, z = config['landing']
+    turn = [0., math.atan2(x - position[0], z - position[2]), 0.]
+    home = place(scene, 'AnchorAction1', label + '/Home', position, turn, [1.] * 3, used, srts, api)
+    anchor = scene['Actors'][-1]
+    item = place(scene, name, label, position, turn, [1.] * 3, used, srts, api)
+    placed = scene['Actors'][-1]
+    placed.update(Name=ACTOR if name == ACTOR else 'Cucci', MoveRadius=FIELD_ROAM_M, Dynamic={'IsReturnToHomePosWhenDrown': name != RACE_BIRD},
+                  Links=[dict(link, Src=placed['Hash'], Dst=anchor['Hash'])])
+    return dict(item, actor=name, home=home['hash'], source_scene=source, source_hash=bird['Hash'],
+                source_actor=CUCCO, collision_shape='Animal_Cucco_cct_Standing')
 
 
 def add_travel_bird(scene, area, start_name, entrances, home_link, api):
@@ -531,7 +671,11 @@ def add(edition, village, config, field, kakariko, shared, resource, raw, scene_
              if probe['CheckType'] == name_hash('GameData')]
     gate['CheckGameData']['GameDataPath'] = FOLLOWING
     grab['CheckList'].insert(0, gate)
-    put(PRIVATE_GRAB, byml.dumps(grab), GRAB)
+    # The recruitment gate makes this a five-check client, like the horse's
+    # Ride prompt. The extra check needs parsed objects as well as BYML bytes.
+    # Allow the same headroom as the custom Talk clients.
+    files[PRIVATE_GRAB] = byml.dumps(grab)
+    resource.need(PRIVATE_GRAB, max(resource.get(GRAB), resource.get(GRAB_GATE_DONOR)) + 8192)
     sender['ClientList'] = [fmt.work(PRIVATE_GRAB) if client == fmt.work(GRAB) else client
                             for client in sender['ClientList']]
     components['AttentionSenderRef'] = '?' + put(GRAB_SENDER, byml.dumps(sender), sender_path)

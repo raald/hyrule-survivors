@@ -15,11 +15,13 @@ import character_dialogue as dialogue
 import character_talk as talk
 import cucco_flight
 import kakariko_zelda as zelda
+import mirage_swim
 import outfit_state as state
 import pond_prize
 import pond_round
 import sheik_blade
 import sheik_outfit_model
+import sheik_textures
 import sheik_dagger_recovery
 import young_zelda_magic
 from stock_models import read_model
@@ -29,6 +31,8 @@ STOCK_ROMFS = api.REPO / 'lookup-src/romfs'
 PACKAGE_NAME = 'HylianSurvivors-Sheik-Playtest'
 MODEL = state.SHEIK_MODEL
 MODEL_PATH = f'Model/{MODEL}.{MODEL}.bfres.zs'
+DUEL_MODEL = state.DUEL_MODEL
+DUEL_PATH = f'Model/{DUEL_MODEL}.{DUEL_MODEL}.bfres.zs'
 CHILD_MODEL = state.ZELDA_MODEL
 CHILD_PATH = f'Model/{CHILD_MODEL}.{CHILD_MODEL}.bfres.zs'
 HIDE_GROUP = 'G_HylianSurvivors_SheikOutfit'
@@ -37,7 +41,6 @@ PLAYER_EQUIPMENT = 'Component/EquipmentUserParam/Player_Adult.game__component__E
 CHILD_PACK = 'Pack/Actor/Player_Child.pack.zs'
 CHILD_EQUIPMENT = 'Component/EquipmentUserParam/Player_Child.game__component__EquipmentUserParam.bgyml'
 POUCH = 'RSDB/PouchActorInfo.Product.111.rstbl.byml.zs'
-SLOT = 1  # EventQueryPlayerIsEquipArmor's torso category.
 EQUIP = state.EQUIP
 WAIT = state.WAIT
 CHILD_HEAD = state.CHILD_HEAD
@@ -50,6 +53,13 @@ DIALOGUE = {
     'fr': ('Dois-je explorer un peu ?', 'Oui, s’il te plaît.', 'Ça ira.'),
     'es': ('¿Salgo a explorar un rato?', 'Sí, por favor.', 'Estoy bien.'),
     'it': ('Dovrei esplorare un po’?', 'Sì, per favore.', 'Sto bene.'),
+}
+GARDEN_DIALOGUE = {
+    'en': ('The Triforce needs light to awaken.\nBut the time has yet to come.', 'Shall I take over for a while?'),
+    'de': ('Das Triforce braucht Licht,\num zu erwachen. Doch die Zeit\ndafür ist noch nicht gekommen.', 'Soll ich eine Weile übernehmen?'),
+    'fr': ('Il faut de la lumière pour éveiller\nla Triforce. Mais il est encore\ntrop tôt.', 'Je prends le relais un moment ?'),
+    'es': ('La Trifuerza necesita luz para\ndespertar. Pero aún no ha llegado\nel momento.', '¿Quieres que te releve un rato?'),
+    'it': ('La Triforza ha bisogno di luce\nper risvegliarsi. Ma non è ancora\nil momento.', 'Vuoi che ti dia il cambio per un po’?'),
 }
 GROUP_MATERIALS = (
     'Mt_Angin', 'Mt_Angin_Acs', 'Mt_Angin_Acs_AlphaMask', 'Mt_Boots', 'Mt_Boots_Far',
@@ -69,7 +79,22 @@ CHILD_MATERIALS = (
 
 def cards(language):
     explore, yes, decline = DIALOGUE.get(language, DIALOGUE['en'])
-    return zelda.messages(language)[zelda.SHEIK] | {'Explore': explore, '0001': yes, '0002': decline}
+    light, offer = GARDEN_DIALOGUE.get(language, GARDEN_DIALOGUE['en'])
+    arrow = {
+        'de': 'Schieß einen Lichtpfeil auf das\nTriforce, um das Portal zu öffnen.',
+        'fr': 'Tire une flèche de lumière sur la\nTriforce pour ouvrir le portail.',
+        'es': 'Dispara una flecha de luz a la\nTrifuerza para abrir el portal.',
+        'it': 'Scaglia una freccia di luce contro\nla Triforza per aprire il portale.',
+    }.get(language, 'Shoot the Triforce with a Light Arrow\nto open the portal.')
+    peace = {
+        'de': 'So fühlt sich Frieden an?\nSoll ich eine Weile übernehmen?',
+        'fr': 'C’est donc ça, la paix ?\nJe prends le relais un moment ?',
+        'es': '¿Así se siente la paz?\n¿Quieres que te releve un rato?',
+        'it': 'È così che ci si sente in pace?\nVuoi che ti dia il cambio per un po’?',
+    }.get(language, 'Is this what peace feels like?\nShall I take over for a while?')
+    return zelda.messages(language)[zelda.SHEIK] | {
+        'Explore': explore, 'GardenLight': light, 'GardenOffer': offer, 'Peace': peace, 'GardenArrow': arrow,
+        '0001': yes, '0002': decline}
 
 
 def only_speaker(event, other):
@@ -86,10 +111,9 @@ def only_speaker(event, other):
     entry.main_event = make_index(exists)
 
 
-def wear(event, name, armor, *, active, before=None):
+def wear(event, name, armor, *, active, before):
     from light_temple import wait
     from light_temple_realm_story import bind_nearest
-    from mansion_garden_epilogue import COMPLETE
     from princess_plan import begin
     from kings_second_helping import flag
 
@@ -101,10 +125,19 @@ def wear(event, name, armor, *, active, before=None):
                            {'CameraResetPolicy': 1, 'CameraResetInterpolateCountScale': 0.},
                            wait(event, f'{name}SettleHandoff', 8, show))
     if active:
-        # Recognize an older sealed save that skipped the new Continue cue.
-        refresh = flag(event, name + 'GardenWasSealed', COMPLETE, begin(event, refresh, prefix=name), refresh)
+        import heroes_call
+        from kings_second_helping import DONE
+        from princess_plan import BEGUN
+        accept = begin(event, heroes_call.step(event, heroes_call.PLAN, refresh), prefix=name)
+        first = flag(event, name + 'AfterHomecoming', DONE, refresh,
+                     flag(event, name + 'HasPlan', BEGUN, refresh, accept))
+        refresh = flag(event, name + 'AtShelter', mirage_swim.IN_SEA, first, refresh)
     complete = state.write_flag(event, f'{name}EndSwap', state.SWAPPING, False, refresh)
     complete = state.write_flag(event, f'{name}ResetOutfitTracking', state.TRACKING, False, complete)
+    complete = state.write_flag(event, f'{name}EndZeldaTravel', state.PLAY_ZELDA, False, complete)
+    # Both speakers use this handoff. Switching back to Link also captures
+    # a pre-update Sheik who has never been through the new garden event.
+    complete = state.write_flag(event, name + 'UnlockCompanions', state.COMPANIONS, True, complete)
     selected = state.write_flag(event, f'{name}SetMode', state.ACTIVE, active, complete)
     incoming_visible = event.action(f'{name}ShowIncomingSpeaker', incoming, 'EventTriggerSetModelAlpha',
                                    {'Alpha': 1.}, selected)
@@ -126,43 +159,66 @@ def wear(event, name, armor, *, active, before=None):
                          {'IsFastLoad': True, 'IsWaitEnd': True}, ready)
     finished = event.action(f'{name}WaitForOutfit', 'Player_Event', WAIT, {}, ready)
     action = state.equip(event, name, armor, finished)
-    if before is not None:
-        action = state.remember(event, name, before, action)
+    action = state.remember(event, name, before, action)
     begin = state.write_flag(event, f'{name}BeginSwap', state.SWAPPING, True, action)
     return event.action(f'{name}CoverHandoff', 'UISystemActor', 'EventEventFadeOut', state.OUTFIT_FADE.copy(), begin)
 
 
 def configure_link(chart):
-    card, = chart.events
-    talk.name_dialogue(chart, zelda.LINK)
+    import heroes_call
+    from kings_second_helping import flag
+
+    card, mission, prepare, different, offer = chart.events
+    talk.name_dialogue(chart, zelda.LINK, cards=(card, mission))
+    # Use Zelda's own message file, including the three answers. No second
+    # interaction with a newly spawned NPC is required after the fade.
+    speech = (prepare, different, offer)
+    talk.name_dialogue(chart, zelda.SOURCE, cards=speech)
+    for page, label in zip(speech, zelda.REUNION_CARDS, strict=True):
+        page.data.params.data['MessageId'] = f'{talk.message_file(zelda.ACTOR)}:{label}'
     event = EventGraph(chart)
-    restore = wear(event, 'RestoreNormalTunic', 'Armor_Adult_Normal', active=False)
-    for flag, name in ((state.ZORA, 'Zora'), (state.GORON, 'Goron')):
-        use_tunic = wear(event, f'Restore{name}Tunic', f'Armor_Adult_{name}', active=False)
-        restore = pond_prize.check_flag(event, f'Remembered{name}Tunic', flag, use_tunic, restore)
+    outfits = {tunic: wear(event, 'Restore' + tunic.rsplit('_', 1)[-1] + 'Tunic', tunic,
+                           active=False, before=tunic) for tunic in OUTFITS}
+    restore = state.current_adult_tunic(event, 'Restore', outfits, as_sheik=True)
+    # Postgame Zelda never trades places with the standing Sheik. Keep
+    # Link's handoff direct and let the shelter restore the resting Zelda.
+    direct = state.change_here(event, 'ZeldaToLink', is_child=False, active=False)
+    restore = flag(event, 'TravelingAsZelda', state.PLAY_ZELDA, direct, restore)
     pond_round.choice(card, event, {0: restore}, default=1, name='ChooseWhetherToTakeOver')
+    zelda.reunion_choices(event, offer)
+    resume = state.change_here(event, 'RejoinLink', is_child=False, active=False, following=prepare)
+    pond_round.choice(mission, event, {0: resume, 1: restore}, labels=(3, 4, 2), default=2,
+                      name='ContinueOrTakeOver')
+    playing_sheik = flag(event, 'SheikMeetsLink', state.ACTIVE, mission, card)
+    chart.entry_points[0].main_event = make_index(heroes_call.at_reunion(event, playing_sheik, card))
     only_speaker(event, zelda.SHEIK)
 
 
 def configure(chart):
-    explore = chart.events[-1]
+    from carpenter_construction import CURRENT_BANC
+    from mansion_garden import AREA
+
+    import heroes_call
+
+    explore, light, offer, peace, arrow = chart.events[-5:]
     talk.name_dialogue(chart, zelda.SHEIK_SOURCE)
     event = EventGraph(chart)
 
-    def is_equipped(name, asset, yes, no):
-        return event.switch(name, 'Player_Event', 'EventQueryPlayerIsEquipArmor', {0: yes, 1: no},
-                            {'ArmorSlot': SLOT, 'ArmorName': asset})
-
-    enter = None
-    for tunic, outfit in OUTFITS.items():
-        name = tunic.rsplit('_', 1)[-1]
-        outfit_action = wear(event, f'WearSheik{name}', outfit, active=True, before=tunic)
-        if name == 'Normal':
-            enter = outfit_action
-        else:
-            enter = is_equipped(f'Has{name}Tunic', tunic, outfit_action, enter)
-
+    outfits = {tunic: wear(event, 'WearSheik' + tunic.rsplit('_', 1)[-1], outfit, active=True, before=tunic)
+               for tunic, outfit in OUTFITS.items()}
+    enter = state.current_adult_tunic(event, 'WearSheik', outfits)
     pond_round.choice(explore, event, {0: enter}, default=1, name='ChooseWhetherToExplore')
+    # At the shelter ask directly, without replaying the Kakariko story.
+    entry = chart.entry_points[0]
+    pond_round.choice(offer, event, {0: enter}, default=1, name='ChooseGardenHandoff')
+    pond_round.choice(peace, event, {0: enter}, default=1, name='ChoosePeaceHandoff')
+    arrow.data.nxt = make_index(offer)
+    hint = pond_prize.check_flag(event, 'OwnsLightArrows', zelda.LIGHT_ARROWS, arrow, light)
+    house = pond_prize.check_flag(event, 'AtPeace', heroes_call.STRUCK, peace, entry.main_event.v)
+    other = pond_prize.check_flag(event, 'AtShelter', mirage_swim.IN_SEA, explore, house)
+    entry.main_event = make_index(event.switch('InGarden', 'GameDataActor', 'EventQueryIsGameDataString64',
+                                               {0: hint, 1: other},
+                                               {'GameDataName': CURRENT_BANC, 'Index': -1, 'Value': AREA}))
     only_speaker(event, zelda.LINK)
 
 
@@ -234,10 +290,19 @@ def add(package, stock, model=None):
         resources.need(path, max(len(raw), resources.get(reference_path)) + 2 * 1024 * 1024)
         output[path] = raw
 
-    for variant, color in sheik_outfit_model.TUNIC_COLORS.items():
+    duel, low, high = sheik_outfit_model.build_duel_outfit(stock_model)
+    output[DUEL_PATH] = duel
+    reference = sheik_outfit_model.ADULT_ZELDA
+    resources.need(DUEL_PATH, max(len(duel), resources.get(f'Model/{reference}.{reference}.bfres.zs'))
+                   + 2 * 1024 * 1024)
+    duel_bounds = (tuple(x - .12 for x in low), tuple(x + .12 for x in high))
+
+    suits = sheik_textures.install(output[MODEL_PATH], stock_model, output, resources)
+    suits.update(sheik_textures.install(duel, stock_model, output, resources, dress=True))
+    for variant, data in suits.items():
         path = f'Model/{variant}.{variant}.bfres.zs'
-        output[path] = sheik_outfit_model.tint_suit(output[MODEL_PATH], variant, color)
-        resources.need(path, max(resources.get(MODEL_PATH), len(output[path]) + 2 * 1024 * 1024))
+        output[path] = data
+        resources.need(path, max(resources.get(DUEL_PATH if variant in sheik_textures.DRESSES else MODEL_PATH), len(output[path]) + 2 * 1024 * 1024))
 
     def unpack(data):
         sarc = api.zstool.Sarc(data)
@@ -254,6 +319,8 @@ def add(package, stock, model=None):
     child_bounds = ((-.58, -.16, -.45), (.58, 1.28, .32))
     costumes = [(tunic, outfit, outfit, zelda.SHEIK_SOURCE, adult_bounds)
                 for tunic, outfit in OUTFITS.items()]
+    costumes.extend((tunic, dress, dress, 'Npc_Hylia_Zelda_Adult', duel_bounds)
+                    for tunic, dress in state.DRESSES.items())
     # The live child renders the fitted full-body model on the head attachment.
     costumes.append((CHILD_HEAD, CHILD_MODEL, CHILD_MODEL, 'Npc_Hylia_Zelda_Child', child_bounds))
     for template, outfit, project, source_npc, (minimum, maximum) in costumes:
@@ -318,6 +385,12 @@ def add(package, stock, model=None):
         rows.append(row)
 
     native_resource = lambda path: read(stock, path)
+    output[sheik_blade.CHILD_BIGGORON_PACK] = sheik_blade.build_child_biggoron(
+        native_resource, tables, resources, api)
+    reward = sheik_blade.GET_IN_EVENT
+    original = native_resource(reward if (stock / reward).is_file() else reward.removesuffix('.zs'))
+    output[reward] = sheik_blade.patch_biggoron_reward(original)
+    resources.need(reward, max(resources.get(reward), len(original)) + len(output[reward]) - len(original) + 8192)
     output[sheik_blade.PACK] = sheik_blade.build_weapon(native_resource, tables, resources, api)
     output[sheik_blade.INVISIBLE_PACK] = sheik_blade.build_invisible_sheath(native_resource, tables, resources, api)
     for actor in (*sheik_blade.ZELDA_BLADES.values(), *sheik_blade.DREAM_BLADES.values()):
@@ -344,6 +417,31 @@ def add(package, stock, model=None):
     output[young_zelda_magic.PACK] = young_zelda_magic.build_emitter(native_resource, common, tables, resources, api)
     for sheath, path in sheik_blade.SHEATHS.items():
         output[path] = sheik_blade.build_sheath(sheath, native_resource, common, resources, api)
+    # Disable the experimental Swim and WaterDive overrides until the
+    # seabed flicker is resolved. The shelter still uses IN_SEA.
+    sea = None
+    # sea = report['sites'].get('lake', {}).get('flooded_wasteland')
+    swim = None
+    if sea:
+        adult = api.zstool.Sarc(native_resource(PLAYER_PACK))
+        child = api.zstool.Sarc(native_resource(CHILD_PACK))
+        adult_height = api.byml.loads(adult.read(cucco_flight.PLAYER_PARAM))['WaterSurfaceSwimRiseHeight']
+        child_param = cucco_flight.PLAYER_PARAM.replace('/Player.game', '/Player_Child.game')
+        child_height = api.byml.loads(child.read(child_param))['WaterSurfaceSwimRiseHeight']
+        scheduler_path = mirage_swim.DIVE_SCHEDULER
+        plunge = mirage_swim.dive_scheduler(adult.read(scheduler_path), common)
+        resources.need(scheduler_path, max(len(plunge), resources.get(scheduler_path)) + 8192)
+        swim = mirage_swim.build(adult.read(mirage_swim.STOCK), common, adult,
+                                 sea['water']['position'][1], adult_height, child_height)
+        sea['swimming'] = dict(action=mirage_swim.ACTION, map_flag=mirage_swim.IN_SEA,
+                               dispatch=mirage_swim.ROOT, dive_scheduler=scheduler_path,
+                               ascent_keys=mirage_swim.ASCENT_KEYS, dive_key=mirage_swim.DIVE_KEY,
+                               descent_mps=mirage_swim.DOWN_MPS,
+                               ascent_mps=mirage_swim.UP_MPS)
+        resources.need(mirage_swim.ACTION, len(swim) + 8192)
+        for name in ('Player_Adult', 'Player_Base', 'Player_Child'):
+            heap = actor_info[name]['InstanceHeapSize']
+            actor_info[name]['InstanceHeapSize'] = type(heap)(heap + 65536)
     cucci_jump_height = None
     passenger_pack = None
     if 'cucco_companion' in report['sites'].get('lake', {}):
@@ -387,16 +485,26 @@ def add(package, stock, model=None):
                                               passenger_pack=passenger_pack if adult_recovery else None)
         pack[state.SCHEDULER] = schedulers[key]
         resources.need(state.SCHEDULER, len(pack[state.SCHEDULER]) + 8192)
+        if swim is not None:
+            if pack[mirage_swim.STOCK] != adult.read(mirage_swim.STOCK):
+                raise ValueError(f'Unexpected Swim override in {path}')
+            if pack[scheduler_path] != adult.read(scheduler_path):
+                raise ValueError(f'Unexpected WaterDive override in {path}')
+            root = mirage_swim.ROOT
+            pack[root] = mirage_swim.dispatch(pack[root], common)
+            resources.need(root, max(resources.get(root), len(pack[root]) + 8192))
+            pack[mirage_swim.ACTION] = swim
+            pack[scheduler_path] = plunge
         if cucci_jump_height is not None:
             jump = cucco_flight.PLAYER_JUMP
             pack[jump] = cucco_flight.rental_jump(pack[jump], common, cucci_jump_height)
             resources.need(jump, len(pack[jump]) + 8192)
-        if path == CHILD_PACK:
-            young_zelda_magic.add_holder(pack, resources, api)
+        if equipment_path:
+            young_zelda_magic.add_holder(pack, resources, api, Path(path).name.split('.')[0])
         for attack in sheik_blade.ATTACKS:
             native = pack[attack]
             if native not in attacks:
-                attacks[native] = young_zelda_magic.attack(native, common, CHILD_MODEL)
+                attacks[native] = young_zelda_magic.attack(native, common, CHILD_MODEL, state.DRESSES.values())
             pack[attack] = attacks[native]
             resources.need(attack, len(pack[attack]) + 8192)
         output[path] = api.zsmod.sarc_pack(pack, like=original)

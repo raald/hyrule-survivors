@@ -84,11 +84,11 @@ def in_temple(graph, inside, outside, *, areas=None):
 
 def patch_modules(native, common, optics, fallback, plates):
     from ainb import AINB
-    from light_temple import AREAS
+    from light_temple import AREAS, FINISHED_ONCE
     import light_temple_finale as finale
     import light_temple_realm as realm
     import light_temple_rauru as rauru
-    import mansion_garden_epilogue as epilogue
+    import mansion_garden as garden
 
     def patch(path):
         data = AINB.from_binary(native.read(path)).as_dict()
@@ -132,12 +132,13 @@ def patch_modules(native, common, optics, fallback, plates):
         position = echo.grounded_position(graph)
         departure = echo.capture_departure(graph, position, fallback)
         menu = graph.write(REQUESTED, True)
-        garden_menu = graph.select(graph.read(epilogue.COMPLETE), menu, use_spell)
-        outside = in_temple(graph, garden_menu, use_spell, areas=(epilogue.AREA,))
+        gardens = (garden.AREA, garden.epilogue.AREA)
+        garden_menu = graph.select(graph.read(FINISHED_ONCE), menu, use_spell)
+        outside = in_temple(graph, garden_menu, use_spell, areas=gardens)
         input_route['Node Index'] = in_temple(graph, menu, outside)['Node Index']
         optical = in_temple(graph, rauru.track_lanes(graph, optics), graph.dummy(), areas=AREAS[-1:])
         normal = graph.parallel(original, optical, result_policy=1)
-        resume = in_temple(graph, use_spell, normal, areas=(*AREAS, epilogue.AREA))
+        resume = in_temple(graph, use_spell, normal, areas=(*AREAS, *gardens))
         casting = graph.select(graph.read(PROTECT), resume, normal)
         capture = graph.sequence(graph.write(AGE_REQUESTED, False), departure, graph.write(echo.TRANSFER_READY, True))
         departure_route = graph.select(graph.read(AGE_REQUESTED), in_temple(graph, capture, casting), casting)

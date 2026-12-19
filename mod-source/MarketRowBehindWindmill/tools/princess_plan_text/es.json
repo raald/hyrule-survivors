@@ -121,8 +121,8 @@
     "Agree5": "¿Una olla para él solo? Sazonad la pequeña. Yo serviré a los demás de la mía.",
     "FindPumpkin1": "Primero necesitamos las semillas de calabaza, princesa.",
     "FindSpice1": "Ya tenéis las semillas. Kit tiene mis especias en la biblioteca. Cuidado con las inspectoras al volver.",
-    "Private1": "La olla pequeña es solo para Ganondorf. Zelda... si echas esas semillas, no vivirá para ver el amanecer.",
-    "Commit1": "He puesto las semillas de calabaza en su guiso.",
+    "Private1": "La olla pequeña es solo para Ganondorf. Zelda... ¿qué le harán esas semillas?",
+    "Commit1": "Ya las puse. No matarán a alguien como Ganondorf, pero por un rato apenas podrá levantar la cuchara.",
     "Commit2": "Me quedaré contigo. Vamos, Mae espera en el salón del trono.",
     "KeepStew1": "No destaparé su olla. ¿Le decís a Mae que todo está listo? Está en el salón del trono.",
     "Covered1": "Id, princesa. Yo me encargo de fregar.",
@@ -262,8 +262,8 @@
     "Dinner44": "¿Ah, no?",
     "Dinner45": "Y sé reconocer a un monstruo cuando lo veo.",
     "Dinner46": "¿Qué insinúas, mocosa consentida?",
-    "Dinner47": "No importa. Su reinado acaba de terminar.",
-    "Dinner48": "Antes siquiera de empezar.",
+    "Dinner47": "Os tiembla la mano, mi señor.",
+    "Dinner48": "Permitid que os quite la cuchara.",
     "Aside1": "Seguí el rastro de tu padre hasta el río. Encontré su capa entre los juncos.",
     "Aside2": "¿Miraste bajo el puente?",
     "Aside3": "Sí. ¿Cómo sabías dónde iba a buscar?",
@@ -276,15 +276,18 @@
     "Aside10": "Y en todo ese tiempo, ¿alguna vez te enseñé a mentirme?",
     "Aside11": "Me enseñaste a hacerlo bien.",
     "Aside12": "Entonces mírame y dime que nuestro invitado saldrá vivo de este salón.",
-    "Aside13": "Si pudiera devolverte a todos los niños que enterramos, ¿me preguntarías a qué precio?",
-    "Aside14": "Te preguntaría de quién es el hijo que tendría que enterrar en su lugar.",
+    "Aside13": "Vivirá. Solo necesito un momento en que no pueda defenderse.",
+    "Aside14": "¿Y si despierta antes?",
     "Aside15": "Aún quiero que me digas que hago lo correcto.",
     "Aside16": "Lo sé. Por eso sé que eres tú.",
     "Aside17": "Este día podría pasar a la historia, Zelda. Los hombres de tu padre escribirán lo que tú les digas.",
     "0005": "Escribamos la nuestra.",
     "After1": "...",
     "Return1": "El plan de la princesa ha concluido.",
-    "0101": "Volver a Kakariko."
+    "0101": "Volver a Kakariko.",
+    "Spell1": "Parece que no le ha afectado. ¿Qué le has hecho?",
+    "Spell2": "Hay que tener paciencia. Al despertar no sabrá lo que hice.",
+    "Spell3": "Pero cuando llegue el momento, lo sabrá."
   },
   "Rook": {
     "AKit1": "Cruzad la armería. Kit espera a la entrada de la biblioteca. Quiere hablaros de la calabaza de Toma.",
@@ -333,13 +336,17 @@
     "Expecting1": "Os guardo un sitio, princesa. Él espera ante el trono."
   },
   "KakarikoSleep": {
+    "RematchLink": "Zelda espera fuera de la tienda. Habla con ella cuando estés listo.",
+    "RematchSheik": "Tu labor en el castillo ha terminado. Habla con Link fuera de la tienda para seguir con la misión.",
+    "ChildCozy": "Parece cómoda.",
+    "Cozy": "Parece cómoda. Deja que Sheik se encargue de esta misión.",
     "Opening1": "¿Lista, Zelda? Te espero al otro lado.",
     "0001": "Vamos.",
     "Resume": "¿A qué día debe volver Zelda?",
-    "Locked": "Sheik nota un poco de calor aquí. Impa está abajo.",
+    "Locked": "Impa está junto a la tienda.",
     "Trials": "Sheik aún necesita la luz de las tres fuentes.",
-    "TalkToImpa": "Sheik debería hablar con Impa abajo.",
-    "0002": "Quedarse en Kakariko.",
+    "TalkToImpa": "Impa está junto a la tienda.",
+    "0002": "Quedarme en el Mar de los Espejismos.",
     "0003": "Día 1.",
     "0004": "Día 2.",
     "0005": "Día 3.",
@@ -349,7 +356,7 @@
     "Hint": "Tocad la nana de Zelda en la Trifuerza para abrir el camino, princesa.",
     "Leave": "Zelda puede viajar en el tiempo aquí. ¿Adónde debe ir?",
     "Wait": "Zelda puede viajar en el tiempo aquí. Aún le queda algo por hacer hoy.",
-    "0001": "Volver a Kakariko.",
+    "0001": "Volver al Mar de los Espejismos.",
     "0002": "Cancelar.",
     "0003": "Día 1.",
     "0004": "Día 2.",
@@ -366,7 +373,7 @@
   },
   "MemoryLibrary": {
     "Thought1": "Mi tutor me hacía copiar los nombres de los reyes de Hyrule. Eda deslizaba un libro de caballos bajo el que copiaba.",
-    "Thought2": "La noche que huimos cabalgué con Impa. Hasta Kakariko no dejé de pensar que nunca devolví ese libro."
+    "Thought2": "La noche que huimos cabalgué con Impa. Al cruzar la campiña de Hyrule, no dejé de pensar en el libro que nunca devolví."
   },
   "MemoryWestGallery": {
     "Thought1": "Encuentra las piedras. Abre la puerta. Hice que pareciera tan fácil. Creyó cada palabra.",
@@ -425,20 +432,25 @@
     "Missing5": "Solo queda el Coloso del desierto. Cuidado con la arena en las botas.",
     "Missing6": "Remonta el río hasta su nacimiento, más allá de la región de los zora. Es la última.",
     "Learn1": "Mírate las manos. Cuando tarareabas para dormirte, veía esa luz bajo tu puerta.",
-    "Learn2": "Sube a mi cama. Piensa en una mañana en el castillo. Deja que la luz te lleve de vuelta a ese día.",
+    "Learn2": "Descansa en la tienda. Piensa en una mañana en el castillo. Deja que la luz te lleve allí.",
     "Learn3": "No tienes que decirme qué piensas hacer. Pero puedes volver a casa cuando lo necesites.",
-    "Ready": "Mi cama sigue arriba. Cuando estés lista, deja que la luz te lleve de vuelta.",
+    "Ready": "La cama de la tienda está lista. Deja que la luz te lleve de vuelta.",
+    "RematchLink": "Link, Zelda espera fuera de la tienda. Habla con ella cuando estés listo para volver a enfrentarte a Ganondorf.",
+    "RematchSheik": "Ya has hecho todo lo posible en el pasado, Zelda. Dile a Link cómo vas a llevarlo de vuelta al Templo de la Luz.",
     "Returned": "Queda té en la tetera, si quieres."
   },
   "Plan.KnifeCheck": {
-    "Start": "¿Empezar «El plan de la princesa» como Sheik?",
-    "Restart": "¿Reiniciar «El plan de la princesa» como Sheik? Se borrarán la entrada del diario y el progreso en las fuentes y el castillo.",
-    "0001": "Sí.",
-    "0002": "No.",
-    "Replay": "¿Reiniciar «El plan de la princesa»? Se borrará la entrada del diario. ¿Dónde quieres empezar?",
-    "0003": "Desde el principio.",
-    "0004": "Castillo · Día 2.",
-    "0005": "Cancelar."
+    "Prompt": "¿Qué momento quieres revivir?",
+    "Temple": "¿Volver al jardín como Link? Se reiniciará La llamada de los héroes y se borrará El plan de la princesa.",
+    "Castle": "¿Despertar como Zelda el día 2? La historia del castillo volverá a empezar.",
+    "Sea": "¿Revivir el despertar de Link en el mar?\nZelda te explicará la Canción del Tiempo.\nSe reiniciará El plan de la princesa.",
+    "Hint": "Quizá valga la pena investigar la puerta que hay detrás del molino.",
+    "Busy": "Termina primero la carrera de faroles.",
+    "0001": "Reiniciar Templo de la Luz.",
+    "0002": "Reiniciar Castillo de Hyrule.",
+    "0003": "El despertar de Link.",
+    "0004": "Cancelar",
+    "0005": "Reiniciar"
   },
   "Plan.RiverVictory": {
     "Cleansed1": "Una fuente purificada.",
@@ -479,12 +491,11 @@
     "Outwitted": "Y dejaste que lo creyera. Fuiste más lista que él, Zelda. Podrías haberme dado lecciones.",
     "Trembling": "Tuve que esconder las manos bajo la mesa. No paraban de temblar.",
     "Strength": "Sé lo que te costó quedarte en esa silla. Nunca he visto tanta fortaleza.",
-    "Hands": "No dejo de pensar en las manos de Link. Quizá esta vez pueda verlas crecer.",
-    "Peace": "Y tal vez ahora haya un poco de paz para nosotras también.",
-    "Unwritten": "Tanta gente nunca sabrá lo que pasó aquella noche.",
-    "Remember": "Yo lo recordaré, Zelda. Tú y yo íbamos a escribir nuestra propia historia, ¿verdad?",
+    "Hands": "No dejo de pensar en lo pequeñas que eran las manos de Link. Ojalá pueda verlas crecer pronto.",
+    "Peace": "Y quizá pronto haya un poco de paz para nosotras también.",
+    "Remember": "Recordaré lo que hiciste, Zelda. Tú y yo íbamos a escribir nuestra propia historia, ¿verdad?",
     "Stay": "Impa... ¿puedo quedarme aquí un rato?",
-    "Always": "Nunca has tenido que pedirlo."
+    "Always": "Por supuesto."
   },
   "Map": {
     "Time02": "Día 1 · Las entregas",
@@ -498,7 +509,7 @@
   "Journal": {
     "Name": "El plan de la princesa",
     "Complete": "Día 4 · El banquete · 3/3 · Completado",
-    "PrincessPlanMeetImpa": "Impa está en la planta baja de su casa en Kakariko. Link y Sheik pueden intercambiarse fuera.",
+    "PrincessPlanMeetImpa": "Impa espera junto a la tienda en el Mar de los Espejismos. Allí puedes cambiar entre Link y Sheik.",
     "PrincessPlanMeetImpa_NextAction": "Habla con Impa como Sheik.",
     "PrincessPlanFountains0": "Fuentes purificadas · 0/3\nImpa necesita la luz de la Fuente Zora, el Coloso del desierto y la ventosa cima de la Montaña de la Muerte.",
     "PrincessPlanFountains0_NextAction": "Visita las tres fuentes.",
@@ -506,9 +517,9 @@
     "PrincessPlanFountains1_NextAction": "Visita las dos fuentes restantes.",
     "PrincessPlanFountains2": "Fuentes purificadas · 2/3\nImpa necesita la luz de la Fuente Zora, el Coloso del desierto y la ventosa cima de la Montaña de la Muerte.",
     "PrincessPlanFountains2_NextAction": "Visita la última fuente.",
-    "PrincessPlanReturnToImpa": "Fuentes purificadas · 3/3\nSheik lleva la luz de las tres fuentes. Vuelve con Impa a Kakariko.",
+    "PrincessPlanReturnToImpa": "Fuentes purificadas · 3/3\nVuelve con Impa al Mar de los Espejismos.",
     "PrincessPlanReturnToImpa_NextAction": "Lleva la luz a Impa.",
-    "PrincessPlanUseImpasBed": "Impa enseñó a Sheik a viajar al pasado. Descansa en la cama del piso superior de la casa de Impa en Kakariko.",
+    "PrincessPlanUseImpasBed": "Impa le enseñó a Sheik a viajar al pasado. Toca la Canción del Tiempo para ir al Mar de los Espejismos. Descansa en la tienda como Sheik.",
     "PrincessPlanUseImpasBed_NextAction": "Regresa al castillo de Hyrule.",
     "Step01": "Día 2 · La advertencia · 0/2\nKit vio algo extraño en la cocina de Toma. Espera a la entrada de la biblioteca, pasada la armería.",
     "Step01_NextAction": "Pregunta a Kit por la calabaza.",
@@ -570,6 +581,6 @@
     "Scientist": "Científico del lago"
   },
   "Sleep": {
-    "Locked": "Esta cama está en calma. El viaje de Sheik comienza en Kakariko."
+    "Locked": "Impa está junto a la tienda."
   }
 }

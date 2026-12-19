@@ -1,5 +1,6 @@
 """Zelda's Light Arrow trail from Kakariko square to the mansion garden."""
 import math
+import heroes_call
 from pathlib import Path
 
 import carpenter_flags as flags
@@ -14,6 +15,7 @@ import waystone_travel as travel
 
 
 ACTOR = 'MarketRowWindmill_ZeldaGuide'
+REST = 'MirageSea_RestingZelda'
 SOURCE = 'Npc_Hylia_Zelda_Adult'
 SOURCE_SCENE = 'Banc/GanonCastle/FinalBattleField_Static.bcett.byml.zs'
 SOURCE_HASH = 13583410613592314525
@@ -32,9 +34,10 @@ IMPA_HOUSE = 'Land_Kakariko_House_A_01'
 PLATEAU_FENCE = 'Land_Kakariko_Fence_A_02'
 SHEIK_EDGE_INSET = 1.
 PLATEAU_STAND_DROP = .08
-LINK_TALK_RADIUS_SCALE = 1.2
+LINK_TALK_RADIUS_SCALE = 1.5
 WELL_VIEW_TARGET = 'Hylia007_TurnTarget_Well'
 MODULE = 'Logic/MarketRowWindmill_ZeldaGuide.logic.module.ainb'
+SHELTER_MODULE = 'Logic/MirageSea_Shelter.logic.module.ainb'
 STUCK = 'MarketRowWindmill_MiddleDoorStuck'
 LIGHT_ARROWS = 'IsGet.Item_Arrow_Light'
 GAME_CLEAR = 'IsGameClear'
@@ -95,7 +98,7 @@ SHEIK_LINES = {
         "Ganondorf connaît mon secret, Link.\nAux yeux des gens de Cocorico,\nje suis toujours Sheik.",
         "Je veille sur eux depuis des années.\nJe voudrais leur dire la vérité,\nmais ils ont fort à faire.",
         "Ils devront se faire confiance.\nSi j’ébranle cette confiance, je ne\nferai que leur compliquer la tâche.",
-        "Et nous, Link… J’ai bien une idée.\nLaisse-moi d’abord en parler à Impa.",
+        "Et nous, Link... J’ai bien une idée.\nLaisse-moi d’abord en parler à Impa.",
     ),
     'it': (
         "Ganondorf conosce il mio segreto, Link.\nPer la gente di Calbarico\nsono ancora Sheik.",
@@ -115,32 +118,56 @@ LINK_LINES = {
 }
 
 
+LINK_MISSION = {
+    'en': ('Are you ready to share your plan?', 'Continue the Mission.', 'Let Link take over.'),
+    'de': ('Verrätst du mir jetzt deinen Plan?', 'Mission fortsetzen.', 'Link übernimmt.'),
+    'es': ('¿Me cuentas ya tu plan?', 'Seguir con la misión.', 'Que siga Link.'),
+    'fr': ('Tu veux bien me dire ton plan ?', 'Continuer la mission.', 'Passer la main à Link.'),
+    'it': ('Mi racconti il tuo piano?', 'Continua la missione.', 'Passa a Link.'),
+}
+REUNION_CARDS = ('Prepare', 'Different', 'Return')
+
+
+JOURNEY = {
+    'Journey': 'For seven years, I crossed Hyrule\nin hiding. Even here, I used to watch\nthe road for riders.',
+    'Peace': 'Now I can take that same road as Zelda.\nI wonder who I’ll meet along the way.',
+    'Travel': 'Link, shall I travel the lands\nwhile you rest?',
+}
+
+
 def link_cards(language):
-    return dict(zip(('Restore', '0001', '0002'), LINK_LINES.get(language, LINK_LINES['en']), strict=True))
+    normal = dict(zip(('Restore', '0001', '0002'), LINK_LINES.get(language, LINK_LINES['en']), strict=True))
+    mission = dict(zip(('Mission', '0003', '0004'), LINK_MISSION.get(language, LINK_MISSION['en']), strict=True))
+    return normal | mission
 
 
 def messages(language):
-    return {ACTOR: dict(zip(CARDS, LINES.get(language, LINES['en']), strict=True)),
+    guide = dict(zip(CARDS, LINES.get(language, LINES['en']), strict=True))
+    guide['Blocked'] = 'There’s a door in the old wall by the\nwindmill. The sages are waiting for\nyou in the garden.'
+    choices = {'0001': 'Send me back.', '0002': 'Let Sheik take over.', '0003': 'Not yet.',
+               '0004': 'Yes, please.'}
+    return {ACTOR: guide | heroes_call.lines(heroes_call.REUNION) | JOURNEY | choices,
             SHEIK: talk.pages_table(SHEIK_LINES.get(language, SHEIK_LINES['en'])),
             LINK: link_cards(language),
-            STUCK: {'Prompt': STUCK_TEXT.get(language, STUCK_TEXT['en'])}}
+            STUCK: {'Prompt': 'The Triforce is missing its light.\nCan you awaken it somehow?'}}
 
 
-def check_garden_access(event, unlocked):
-    cleared = event.switch('HasBeatenGame', 'GameDataActor', 'EventQueryIsGameDataBool', {0: unlocked},
-                           {'GameDataName': GAME_CLEAR, 'Index': -1})
-    return pond_prize.check_flag(event, 'HasLightArrows', LIGHT_ARROWS, unlocked, cleared)
+def reunion_choices(event, offer):
+    swap = outfit_state.change_here(event, 'LetSheikExplore', is_child=False, active=True)
+    pond_round.choice(offer, event, {0: heroes_call.rematch(event), 1: swap},
+                      labels=(1, 2, 3), default=2, name='ReturnToTheMoment')
 
 
 def configure_talk(chart):
     from evfl.util import make_index
     from light_temple import wait
 
-    square, well, blocked, opened = chart.events
+    from kings_second_helping import flag as check
+    import mirage_swim
+    square, well, blocked, opened, prepare, different, offer, as_sheik, journey, peace, travel_away = chart.events
     talk.name_dialogue(chart, SOURCE)
     event = travel.EventGraph(chart)
-    blocked.data.nxt = make_index(None)
-    for card, flag in ((square, SQUARE), (well, WELL), (opened, GARDEN_OPEN)):
+    for card, flag in ((square, SQUARE), (well, WELL), (blocked, GARDEN_OPEN), (opened, GARDEN_OPEN)):
         advance = pond_prize.flag_event(event, 'Finish' + card.name, flag, True, None)
         fade = event.action('Fade' + card.name, talk.STARTER, 'EventTriggerStartFadeOut', {'FadeFrame': FADE_FRAMES},
                             wait(event, 'WaitFor' + card.name + 'Fade', FADE_FRAMES + 2, advance))
@@ -148,13 +175,20 @@ def configure_talk(chart):
     plateau = pond_prize.check_flag(event, 'HousesBuilt', flags.LOADED['B'], opened, blocked)
     left_well = pond_prize.check_flag(event, 'SpokeAtWell', WELL, plateau, well)
     left_square = pond_prize.check_flag(event, 'SpokeInSquare', SQUARE, left_well, square)
-    available = check_garden_access(event, left_square)
+    available = heroes_call.begin(event, left_square)
     unfinished = event.switch('HasOpenedGarden', 'GameDataActor', 'EventQueryIsGameDataBool', {1: available},
                               {'GameDataName': GARDEN_OPEN, 'Index': -1})
-    chart.entry_points[0].main_event = make_index(unfinished)
+    as_sheik.data.nxt = make_index(None)
+    reunion_choices(event, offer)
+    reunion = check(event, 'WaitForLink', outfit_state.ACTIVE, as_sheik, prepare)
+    pond_round.choice(travel_away, event, {0: outfit_state.travel_as_zelda(event)},
+                      labels=(4, 3), default=1, name='LetZeldaTravel')
+    adult = event.switch('AfterTheSealAdult', 'Player_Event', 'EventQueryPlayerIsChild', {1: journey})
+    sea = check(event, 'AfterTheSeal', heroes_call.STRUCK, adult, reunion)
+    chart.entry_points[0].main_event = make_index(check(event, 'AtTheSea', mirage_swim.IN_SEA, sea, unfinished))
 
 
-def compile_logic(romfs, destination):
+def compile_logic(romfs, destination, module=MODULE):
     from ainb import AINB
     import fortress_visit as logic
     from light_temple_puzzle import FOREST_SWITCH, SPIRIT_RELAY, SPIRIT_WALL
@@ -168,7 +202,7 @@ def compile_logic(romfs, destination):
     _, actor, and_template, *_ = graph['Nodes']
     reader = next(node for node in read(FOREST_SWITCH)['Nodes'] if node['Name'] == 'HoldGameDataGetBoolSimple')
     delay = next(node for node in read(SPIRIT_WALL)['Nodes'] if node['Name'] == 'HoldGeneralDelayBool')
-    graph.update(Filename=Path(MODULE).stem, Nodes=[], Modules=[], Blackboard={'F32': []})
+    graph.update(Filename=Path(module).stem, Nodes=[], Modules=[], Blackboard={'F32': []})
 
     def add(template):
         node = logic.add_node(graph, template)
@@ -212,39 +246,63 @@ def compile_logic(romfs, destination):
         logic.bind_bool(node, 'Logic_Create', create)
         logic.bind_bool(node, 'Logic_Delete', delete)
 
-    _, no_arrows = flag_states(LIGHT_ARROWS)
-    _, not_cleared = flag_states(GAME_CLEAR)
-    no_access, access = both(no_arrows, not_cleared)
-    square, before_square = flag_states(SQUARE)
-    well, before_well = flag_states(WELL)
-    _, unfinished = flag_states(GARDEN_OPEN)
-    houses = flag(flags.LOADED['B'])
-    sealed = flag(COMPLETE)
-    _, replay_closed = flag_states(REPLAY_PENDING)
-    _, guide_available = both(sealed, replay_closed)
-    _, link_player = flag_states(outfit_state.ACTIVE)
-    _, outfit_ready = flag_states(outfit_state.SWAPPING)
-    # The knife opens the handoff independently of the garden guide.
-    _, no_shortcut = flag_states(SHORTCUT)
-    _, handoff = both(guide_available, no_shortcut)
-    _, hide_sheik = both(handoff, link_player)
-    for binding, hide in ((SHEIK, hide_sheik), (LINK, link_player)):
-        # Both actors must exist during the covered handoff so the event can
-        # move the incoming speaker before releasing the player.
-        remove, keep = both(hide, outfit_ready)
-        control(binding, (keep, remove))
-    trail, _ = both(access, unfinished)
-    trail, _ = both(trail, guide_available)
-    past_square, _ = both(trail, square)
-    for stop, state in zip(STOPS, (both(trail, before_square), both(past_square, before_well),
-                                  both(past_square, well)), strict=True):
-        control(stop, state, wait_for_talk=True)
-    control(doors.KAKARIKO_DOOR_CHECK, both(houses, access))
-    control(STUCK, both(houses, no_access))
+    from kings_second_helping import DONE
+    from light_temple import FINISHED_ONCE
+    from princess_plan import BEGUN
+    # Link waits at either hub while the player travels as Sheik or Zelda.
+    link_player, alternate = both(flag_states(outfit_state.ACTIVE)[1], flag_states(outfit_state.PLAY_ZELDA)[1])
+    if module == SHELTER_MODULE:
+        # The handoff uses the adult torso slots. Keep both speakers loaded
+        # under the fade, then leave just the non-player character.
+        from princess_plan import IMPA
+        _, adult_era = flag_states(travel.ERA)
+        _, pre_rescue = flag_states(FINISHED_ONCE)
+        _, pre_plan = flag_states(BEGUN)
+        _, rescued = both(pre_rescue, pre_plan)
+        adult, _ = both(adult_era, rescued)
+        # Zelda alone is at the bedside. Spawn the outdoor partner only
+        # once the player has accepted or declined her offer.
+        from heroes_call import RESCUING
+        from light_temple_finale import ZELDA as bedside
+        rescuing, outside = flag_states(RESCUING)
+        control(bedside, both(adult_era, rescuing))
+        adult, _ = both(adult, outside)
+        # Match ImpaAtHome in both Kakariko houses. Replays clear DONE,
+        # so the first handoff can bring her back without reloading the sea.
+        done, before_homecoming = flag_states(DONE)
+        helping, _ = both(flag(BEGUN), before_homecoming)
+        control(IMPA, both(helping, adult))
+        _, settled = flag_states(outfit_state.SWAPPING)
+        sealed, unsealed = flag_states(heroes_call.STRUCK)
+        before_seal, _ = both(adult, unsealed)
+        for binding, hide in ((SHEIK, alternate), (LINK, link_player)):
+            _, visible = both(hide, settled)
+            allowed = both(before_seal, before_homecoming)[0] if binding == SHEIK else adult
+            control(binding, both(allowed, visible))
+        # Never duplicate the reunion or bedside Zelda on the other side.
+        control(ACTOR, both(both(before_seal, done)[0], link_player), wait_for_talk=True)
+        control(REST, both(both(adult, sealed)[0], link_player), wait_for_talk=True)
+    else:
+        square, before_square = flag_states(SQUARE)
+        well, before_well = flag_states(WELL)
+        _, unfinished = flag_states(GARDEN_OPEN)
+        houses, original = flag_states(flags.LOADED['B'])
+        done, before_homecoming = flag_states(DONE)
+        _, settled = flag_states(outfit_state.SWAPPING)
+        for binding, hide in ((SHEIK, alternate), (LINK, link_player)):
+            _, visible = both(hide, settled)
+            control(binding, both(done, visible))
+        trail, _ = both(before_homecoming, unfinished)
+        past_square, _ = both(trail, square)
+        for stop, state in zip(STOPS, (both(trail, before_square), both(past_square, before_well),
+                                      both(past_square, well)), strict=True):
+            control(stop, state, wait_for_talk=True)
+        control(doors.KAKARIKO_DOOR_CHECK, (houses, original))
+        control('WallDoor', (original, houses))
     binary = AINB.from_dict(graph).to_binary()
     if AINB.from_binary(binary).to_binary() != binary:
         raise ValueError('Kakariko Zelda guide logic failed its round trip')
-    (destination / Path(MODULE).name).write_bytes(binary)
+    (destination / Path(module).name).write_bytes(binary)
 
 
 def plateau_graph(actor, command, common):
@@ -264,9 +322,8 @@ def plateau_graph(actor, command, common):
     if actor == LINK:
         visibility = graph.select(graph.read(outfit_state.ACTIVE), show, hide)
     else:
-        postgame = graph.select(graph.read(COMPLETE), graph.select(graph.read(REPLAY_PENDING), hide, show), hide)
-        handoff = graph.select(graph.read(SHORTCUT), show, postgame)
-        visibility = graph.select(graph.read(outfit_state.ACTIVE), hide, handoff)
+        visibility = graph.select(graph.read(outfit_state.ACTIVE), hide, show)
+    visibility = graph.select(graph.read(outfit_state.PLAY_ZELDA), show if actor == LINK else hide, visibility)
     timing = graph.add('UserDefined', 'OneShotChangeModelAlphaDrawTiming', props=fade, inputs={
         'Bool': [talk.input_value('IsPostEffet', True),
                  dict(talk.input_value('IsPreEffect', False), Flags=['Uses Default', 'Is Output'])],
@@ -287,6 +344,7 @@ def compile_assets(romfs, destination):
     from light_temple_echo import Graph
 
     compile_logic(romfs, destination)
+    compile_logic(romfs, destination, SHELTER_MODULE)
     guide = spirits.spirit_graph(ACTOR, IDLE)
     graph = Graph(guide, common)
     initial, = [node for node in graph.nodes if node['Name'] == 'OneShotSetGameModelAlpha']
@@ -294,14 +352,20 @@ def compile_assets(romfs, destination):
                         inputs={'Float': [talk.input_value('Alpha', PLATEAU_OPACITY)]})
     # The guide logic creates her third instance after the well conversation.
     show = graph.select(graph.read(WELL), plateau, initial)
+    import mirage_swim
+    solid = graph.add('UserDefined', initial['Name'], props=initial['Properties'],
+                      inputs={'Float': [talk.input_value('Alpha', 1.)]})
+    show = graph.select(graph.read(mirage_swim.IN_SEA), solid, show)
     sequence = guide['Nodes'][1]['Plugs']['Child']
     next(pin for pin in sequence if pin['Node Index'] == initial['Node Index'])['Node Index'] = show['Node Index']
-    talk.compile_assets(ACTOR, destination, talk.message_file(ACTOR), CARDS, configure=configure_talk,
+    talk.compile_assets(ACTOR, destination, talk.message_file(ACTOR), (*CARDS, *heroes_call.REUNION, *JOURNEY),
+                        configure=configure_talk,
                         interaction=guide)
     talk.compile_assets(SHEIK, destination, talk.message_file(SHEIK), tuple(messages('en')[SHEIK]),
                         configure=partial(talk.name_dialogue, speaker=SHEIK_SOURCE),
                         interaction=plateau_graph(SHEIK, IDLE, common))
-    talk.compile_assets(LINK, destination, talk.message_file(LINK), ('Restore',), configure=configure_link,
+    talk.compile_assets(LINK, destination, talk.message_file(LINK), ('Restore', 'Mission', *REUNION_CARDS),
+                        configure=configure_link,
                         interaction=plateau_graph(LINK, IDLES[0], common))
     doors.compile_door(STUCK, destination, ('Prompt',), pond_round.system_speaker, check=True)
 
@@ -398,6 +462,16 @@ def add_plateau_packs(tables, resource, raw, api):
             packed[paths['controller']] = byml.dumps(fixed_controller)
             resource.need(paths['controller'], len(packed[paths['controller']]) + 8192)
         else:
+            # The temple donor only accepts approaches from the front.
+            # The village stairs lead straight to this speaker's back.
+            client = f'Attention/ClientParam/{actor}_Talk.game__attention__ClientParam.bgyml'
+            talk_data = byml.loads(packed[client])
+            for check in talk_data['CheckList']:
+                fan = check['CheckTypeAreaFan']
+                if fan['AttentionFanRadius']:
+                    fan.update(AttentionFanAngle=180., IsAngleCheckIgnoreWhileLockOn=True)
+            packed[client] = byml.dumps(talk_data)
+            resource.need(client, len(packed[client]) + 8192)
             standing_link_cloth(actor, packed, tables, resource, raw, api)
         packed[paths['actor']] = byml.dumps(root)
         resource.need(performer, max(resource.get(EVENT_NPC), len(packed[performer])) + 8192)
@@ -442,11 +516,25 @@ def add(village, config, tables, resource, raw, scene_path, api):
         used, srts = identity((static, dynamic))
         door, = [actor for actor in dynamic['Actors'] if actor['Gyaml'] == door_name]
         row, = [actor for actor in dynamic['Actors'] if actor['Gyaml'] == api.PREFIX + 'Row']
-        prompts = {actor: doors.place_door_check(static, actor, f'{scene}/{actor}', door, model, used, srts, api,
-                                                facing=row['Rotate'])
-                   for actor in (entry, STUCK)}
-        checks[scene] = prompts[entry]
-        report['construction']['placements'][scene]['B'].extend(prompt['hash'] for prompt in prompts.values())
+        from pedestal_quest import presence
+        built = doors.place_door_check(static, entry, f'{scene}/{entry}', door, model, used, srts, api,
+                                       facing=row['Rotate'])
+        report['construction']['placements'][scene]['B'].append(built['hash'])
+        # The windmill wall contains the original stairs and their air wall.
+        # Fit a closed leaf at the masonry, with the prompt on the village side.
+        wall, = [a for a in static['Actors'] if a['Gyaml'] == 'Land_Kakariko_WindmillWall_A_02']
+        # Pull the closed leaf 70 cm clear of the previous recessed fit.
+        # Its hinge is off-center. Align the handle to the actual face.
+        front = wall['Translate'][0] + 9.72
+        y, z = door['Translate'][1], built['position'][2]
+        turn = [0., -math.pi / 2., 0.]
+        point = api.static_props.fit(model, [front, z], y, turn, [1.] * 3, api)
+        leaf = place(static, door_name, scene + '/WallDoorLeaf', point, turn, [1.] * 3, used, srts, api)
+        wall_leaf = static['Actors'][-1]
+        prompt = doors.place_door_check(static, entry, scene + '/WallDoor', wall_leaf, model, used, srts, api)
+        wall_leaf['Presence'] = presence(flags.LOADED['B'], negated=True)
+        prompts = {entry: built, 'WallDoor': prompt}
+        checks[scene] = dict(built, original=dict(leaf, prompt=prompt, wall=wall['Hash']))
         stops = {}
         for stop in STOPS:
             point, yaw = config[stop]
@@ -480,12 +568,11 @@ def add(village, config, tables, resource, raw, scene_path, api):
         ]})
         groups.sort(key=lambda group: group['Hash'])
         maps[path] = api.byml.dumps(static)
-        next(layer for layer in layers if layer['path'] == path)['added'] += len(stops) + len(prompts) + 2
-        trail[scene] = dict(stops=stops, stuck=prompts[STUCK], group=group_id)
+        next(layer for layer in layers if layer['path'] == path)['added'] += len(stops) + len(prompts) + 3
+        trail[scene] = dict(stops=stops, original=prompt, group=group_id)
     report['middle_door_checks'] = checks
     report['zelda_guide'] = dict(actor=ACTOR, source_actor=SOURCE, source_scene=SOURCE_SCENE, source_hash=SOURCE_HASH,
                                  collision_shape=None, opacity=spirits.OPACITY, plateau_opacity=PLATEAU_OPACITY,
-                                 light_arrows=LIGHT_ARROWS,
                                  saved_flags=SAVED_FLAGS, logic=MODULE, variants=trail)
     report['postgame_sheik'] = dict(actor=SHEIK, source_actor=SHEIK_SOURCE, source_scene=SHEIK_SCENE,
                                     source_hash=SHEIK_HASH, collision_shape=SHEIK_SHAPE, variants=plateau_sheik)

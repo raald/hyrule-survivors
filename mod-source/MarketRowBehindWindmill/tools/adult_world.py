@@ -545,6 +545,8 @@ def build(romfs, out, *, require_lakeside_song=False):
     import inside_hyrule_castle
     import mansion_garden
     import organ_room_explore
+    import flooded_wasteland
+    import desert_seal
     import encounters
     import hall_guests
     import lake_cucco_companion
@@ -620,6 +622,7 @@ def build(romfs, out, *, require_lakeside_song=False):
     speaker_pages.update(light_temple.messages('en'))
     speaker_pages.update(mansion_garden.messages('en'))
     speaker_pages.update(organ_room_explore.messages('en'))
+    speaker_pages.update(flooded_wasteland.messages('en'))
     speaker_pages.update(inside_hyrule_castle.messages('en'))
     speaker_pages[lake_cucco_companion.ACTOR] = lake_cucco_companion.messages('en')
     speaker_pages[lake_cucco_companion.SIGN] = lake_cucco_companion.SIGN_PAGES
@@ -651,13 +654,20 @@ def build(romfs, out, *, require_lakeside_song=False):
                         character_talk.event_name(pond_playarea.PAYOUT): 'FaroreWindArrive',
                         character_talk.event_name(pond_round.START): 'FaroreWindArrive',
                         character_talk.event_name(pond_round.FINISH): 'MiniGame_BombchuBowling_BulletsNoneFinish',
+                        character_talk.event_name(flooded_wasteland.sky_course.FINISH):
+                            'MiniGame_BombchuBowling_BulletsNoneFinish',
                         **pond_tower.EVENT_DONORS,
                         **light_temple.EVENT_DONORS,
                         **community_hall.EVENT_DONORS,
                         **mansion_garden.EVENT_DONORS,
                         **organ_room_explore.EVENT_DONORS,
+                        character_talk.event_name(flooded_wasteland.ARRIVE): 'FaroreWindArrive',
+                        **{character_talk.event_name(event): 'Dm_SY_BancChangeGo'
+                           for event in flooded_wasteland.CROSSINGS},
                         **inside_hyrule_castle.EVENT_DONORS,
                         **lake_cucco_companion.EVENT_DONORS,
+                        **{character_talk.event_name(sign): lake_cucco_companion.STOCK_CHECK_EVENT
+                           for sign in flooded_wasteland.CHECK_SIGNS},
                         **lake_gerudo.EVENT_DONORS,
                     })
     neighborhood.add(village, lake, KAKARIKO, FIELD, result, shared, resource, raw, scene_path, api,
@@ -683,9 +693,12 @@ def build(romfs, out, *, require_lakeside_song=False):
                        resource, raw, scene_path, banc_path, api)
     organ_room_explore.add_visit(lake, row_config['adult_kakariko']['mansion_garden']['reset_pot'], shared,
                                 resource, raw, scene_path, banc_path, api)
+    flooded_wasteland.add(village, lake, lake_config['flooded_wasteland'],
+                          row_config['adult_kakariko']['mansion_garden']['reset_pot'], shared, resource, raw, scene_path, banc_path, api)
     inside_hyrule_castle.add(lake, lake_config['inside_hyrule_castle'], lake_config['radii_m'], shared,
                             resource, raw, scene_path, banc_path, api,
                             column_stack=lake_config['light_temple']['decoration']['gallery_column_stack'])
+    desert_seal.add(lake, shared, resource, raw, scene_path, api)
     inside_hyrule_castle.kings.add_kakariko(village, scene_path, resource, api)
     inside_hyrule_castle.kings.plan.add(village, lake, shared, resource, raw, scene_path, api)
     community_hall.restore_market_music(lake, lake_config['community_hall']['music_zone'], resource, scene_path, api)
@@ -717,11 +730,15 @@ def build(romfs, out, *, require_lakeside_song=False):
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.hylian-survivors-', dir=out) as staging:
         package = Path(staging) / PACKAGE_NAME
+        tiles = flooded_wasteland.write_collision(package, raw, dictionaries, resource, api)
+        sites['lake']['outputs'] = sorted(sites['lake']['outputs'] + list(tiles))
+        outputs[api.fmt.RESTBL] = resource.dumps()
         api.write_romfs(package, outputs, dictionaries)
         report = dict(package=PACKAGE_NAME, sites=sites,
                       shared_registry_sha256={p: hashlib.sha256((package / 'romfs' / p).read_bytes()).hexdigest()
                                               for p in paths},
                       outputs={p: {'uncompressed_bytes': len(v)} for p, v in sorted(outputs.items())})
+        report['outputs'].update(tiles)
         (package / 'BUILD.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
         count = playable_sheik.add(package, romfs)
         package.rename(dest)

@@ -16,6 +16,7 @@ def compile_assets(romfs, destination):
     from ainb import AINB
     from fortress_visit import add_node
     import light_temple
+    import flooded_wasteland
 
     def stock(path):
         return AINB.from_binary((romfs / path).read_bytes()).as_dict()
@@ -82,7 +83,10 @@ def compile_assets(romfs, destination):
                                   redirect['Node Index'])
         kakariko_boot = select(string(1, 'Sequence_ReservedBootEventName'),
                                {talk.event_name(garden.RETURN_EVENT): stop}, redirect['Node Index'])
-        garden_exit = select(destination_id, {'': stop, garden.AREA: boot, garden.epilogue.AREA: boot} |
+        sealed_boot = select(string(1, 'Sequence_ReservedBootEventName'),
+                             {talk.event_name(finale.REVEAL): stop}, redirect['Node Index'])
+        garden_exit = select(destination_id, {'': stop, garden.AREA: boot, garden.epilogue.AREA: boot,
+                                              flooded_wasteland.NOWHERE: sealed_boot} |
                              dict.fromkeys(garden.RETURN_AREAS, kakariko_boot), redirect['Node Index'])
         source_gate = select(string(1, construction.CURRENT_BANC),
                              dict.fromkeys(areas, destination_gate) | {finale.AREA: garden_exit}, stop)

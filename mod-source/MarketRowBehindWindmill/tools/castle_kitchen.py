@@ -59,6 +59,33 @@ TEXT = {
         ('Hinein damit! So eine Flasche gibt es\nin unserer Vorratskammer nicht.',
          'Sehen wir mal, was da steht ...\nIst das eine Mengenangabe oder eine Warnung?',
          'Frisch vom Markt!\nJetzt riecht es nach Abendessen!')),
+    'fr': (
+        'Cuisinier du château', 'Que met-on dans la soupe ?', 'Poches vides, marmite vide !\nVa donc demander aux invités.', 'Pas maintenant',
+        ('Poison', 'Recette suspecte', 'Viande fraîche'),
+        ('J’ai trouvé cette fiole près des boucliers.\nTiens. Ne la confonds pas avec du sirop !',
+         'Cette recette était dans un livre sur\nles banquets royaux. Les ingrédients\nsont... surprenants.',
+         'Je reviens du marché. Pourrais-tu porter\nceci au cuisinier, mon enfant ?'),
+        ('Et hop ! Je n’ai jamais vu une bouteille\ncomme ça dans notre réserve.',
+         'Voyons cette recette...\nC’est une dose ou un avertissement ?',
+         'Tout droit du marché !\nÇa sent déjà bon le dîner.')),
+    'es': (
+        'Cocinero del castillo', '¿Qué le echamos a la sopa?', '¡Bolsillos vacíos, olla vacía!\nPregunta a los invitados.', 'Ahora no',
+        ('Veneno', 'Receta sospechosa', 'Carne fresca'),
+        ('Encontré este frasco junto a los escudos.\nToma. ¡No lo confundas con el jarabe!',
+         'La encontré en un libro de banquetes\nreales. Los ingredientes son... curiosos.',
+         'Traigo algo fresco del mercado.\n¿Se lo llevas al cocinero, cariño?'),
+        ('¡A la olla! Nunca había visto un frasco\nasí en la despensa.',
+         'Veamos qué dice la receta...\n¿Es una medida o una advertencia?',
+         '¡Directo del mercado!\nEsto ya huele a cena.')),
+    'it': (
+        'Cuoco del castello', 'Cosa mettiamo nella zuppa?', 'Tasche vuote, pentola vuota!\nProva a chiedere agli ospiti.', 'Non ora',
+        ('Veleno', 'Ricetta sospetta', 'Carne fresca'),
+        ('Ho trovato questa boccetta vicino\nai vecchi scudi. Tieni. Non scambiarla\nper sciroppo!',
+         'Era in un libro sui banchetti reali.\nGli ingredienti sono... insoliti.',
+         'Ho preso una cosa fresca al mercato.\nLa porteresti al cuoco, per favore?'),
+        ('Dentro! Non ho mai visto una bottiglia\ndel genere in dispensa.',
+         'Vediamo cosa dice la ricetta...\nÈ una dose o un avvertimento?',
+         'Direttamente dal mercato!\nOra sì che si sente profumo di cena.')),
 }
 
 
@@ -72,7 +99,9 @@ def cook_messages(language):
 def guest_messages(role, language):
     index = tuple(INGREDIENTS).index(role)
     *_, names, intros, _ = TEXT.get(language, TEXT['en'])
-    return {'Gift': intros[index], 'Received': f'{names[index]}!'}
+    opening = '¡' if language == 'es' else ''
+    space = '\u00a0' if language == 'fr' else ''
+    return {'Gift': intros[index], 'Received': f'{opening}{names[index]}{space}!'}
 
 
 def configure_guest(chart, role, actor):

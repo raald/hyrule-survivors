@@ -205,10 +205,37 @@ def mirror_ids():
                  for binding in (*[side + 'Globe' for side in puzzle.SIDES], puzzle.ACTIVE_MIRROR))
 
 
+def completion_flags():
+    import heroes_call
+
+    # The first key survives story resets. The original Floor 7 key also
+    # covers saves from before the lifetime unlock was introduced.
+    return heroes_call.TEMPLE_CLEARED, FINISHED_ONCE
+
+
+def if_cleared(event, replay, first_visit):
+    from pond_prize import check_flag
+
+    lifetime, current = completion_flags()
+    legacy = check_flag(event, 'ClearedThisRun', current, replay, first_visit)
+    return check_flag(event, 'HasFinishedTempleBefore', lifetime, replay, legacy)
+
+
 def configure_warp(chart, *, area, start, boot):
+    import outfit_state as outfit
+    from pond_prize import check_flag
+
     pond_round.system_speaker(chart)
     event = travel.EventGraph(chart)
-    go = pond_round.change_scene(event, 'Travel', area, start, boot=boot)
+    go = pond_round.change_scene(event, 'Travel', area, start, boot=boot, fade_out=False)
+    # Only switch on a confirmed first visit, under the travel fade. Keep
+    # the current tunic, even if the player just changed it in the garden.
+    clear = echo.set_flags(event, 'FirstVisit', ((key, False) for key in
+                           (outfit.ACTIVE, outfit.TRACKING, outfit.TRACKING_CHILD)), go)
+    link = outfit.adult_torso(event, 'EnterAsLink', outfit.OUTFITS, clear)
+    link = outfit.remember_adult_tunic(event, 'TempleTunic', link, as_sheik=True)
+    first = check_flag(event, 'EnteringAsSheik', outfit.ACTIVE, link, go)
+    go = realm.story.fade(event, 'TravelFade', 'Out', if_cleared(event, go, first))
     go = puzzle.reset_floor_entry(event, 'ResetFloor', AREAS.index(area), go)
     pond_round.choice(chart.events[0], event, {0: go})
 
@@ -853,7 +880,8 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api):
     location_donor, = [actor for actor in stock.values() if actor['Gyaml'] == 'LocationArea'
                        and actor['Dynamic']['Location'] == FOREST]
     native_location = byml.loads(raw(banc_path(FOREST)))['BaseLocation']
-    location = native_location.replace(f'/{FOREST}.', f'/{LOCATION}.')
+    location_label = community_hall.location_labels()[LOCATION]
+    location = native_location.replace(f'/{FOREST}.', f'/{location_label}.')
     location_path, areas_path = community_hall.LOCATION_INFO, community_hall.LOCATION_AREAS
     original_locations = maps[location_path] if location_path in maps else raw(location_path)
     original_areas = maps[areas_path] if areas_path in maps else raw(areas_path)
@@ -947,7 +975,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api):
         used, srts = identity((static, dynamic))
         marker = place(static, 'LocationArea', f'{area}/Location', location_donor['Translate'],
                        location_donor.get('Rotate', [0.] * 3), location_donor['Scale'], used, srts, api)
-        static['Actors'][-1]['Dynamic'] = {'Location': LOCATION}
+        static['Actors'][-1]['Dynamic'] = {'Location': location_label}
         native_zone, = location_areas[FOREST]['Dungeon']
         point_data, = native_zone['PointDataList']
         zone = dict(native_zone, LocationName=location,
@@ -1093,7 +1121,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api):
                             **({'upgrade_chests': upgrade_chests} if upgrade_chests else {}),
                             zelda_magic=zelda_magic,
                             speakers=speakers, comic_npc=comic_npcs[0], comic_npcs=comic_npcs,
-                            location=dict(marker, label=LOCATION, location=location,
+                            location=dict(marker, label=location_label, location=location,
                                           source_scene=stock_path, source_hash=location_donor['Hash']),
                             sound_scene=sound_scene, music=music,
                             color_temperature=temperature)

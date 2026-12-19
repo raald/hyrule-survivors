@@ -58,13 +58,13 @@ def configure(chart):
     pond_round.choice(chart.events[0], event, {0: route}, default=1)
 
 
-def configure_arrival(chart):
+def configure_arrival(chart, *, reveal_name='RevealOrganRoomVisit'):
     from evfl.util import make_index
     from light_temple import wait_for_loading
 
     chart.events.clear()
     event = travel.EventGraph(chart)
-    reveal = event.action('RevealOrganRoomVisit', 'UISystemActor', 'EventEventFadeIn',
+    reveal = event.action(reveal_name, 'UISystemActor', 'EventEventFadeIn',
                           {'Color': 0, 'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Length': 1})
     reset = event.action('RestoreFreeCamera', 'EventCamera',
                          'EventTriggerSendReserveCameraResetMessageToPlayerCamera', {'CameraResetPolicy': 1}, reveal)
@@ -235,10 +235,11 @@ def add(maps, tables, resource, raw, api, scene_path, banc_path, starts, registr
     return_pot = pot(dynamic, RETURN_POT, AREA, (x + 1.8, lower_y, z - 1.8), [0.] * 3, used, srts)
 
     settings = byml.loads(raw(banc_path(STOCK)))
-    for key in ('DungeonParam', 'SceneBakeType', 'OptimizeChangeBancUnits', 'StaticCompoundMode',
+    for key in ('DungeonParam', 'BaseLocation', 'WorldMapLocationType', 'SceneBakeType', 'OptimizeChangeBancUnits', 'StaticCompoundMode',
                 'StaticCompoundUnitSize', 'NavMeshSceneName', 'SariaSongPlaceMessageAdult'):
         settings.pop(key, None)
-    settings.update(Banc={'Main': WORK}, IsEnableBakeAO=False, IsEnableBakeLight=False, IsEnableBakeLightResource=False,
+    settings.update(Banc={'Main': WORK}, AreaIndex=0, IsEnableBakeAO=False, IsEnableBakeLight=False,
+                    IsEnableBakeLightResource=False,
                     IsEnableBakeTextureLOD=False, IsGenerateAutogenGameData=False, IsForceSwitchChildOrAdult=False)
     lighting = light_room(settings, maps, resource, raw, api, lower_y)
     params = banc_path(AREA)

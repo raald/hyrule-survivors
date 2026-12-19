@@ -27,6 +27,24 @@ CASTLE_DINNER = 'CastleDinner'
 CASTLE_NIGHTMARE = 'CastleNightmare'
 CASTLE_ALERT = 'CastleInspectorAlert'
 DESERT_GUARDIAN = 'DesertFountainGuardian'
+FUTURE = 'FutureTravel'
+LEGACY = 'MirageTravel'
+# A direct Navi card in the existing Kakariko event. It needs no new
+# balloon index or saved bit. The quest itself records the handoff.
+LEGACY_HINT = {
+    'en': 'Play the Song of Time to reach\nMirage Sea. Follow the sign there\nto get to Lake Hylia.',
+    'de': 'Spiel die Hymne der Zeit, um zum Meer\nder Trugbilder zu reisen. Folge dort\ndem Wegweiser zum Hylia-See.',
+    'es': 'Toca la Canción del Tiempo para ir\nal Mar de los Espejismos. Allí, sigue\nel cartel que indica el Lago Hylia.',
+    'fr': 'Joue le Chant du Temps pour rejoindre\nla mer des Mirages. Là-bas, suis le\npanneau qui indique le lac Hylia.',
+    'it': 'Suona la Canzone del Tempo per andare\nal Mare dei Miraggi. Da lì, segui\nil cartello per il Lago Hylia.',
+}
+FUTURE_HINT = {
+    'en': "Whenever you're ready to continue,\nplay the Song of Time\nto meet Link at Mirage Sea.",
+    'de': 'Wenn du weitermachen möchtest,\nspiel die Hymne der Zeit, um Link\nam Meer der Trugbilder zu treffen.',
+    'es': 'Cuando quieras continuar,\ntoca la Canción del Tiempo para reunirte\ncon Link en el Mar de los Espejismos.',
+    'fr': 'Quand tu voudras continuer,\njoue le Chant du Temps pour retrouver\nLink à la mer des Mirages.',
+    'it': 'Quando vuoi proseguire,\nsuona la Canzone del Tempo\nper incontrare Link al Mare dei Miraggi.',
+}
 # Unpopulated stock entries, with no request nodes in the stock scene logic.
 CASTLE_LINES = {
     'CastleAppleClue': (428, 'Kit’s by the library. He wanted to see you.'),
@@ -35,8 +53,13 @@ CASTLE_LINES = {
     CASTLE_DINNER: (431, 'They’re waiting by the throne, Zelda.'),
 }
 INDICES = {**dict(zip(NAMES, range(503, 512), strict=True)), STALCHILDREN: 502, FIX_SEAL: 501,
-           CASTLE_NIGHTMARE: 432, CASTLE_ALERT: 433, DESERT_GUARDIAN: 434,
+           CASTLE_NIGHTMARE: 432, CASTLE_ALERT: 433, DESERT_GUARDIAN: 434, FUTURE: 435,
            **{key: index for key, (index, _) in CASTLE_LINES.items()}}
+# The future hint is rearmed after Impa's final line. It must stay
+# quiet while the permanent unlock survives a new castle playthrough.
+TEMPLE_HINTS = ('TempleArrival', 'EchoCreated', STALCHILDREN, FIX_SEAL)
+BLUEPRINT_HINTS = ('AdultDeku', 'DarkLinkHit', 'MegBattle', 'KakarikoBuilt', 'LakeBuilt', 'HallArrival', 'HammerStart')
+CASTLE_HINTS = (*CASTLE_LINES, CASTLE_NIGHTMARE, CASTLE_ALERT, DESERT_GUARDIAN)
 COMBAT_MESSAGES = {'EchoCreated', 'HammerStart', 'AdultDeku', 'DarkLinkHit', 'MegBattle', STALCHILDREN,
                    CASTLE_NIGHTMARE, CASTLE_ALERT, DESERT_GUARDIAN}
 SEAL_LINE = {
@@ -52,47 +75,47 @@ SPIN_ATTACK = {
     'pl': 'ATAK OBROTOWY!', 'pt': 'ATAQUE GIRATÓRIO!', 'ru': 'АТАКА С ВРАЩЕНИЕМ!',
     'ja': '回転斬り！', 'ko': '회전베기!', 'CNzh': '回旋斩！', 'TWzh': '迴旋斬！',
 }
-SCENES = ('TempleArrival', 'HallArrival', 'AdultDeku', 'KakarikoBuilt', 'LakeBuilt', *CASTLE_LINES)
+SCENES = ('TempleArrival', 'HallArrival', 'AdultDeku', 'KakarikoBuilt', 'LakeBuilt', FUTURE, *CASTLE_LINES)
 MODULES = {key: f'Logic/HousingNavi_{key}.logic.module.ainb' for key in SCENES}
 LINES = {
     'en': ('So this is the Temple of Light', "The sage heard you!", 'He built all this in one day?!',
            'SMASH EVERYTHING!', 'Oh {deku}, I miss you.', "Don't hurt yourself...", 'Oh hey {meg}!',
            "Let's visit the new buildings!", 'Living lakeside style!'),
     'de': ('Das ist also der Lichttempel!', 'Dein Ruf wurde erhört!', 'Das hat er alles an einem Tag gebaut?!',
-           'MACH ALLES PLATT!', 'Ach, {deku}, ich vermisse dich.', 'Tu dir nicht selbst weh…', 'Oh, hallo {meg}!',
+           'MACH ALLES PLATT!', 'Ach, {deku}, ich vermisse dich.', 'Tu dir nicht selbst weh...', 'Oh, hallo {meg}!',
            'Schauen wir uns die neuen Gebäude an!', 'So lebt man am See!'),
     'fr': ('Alors, voici le temple de la Lumière !', 'Ton appel a été entendu !', 'Il a construit tout ça en un jour ?!',
-           'CASSE TOUT !', 'Oh, {deku}, tu me manques.', 'Ne te fais pas mal…', 'Oh, salut {meg} !',
+           'CASSE TOUT !', 'Oh, {deku}, tu me manques.', 'Ne te fais pas mal...', 'Oh, salut {meg} !',
            'Allons voir les nouveaux bâtiments !', 'La belle vie au bord du lac !'),
     'es': ('¡Así que este es el Templo de la Luz!', '¡Tu llamada ha sido escuchada!', '¡¿Construyó todo esto en un día?!',
-           '¡ROMPE TODO!', 'Ay, {deku}, te echo de menos.', 'No te hagas daño…', '¡Ah, hola, {meg}!',
+           '¡ROMPE TODO!', 'Ay, {deku}, te echo de menos.', 'No te hagas daño...', '¡Ah, hola, {meg}!',
            '¡Visitemos los edificios nuevos!', '¡Así se vive junto al lago!'),
     'it': ('Ecco il Tempio della Luce!', 'La tua chiamata è stata ascoltata!', 'Ha costruito tutto questo in un giorno?!',
-           'SPACCA TUTTO!', 'Oh, {deku}, mi manchi.', 'Non farti male…', 'Oh, ciao, {meg}!',
+           'SPACCA TUTTO!', 'Oh, {deku}, mi manchi.', 'Non farti male...', 'Oh, ciao, {meg}!',
            'Andiamo a vedere i nuovi edifici!', 'Che vita, in riva al lago!'),
     'nl': ('Dus dit is de Tempel van het Licht!', 'Je roep is gehoord!', 'Heeft hij dit allemaal in één dag gebouwd?!',
-           'SLA ALLES KAPOT!', 'Ach, {deku}, ik mis je.', 'Doe jezelf geen pijn…', 'O, hoi {meg}!',
+           'SLA ALLES KAPOT!', 'Ach, {deku}, ik mis je.', 'Doe jezelf geen pijn...', 'O, hoi {meg}!',
            'Laten we de nieuwe gebouwen bekijken!', 'Zo leef je aan het meer!'),
     'pl': ('A więc to jest Świątynia Światła!', 'Twoje wołanie zostało usłyszane!', 'Zbudował to wszystko w jeden dzień?!',
-           'ROZWAL WSZYSTKO!', 'Och, {deku}, tęsknię za tobą.', 'Nie zrób sobie krzywdy…', 'O, cześć, {meg}!',
+           'ROZWAL WSZYSTKO!', 'Och, {deku}, tęsknię za tobą.', 'Nie zrób sobie krzywdy...', 'O, cześć, {meg}!',
            'Odwiedźmy nowe budynki!', 'Tak się mieszka nad jeziorem!'),
     'pt': ('Então este é o Templo da Luz!', 'Seu chamado foi ouvido!', 'Ele construiu tudo isso em um dia?!',
-           'QUEBRE TUDO!', 'Ah, {deku}, sinto sua falta.', 'Não se machuque…', 'Ah, oi, {meg}!',
+           'QUEBRE TUDO!', 'Ah, {deku}, sinto sua falta.', 'Não se machuque...', 'Ah, oi, {meg}!',
            'Vamos visitar os prédios novos!', 'Isso é que é viver à beira do lago!'),
     'ru': ('Так вот он, Храм Света!', 'Твой зов услышали!', 'Он построил всё это за один день?!',
-           'КРУШИ ВСЁ!', 'Ах, {deku}, я скучаю по тебе.', 'Не порань себя…', 'О, привет, {meg}!',
+           'КРУШИ ВСЁ!', 'Ах, {deku}, я скучаю по тебе.', 'Не порань себя...', 'О, привет, {meg}!',
            'Заглянем в новые здания!', 'Вот это жизнь у озера!'),
     'ja': ('ここが光の神殿なのね！', '声が届いたね！', 'これを一日で建てちゃったの！？',
-           'ぜんぶ壊しちゃえ！', '{deku}、会いたいな。', '自分を傷つけないでね…', 'あっ、{meg}だ！',
+           'ぜんぶ壊しちゃえ！', '{deku}、会いたいな。', '自分を傷つけないでね...', 'あっ、{meg}だ！',
            '新しい建物を見に行こう！', '湖のそばで暮らすっていいね！'),
     'ko': ('여기가 빛의 신전이구나!', '네 부름이 닿았어!', '이걸 하루 만에 지었다고?!',
-           '전부 부숴 버려!', '{deku}, 보고 싶어요.', '너 자신을 다치게 하진 마…', '어, {meg} 안녕!',
+           '전부 부숴 버려!', '{deku}, 보고 싶어요.', '너 자신을 다치게 하진 마...', '어, {meg} 안녕!',
            '새 건물들을 보러 가자!', '호숫가에서 사는 기분이 이런 거구나!'),
     'CNzh': ('原来这里就是光之神殿！', '贤者听到你的呼唤了！', '他一天就盖好了这些？！',
-             '全部砸烂！', '啊，{deku}，我好想你。', '别伤到自己……', '咦，{meg}，你好！',
+             '全部砸烂！', '啊，{deku}，我好想你。', '别伤到自己......', '咦，{meg}，你好！',
              '我们去看看新建筑吧！', '这就是湖畔生活！'),
     'TWzh': ('原來這裡就是光之神殿！', '賢者聽到你的呼喚了！', '他一天就蓋好了這些？！',
-             '全部砸爛！', '啊，{deku}，我好想你。', '別傷到自己……', '咦，{meg}，你好！',
+             '全部砸爛！', '啊，{deku}，我好想你。', '別傷到自己......', '咦，{meg}，你好！',
              '我們去看看新建築吧！', '這就是湖畔生活！'),
 }
 
@@ -125,6 +148,8 @@ def messages(files, locale):
         DESERT_GUARDIAN: 'Let Nayru have a word with them.',
         **{key: wording for key, (_, wording) in CASTLE_LINES.items()},
     })
+    existing[label(LEGACY)] = LEGACY_HINT.get(locale[-2:], LEGACY_HINT['en'])
+    existing[label(FUTURE)] = FUTURE_HINT.get(locale, FUTURE_HINT.get(locale[2:], FUTURE_HINT['en']))
     return {**existing, label(STALCHILDREN): SPIN_ATTACK.get(locale, SPIN_ATTACK.get(locale[2:], SPIN_ATTACK['en'])),
             label(FIX_SEAL): SEAL_LINE.get(locale, SEAL_LINE.get(locale[2:], SEAL_LINE['en'])),
             **{label(key): wording for key, wording in story.items()}}
@@ -173,7 +198,7 @@ def add_parameters(maps, resource, raw, api):
                     IsSetReadFlagIfNoRequest=False, IsSetReadFlagIfDestruction=False)
         if combat:
             data.update(IsCancelAtEnemyAttention=False, IsIgnoreInterval=True)
-        if key == FIX_SEAL or key in CASTLE_LINES:
+        if key in (FIX_SEAL, FUTURE) or key in CASTLE_LINES:
             data['IsIgnoreInterval'] = True
         if key in CASTLE_LINES:
             data['IsDisplayDuringAttention'] = True
@@ -211,6 +236,35 @@ def compile_scenes(romfs, destination):
     both, either, delay = donor['Nodes'][2], wall[9], wall[13]
     flag = wall[0]
     for key, path in MODULES.items():
+        if key == FUTURE:
+            # The homecoming boot event can swallow ambient balloon requests.
+            # Give the journal and camera time to settle, then request normal
+            # dialogue. Keep the read bit clear if the request is interrupted.
+            import kings_second_helping as castle
+            from light_temple_finale import MapLogic
+
+            hint = MapLogic(romfs, path)
+            seen = hint.flag(read_flag(key))
+            unread = hint.gate(seen, seen)[1]
+            import heroes_call as call
+            import light_temple as temple
+            import mansion_garden_epilogue as garden
+
+            home = hint.gate(hint.flag(castle.DONE), hint.flag(castle.plan.FINISHED_ONCE))[0]
+            # Older players may have dismissed the original fairy reminder
+            # before The Heroes' Call existed. The old fountain quest
+            # could also be active without a recorded rescue.
+            sealed = hint.gate(hint.flag(temple.FINISHED_ONCE), hint.flag(garden.COMPLETE))[0]
+            _, legacy = hint.gate(*(hint.flag(key) for key in call.MIGRATION_BLOCKERS), either=True)
+            prior = hint.gate(home, sealed, hint.flag(castle.plan.BEGUN), hint.flag(castle.plan.READY),
+                              either=True)[0]
+            upgrade = hint.gate(legacy, prior)[0]
+            ready = hint.gate(hint.gate(home, unread)[0], upgrade, hint.flag(call.TRAVEL_HINT_PENDING),
+                              either=True)[0]
+            request = hint.node('ActorLogicEventRequestActor', ANCHOR)
+            logic.bind_bool(request, 'EventRequestTrigger', hint.delay(ready, 90.))
+            hint.write(destination / Path(path).name)
+            continue
         graph = dict(donor, Filename=Path(path).stem, Nodes=[], Modules=[], Blackboard={'F32': []})
 
         def get(name):
@@ -295,10 +349,13 @@ def add_scenes(village, lake, resource, raw, scene_path, api):
     from light_temple import AREAS, ARRIVAL as TEMPLE_START
     from pedestal_quest import DEKU
 
+    from princess_plan import IMPA
+
     cauldron = lake['report']['light_temple']['cauldron']
     settings = (((lake,), AREAS[:1], 'TempleArrival', 'StartPos', TEMPLE_START),
                 ((lake,), (AREA,), 'HallArrival', 'StartPos', HALL_START),
                 ((village, lake), (DEKU,), 'AdultDeku', 'StartPos', 'Entrance'),
+                ((village,), KAKARIKO, FUTURE, IMPA, None),
                 ((village,), KAKARIKO, 'KakarikoBuilt', 'StartPos', 'HitTargetStartPos'),
                 ((lake,), (FIELD,), 'LakeBuilt', cauldron['actor'], None),
                 *(((lake,), (area,), key, donor, name) for key, (area, donor, name, _, _) in castle_cues().items()))
@@ -314,12 +371,17 @@ def add_scenes(village, lake, resource, raw, scene_path, api):
                 dynamic = scene_path(area, 'Dynamic')
                 scene = api.byml.loads(maps[static] if static in maps else raw(static))
                 movement = api.byml.loads(maps[dynamic] if dynamic in maps else raw(dynamic))
-                source, = [a for a in movement['Actors'] if a['Gyaml'] == donor and a.get('Name') == name
+                donors = scene if key == FUTURE else movement
+                source, = [a for a in donors['Actors'] if a['Gyaml'] == donor and a.get('Name') == name
                            and (key != 'LakeBuilt' or a['Hash'] == cauldron['hash'])]
                 used, srts = identity((scene, movement))
-                suffix = '/' + key if key in CASTLE_LINES and key != CASTLE_DINNER else ''
-                anchor = place(scene, 'DestinationAnchor', f'{area}/{ANCHOR}{suffix}', source['Translate'], [0.] * 3,
+                suffix = '/' + key if key == FUTURE or (key in CASTLE_LINES and key != CASTLE_DINNER) else ''
+                kind = 'EventRequestActor' if key == FUTURE else 'DestinationAnchor'
+                anchor = place(scene, kind, f'{area}/{ANCHOR}{suffix}', source['Translate'], [0.] * 3,
                                [1.] * 3, used, srts, api)
+                if key == FUTURE:
+                    from kings_second_helping import FUTURE_HINT as event
+                    scene['Actors'][-1]['Dynamic'] = {'RequestEventName': talk.event_name(event)}
                 groups = scene.setdefault('AiGroups', [])
                 id_ = api.windmill_elevator.fresh_id(f'{area}/{label(key)}', used)
                 groups.append({'Hash': id_, 'Logic': logic.work_path(module), 'References': [

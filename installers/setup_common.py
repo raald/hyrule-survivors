@@ -54,8 +54,11 @@ def install_wheels(requirements, destination, *, abi, platforms):
             if not filename.endswith('.whl'):
                 continue
             _, python_tag, abi_tag, platform_tag = filename[:-4].rsplit('-', 3)
+            # astc-encoder-py uses CPython's stable ABI (cp37-abi3).
+            stable = (abi_tag == 'abi3' and python_tag.startswith('cp3')
+                      and python_tag[3:].isdigit() and int(python_tag[3:]) <= int(abi[3:]))
             if (python_tag, abi_tag, platform_tag) == ('py3', 'none', 'any') or (
-                python_tag == abi_tag == abi
+                (python_tag == abi_tag == abi or stable)
                 and not supported_platforms.isdisjoint(platform_tag.split('.'))
             ):
                 candidates.append(dist)

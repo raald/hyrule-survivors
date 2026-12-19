@@ -7,6 +7,11 @@ PACK = f'Pack/Actor/{ACTOR}.pack.zs'
 DAGGER = 'Dm_Item_Sheik_knife'
 DAGGER_MODEL = f'Model/Npc_Hylia_WU_Sheik.{DAGGER}.bfres.zs'
 SWORDS = (travel.MASTER_SWORD, travel.KOKIRI_SWORD)
+BIGGORON = 'Weapon_Sword_Biggoron'
+CHILD_BIGGORON = BIGGORON + '_HousingChild'
+CHILD_BIGGORON_PACK = f'Pack/Actor/{CHILD_BIGGORON}.pack.zs'
+GET_IN_EVENT = 'Event/EventFlow/Dm_SY_GetInEvent.bfevfl.zs'
+REWARD_CHECK = 'BigGoronSword_GetAndEquipCheck'
 ZELDA_BLADES = {stock: stock + '_HousingZelda' for stock in SWORDS}
 ZELDA_PACKS = tuple(f'Pack/Actor/{name}.pack.zs' for name in ZELDA_BLADES.values())
 DREAM_BLADES = {stock: stock + '_CastleDreamLight' for stock in SWORDS}
@@ -93,6 +98,87 @@ def build_weapon(raw, tables, resources, api, *, stock=travel.KOKIRI_SWORD, name
     return binary
 
 
+def build_child_biggoron(raw, tables, resources, api):
+    """The children need the complete small-sword actor hierarchy and animation defaults."""
+    small = raw(f'Pack/Actor/{travel.KOKIRI_SWORD}.pack.zs')
+    large = raw(f'Pack/Actor/{BIGGORON}.pack.zs')
+    kokiri, big = map(api.zstool.Sarc, (small, large))
+    files = {path: kokiri.read(path) for path in kokiri.names() if not path.startswith('Phive/')}
+    actor = api.byml.loads(files.pop(api.fmt.actor_path(travel.KOKIRI_SWORD)))
+    components = actor['Components']
+    donor = api.byml.loads(big.read(api.fmt.actor_path(BIGGORON)))['Components']
+
+    # Keep the contact shape and visible scabbard aligned with the full-sized model.
+    for ref in ('ModelInfoRef', 'PhysicsRef'):
+        files.pop(components[ref][1:])
+        components[ref] = donor[ref]
+        path = donor[ref][1:]
+        files[path] = big.read(path)
+    files.update({p: big.read(p) for p in big.names() if p.startswith('Phive/')})
+    params = api.byml.loads(files.pop(components['WeaponRef'][1:]))
+    original = api.byml.loads(big.read(donor['WeaponRef'][1:]))
+    for key in ('BaseAttack', 'Range', 'SheathName', 'SheathRotateOffset', 'SheathTransOffset',
+                'ReplaceSheathName', 'ReplaceSheathNameBindZ'):
+        params[key] = original[key]
+    private = f'Component/WeaponParam/{CHILD_BIGGORON}.game__component__WeaponParam.bgyml'
+    components['WeaponRef'] = '?' + private
+    root = api.fmt.actor_path(CHILD_BIGGORON)
+    files[root] = api.byml.dumps(actor)
+    files[private] = api.byml.dumps(params)
+    for path in (root, private):
+        resources.need(path, len(files[path]) + 8192)
+    binary = api.zsmod.sarc_pack(files, like=small)
+    resources.need(CHILD_BIGGORON_PACK, max(len(binary), resources.get(f'Pack/Actor/{BIGGORON}.pack.zs')) + 65536)
+
+    for path, rows in tables.items():
+        small_row, = (row for row in rows if row['__RowId'] == travel.KOKIRI_SWORD)
+        big_row, = (row for row in rows if row['__RowId'] == BIGGORON)
+        row = dict(small_row, __RowId=CHILD_BIGGORON)
+        if path == api.fmt.ACTORINFO:
+            row['ActorName'] = CHILD_BIGGORON
+            for key in ('ModelProjectName', 'FmdbName', 'ModelAabbMin', 'ModelAabbMax', 'ModelVariationFmabName'):
+                row[key] = big_row[key]
+            for key in ('InstanceHeapSize', 'PreActorRenderInfoHeapSize'):
+                row[key] = max(small_row[key], big_row[key])
+        elif path == api.fmt.GAMEACTORINFO:
+            row['ModelVariationAnims'] = big_row['ModelVariationAnims']
+        elif 'PouchCategory' in row:
+            row.update(IsAutoSaveAfterGet=False, PouchSpecialDeal='NotPushToPouch',
+                       WeaponSheathName=big_row['WeaponSheathName'], EquipmentPerformance=big_row['EquipmentPerformance'])
+        rows.append(row)
+    return binary
+
+
+def patch_biggoron_reward(stock):
+    """Sheik can keep her equipped stand-in just as Link can keep the Master Sword."""
+    import io
+    from evfl import EventFlow
+    from evfl.event import SwitchEvent
+    from evfl.util import make_index
+
+    flow = EventFlow()
+    flow.read(stock)
+    chart = flow.flowchart
+    check, = (entry for entry in chart.entry_points if entry.name == REWARD_CHECK)
+    master = check.main_event.v
+    query = 'EventQueryPlayerIsEquipWeapon'
+    if (chart.name != 'Dm_SY_GetInEvent' or not isinstance(master.data, SwitchEvent)
+            or master.data.actor_query.v.v != query or master.data.actor.v.identifier.name != 'Player_Event'
+            or master.data.params.data != {'ArmorName': travel.MASTER_SWORD, 'WeaponSlot': SWORD_SLOT}
+            or set(master.data.cases) != {1}):
+        raise ValueError('Unexpected Biggoron reward equipment check')
+    # A match (case zero) returns from this subflow. Keep the two original
+    # equipment checks and the one-frame retry unchanged for everyone else.
+    check.main_event = make_index(travel.EventGraph(chart).switch(
+        'HousingSheikKeepsDagger', 'Player_Event', query, {1: master},
+        {'ArmorName': ACTOR, 'WeaponSlot': SWORD_SLOT}))
+    result = io.BytesIO()
+    if not flow.write(result):
+        raise ValueError('Could not write the Biggoron reward equipment check')
+    EventFlow().read(result.getvalue())
+    return result.getvalue()
+
+
 def build_invisible_sheath(raw, tables, resources, api):
     source_path = f'Pack/Actor/{KOKIRI_SHEATH}.pack.zs'
     original = raw(source_path)
@@ -146,7 +232,7 @@ def sword_visible(graph, visible):
                         DynamicEquipmentSlot=SWORD_SLOT, IsVisible=visible)
 
 
-def refresh(graph, outfits, zelda_head):
+def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
     """Fit the live melee slot to the outfit and restore the pouch selection on exit."""
     from carpenter_construction import CURRENT_BANC
     import kings_second_helping_dreams as dreams
@@ -157,16 +243,16 @@ def refresh(graph, outfits, zelda_head):
     state = graph.native('Bokoblin.action.strafe.module', 'QueryEquipmentUserGetCurrentEquipmentState',
                          DynamicEquipmentSlot=SWORD_SLOT)
 
-    def equip(name):
+    def equip(name, initial=state):
         request = graph.native(PLAYER, 'OneShotEquipmentUserRequestCreateDynamicEquipment',
-                               EquipmentSlot=SWORD_SLOT, EquipmentState=state, IsNoRelationPouch=True,
+                               EquipmentSlot=SWORD_SLOT, EquipmentState=initial, IsNoRelationPouch=True,
                                EquipmentName=name)
         return graph.sequence(request, settled)
 
     restore = graph.native(PLAYER, 'OneShotPlayerEquipDynamicEquipmentFromGameData', EquipmentSlot=SWORD_SLOT)
     restore_stock = graph.sequence(restore, settled, sword_visible(graph, True), graph.write(HIDDEN, False))
     remove = idle
-    for name in (ACTOR, *ZELDA_BLADES.values(), *DREAM_BLADES.values()):
+    for name in (ACTOR, CHILD_BIGGORON, *ZELDA_BLADES.values(), *DREAM_BLADES.values()):
         remove = graph.select(actor_is(graph, sword, name), restore_stock, remove, hold=True)
     substitute = equip(ACTOR)
     install = graph.select(actor_is(graph, sword, ACTOR), idle, remove, hold=True)
@@ -176,7 +262,24 @@ def refresh(graph, outfits, zelda_head):
 
     selected = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
                             GameDataFullName=travel.EQUIPPED_SWORD)
-    ordinary_cases, dream_cases = [], []
+    # Only replace an actual equipped adult model, never a missing slot or
+    # a temporary quest prop. The saved selection remains the original item.
+    # A proxy created already sheathed can follow the player's root instead
+    # of the back socket. Bind it in hand first, then use the same slot-only
+    # stow request as Dm_SY_GetInEvent/Event632. Never start an attack.
+    drawn = graph.native(DRAWN_DONOR, 'QueryEquipmentUserIsStateDrawnDynamicEquipmentSlot',
+                         archive=player_pack, DynamicEquipmentSlot=SWORD_SLOT)
+    stow = graph.native(PLAYER, 'OneShotEquipmentUserRequestChangeState',
+                        DynamicEquipmentSlot=SWORD_SLOT, EquipmentState=2)
+    # Check the live slot again after creation so a menu swap can't stow a
+    # different weapon. An already drawn sword must stay drawn.
+    finish = graph.select(actor_is(graph, current_sword(graph), CHILD_BIGGORON), stow, idle, hold=True)
+    in_hand = equip(CHILD_BIGGORON, initial=1)
+    create_big = graph.select(drawn, in_hand, graph.sequence(in_hand, graph.wait_frames(1), finish), hold=True)
+    fit_big = graph.select(actor_is(graph, sword, BIGGORON), create_big, remove, hold=True)
+    keep_big = graph.select(actor_is(graph, sword, CHILD_BIGGORON), idle, fit_big, hold=True)
+    young_link = graph.select_text(selected, [(BIGGORON, keep_big)], remove)
+    ordinary_cases, dream_cases = [(BIGGORON, keep_big)], []
     for stock, name in ZELDA_BLADES.items():
         dream = DREAM_BLADES[stock]
         fit = graph.select(actor_is(graph, sword, dream), equip(name),
@@ -195,8 +298,13 @@ def refresh(graph, outfits, zelda_head):
     combat_night = graph.select_text(current_banc,
                     [(dreams.AREAS[name], dream_gear) for name in dreams.COMBAT_ROSTERS], ordinary)
     mode = graph.select(graph.read(dreams.COMBAT_ACTIVE), combat_night, ordinary, hold=True)
-    if_zelda = graph.select(zelda_head, mode, remove, hold=True)
-    child = graph.select(graph.native(PLAYER, 'QueryIsPlayerChild'), if_zelda, if_sheik, hold=True)
+    if_zelda = graph.select(zelda_head, mode, young_link, hold=True)
+    # Give the adult caster the same silent light blade, including when
+    # Link brought a two-handed weapon. Leave the saved selection intact.
+    duel_blade = ZELDA_BLADES[travel.MASTER_SWORD]
+    duel = graph.select(actor_is(graph, sword, duel_blade), idle, equip(duel_blade), hold=True)
+    adult = graph.select(duel_worn, duel, if_sheik, hold=True)
+    child = graph.select(graph.native(PLAYER, 'QueryIsPlayerChild'), if_zelda, adult, hold=True)
     # Do not replace gear while a cutscene owns the player.
     event = graph.native('Area.root', 'QueryIsPlayingMainEvent')
     return graph.select(event, idle, child, hold=True)

@@ -68,12 +68,15 @@ def append_save_checks(graph, root, romfs, areas):
     from light_temple_finale import AREA as finale_garden, RECOVER as finale_recovery
     import inside_hyrule_castle
     import organ_room_explore
+    import flooded_wasteland
     import mansion_garden as garden
 
     checks = {area: save_check(area) for area in areas}
     checks[finale_garden] = finale_recovery
     checks[garden.AREA] = garden.SAVE_RETURN
     checks[organ_room_explore.AREA] = organ_room_explore.ARRIVE
+    checks[flooded_wasteland.AREA] = flooded_wasteland.ARRIVE
+    checks[flooded_wasteland.NOWHERE] = flooded_wasteland.ARRIVE
     checks.update(dict.fromkeys(inside_hyrule_castle.AREAS, inside_hyrule_castle.ARRIVE))
     for area, flow in checks.items():
         reserve = add_node(graph, native[15])
@@ -131,7 +134,7 @@ def configure_save_check(chart, *, required, medallions, area=None, arrival=None
 
 def configure_menu(chart, *, floor, areas, arrival):
     from evfl.util import make_index
-    from light_temple import FINISHED_ONCE
+    from light_temple import if_cleared
     import mansion_garden as garden
 
     pond_round.system_speaker(chart)
@@ -159,9 +162,7 @@ def configure_menu(chart, *, floor, areas, arrival):
                              {0: leave, 1: hint}, {'GameDataName': upgrades.WELCOME_COMPLETE, 'Index': -1})
         pond_round.choice(menu, event, {0: leave}, labels=(1, 4), default=1)
         pond_round.choice(replay, event, {0: leave, 1: next_floor}, labels=(1, 3, 4), default=2, name='AnswerReplay')
-    unlocked = event.switch('HasFinishedTempleBefore', 'GameDataActor', 'EventQueryIsGameDataBool',
-                            {0: replay, 1: menu}, {'GameDataName': FINISHED_ONCE, 'Index': -1})
-    chart.entry_points[0].main_event = make_index(unlocked)
+    chart.entry_points[0].main_event = make_index(if_cleared(event, replay, menu))
 
 
 def compile_assets(pots, areas, arrival, destination, sheik_position):

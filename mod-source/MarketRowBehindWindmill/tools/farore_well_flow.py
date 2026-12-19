@@ -6,6 +6,7 @@ import hashlib
 import io
 from pathlib import Path
 
+import bridge_blueprint as bridges
 import carpenter_flags as flags
 import carpenter_mission as mission
 import carpenter_prototype as prototype
@@ -54,17 +55,20 @@ def reset_chests():
     from build_row import windmill_elevator
 
     instances = (*(item[0] for item in prototype.CHESTS.values()), fire.BLUEPRINT,
-                 *(quest.chest_parts(key)[0] for key in quest.SPELLS))
+                 *(quest.chest_parts(key)[0] for key in quest.SPELLS), *bridges.CHESTS)
     used = set()
     return tuple(int(windmill_elevator.fresh_id(instance, used)) for instance in instances)
 
 
 def reset_flags():
+    import navi_balloon as navi
+
     return (flags.ACCEPTED, flags.BUILT, *flags.FOUND.values(), *flags.AWAIT_RELOAD.values(),
             *flags.LOADED.values(), flags.SHARED_LANDING, *quest.SECRETS.values(),
             *(spell[2] for spell in quest.SPELLS.values()), flags.FIRE_CHEST_KEY, flags.BLUEPRINT_E,
             flags.DRAIN_PENDING, flags.DRAIN_FLOWING, flags.ALL_PROJECTS_BUILT,
-            *flags.SAVED_ENCOUNTER_DEFEATS,
+            bridges.KEY, bridges.PLAN, bridges.BUILT,
+            *flags.SAVED_ENCOUNTER_DEFEATS, *(navi.read_flag(key) for key in navi.BLUEPRINT_HINTS),
             *(f'{flags.CHEST_OPEN}.{actor_id}' for actor_id in reset_chests()))
 
 
@@ -524,12 +528,14 @@ def compile_arrival_sequence(romfs, courtyard_room):
     import inside_hyrule_castle
     import lake_cucco_companion
     import organ_room_explore
+    import flooded_wasteland
     import light_temple
     import mansion_garden
     import outfit_state
     import sheik_blade
 
     construction.compile_asset(romfs, talk.ASSETS, asset_name=ARRIVAL_SEQUENCE,
+                               course_active=flooded_wasteland.sky_course.ACTIVE,
                                arrival_rooms=(*quest.ROOMS.items(), (forest.MAIN_START, forest.MAIN_ROOM),
                                               (forest.CHILD_START, courtyard_room),
                                               (quest.DEKU_BOSS_DOOR_START, quest.DEKU_BOSS_DOOR_ROOM)),
@@ -539,10 +545,12 @@ def compile_arrival_sequence(romfs, courtyard_room):
                                clear_on_entry=dict.fromkeys(('Market_Child', inside_hyrule_castle.AREA),
                                                             inside_hyrule_castle.kings.OUTSIDE),
                                reset_flags=(*outfit_state.TRANSIENT_FLAGS, sheik_blade.HIDE_MASTER_SHEATH,
-                                            *lake_cucco_companion.TRANSIENT_FLAGS),
+                                            *lake_cucco_companion.TRANSIENT_FLAGS, *flooded_wasteland.sky_course.FLIGHT_FLAGS),
+                               map_flags=((flooded_wasteland.AREA, flooded_wasteland.sky_course.mirage_swim.IN_SEA),),
                                no_autosave=(mansion_garden.AREA, community_hall.AREA,
                                             *light_temple.AREAS, light_temple.realm.AREA, mansion_garden.finale.AREA,
-                                            organ_room_explore.AREA, *inside_hyrule_castle.AREAS))
+                                            organ_room_explore.AREA, flooded_wasteland.AREA, flooded_wasteland.NOWHERE,
+                                            *inside_hyrule_castle.AREAS))
 
 
 def compile_assets(romfs, source):
@@ -552,6 +560,7 @@ def compile_assets(romfs, source):
     import bowling_schedule
     import inside_hyrule_castle
     import organ_room_explore
+    import flooded_wasteland
     import carpenter_tent
     import fortress_visit
     import hall_guests
@@ -576,6 +585,11 @@ def compile_assets(romfs, source):
     lake_config = json.loads((api.MOD.parent / 'LakeHyliaHousing/housing.json').read_text())
     pond_playarea.compile_assets(romfs, talk.ASSETS)
     organ_room_explore.compile_assets(talk.ASSETS)
+    flooded_wasteland.compile_assets(talk.ASSETS)
+    flooded_wasteland.shelter.compile_shade(romfs, talk.ASSETS)
+    flooded_wasteland.valley_bean.compile_assets(romfs, talk.ASSETS)
+    flooded_wasteland.sea_crossings.compile_assets(romfs, talk.ASSETS)
+    flooded_wasteland.sky_course.compile_assets(romfs, talk.ASSETS)
     inside_hyrule_castle.compile_assets(talk.ASSETS, romfs)
     inside_hyrule_castle.royal_entry.compile_assets(romfs, talk.ASSETS)
     hall_guests.compile_assets(lake_config['hall_guests'], talk.ASSETS)
@@ -602,7 +616,9 @@ def compile_assets(romfs, source):
               for name in quest.SPELLS if name != 'Fire' for chest, _, flag in (quest.chest_parts(name),)]
     fire_chest, _, fire_flag = quest.chest_parts('Fire')
     chests.extend(((fire_chest, fire_flag, (romfs / fire.LOCK_DONOR).read_bytes(), flags.FIRE_CHEST_KEY),
-                   (fire.BLUEPRINT, flags.BLUEPRINT_E, native_chest, None)))
+                   (fire.BLUEPRINT, flags.BLUEPRINT_E, native_chest, None),
+                   (bridges.KEY_CHEST, bridges.KEY, native_chest, None),
+                   (bridges.PLAN_CHEST, bridges.PLAN, (romfs / fire.LOCK_DONOR).read_bytes(), bridges.KEY)))
     upgrade_sites = {quest.chest_parts(key)[0]: site
                      for site, keys in mission.UPGRADE_SITES.items() for key in keys}
     for chest, flag, template, unlock in chests:
@@ -613,10 +629,12 @@ def compile_assets(romfs, source):
         if ainb.AINB.from_binary(binary).as_dict()['Nodes'] != graph['Nodes']:
             raise ValueError(f'{chest} failed its round-trip check')
         (talk.ASSETS / f'{chest}.logic.module.ainb').write_bytes(binary)
+    for letter, name in prototype.REVEALS.items():
+        talk.compile_assets(name, talk.ASSETS, talk.message_file(name), (),
+                            configure=partial(prototype.configure_reveal, letter=letter))
     for site, speaker in prototype.CAMP_ACTORS.items():
         trial = site == 'kakariko'
-        pages = (*prototype.ADULT_CAMP_PAGES[site], *prototype.BUILD_TIMING_PAGES,
-                 *quest.CLUES[site], *(fire.PAGES if trial else ()))
+        pages = (*prototype.ADULT_CAMP_PAGES[site], *quest.CLUES[site], *(fire.PAGES if trial else bridges.OFFER))
         data = talk.flowchart(speaker, talk.message_file(speaker), pages,
                               configure=partial(prototype.configure_flow, letters=flags.SITES[site],
                                                 secret_site=site, fire_trial=trial))

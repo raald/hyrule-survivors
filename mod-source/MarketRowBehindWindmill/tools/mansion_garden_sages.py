@@ -16,6 +16,9 @@ OPACITY = .5
 READY = tuple(actor + 'Ready' for actor in ACTORS)
 PORTAL_OPEN = 'MansionGarden_TriforceRevealed'
 FLAGS = (*READY, PORTAL_OPEN)
+# Added at the end of the registry. Revealing the dark seal and lighting
+# it with an arrow are separate milestones.
+UNCOVERED = 'MansionGarden_BoulderCleared'
 ROCK = 'MansionGarden_PortalRock'
 ROCK_FADE_FRAMES = 36
 # Keep this runtime flag's index so later records still match older saves.
@@ -52,7 +55,7 @@ def configure_ready(chart, *, flag, speaker):
                             'ReviseMode': 0, 'IsRestoreDoF': True})
     chime = event.action('PlayRiddleSolved', 'SoundSystemActor', 'EventTriggerSoundReadRiddle',
                          {'BgmReadRiddleType': 0}, wait(event, 'ShowOpenedPortal', 60, restore))
-    reveal = set_flag(event, 'RevealTriforce', PORTAL_OPEN, True, chime)
+    reveal = set_flag(event, 'UncoverDarkTriforce', UNCOVERED, True, chime)
     vanish = event.action('FadePortalRock', ROCK, 'EventTriggerStartFadeOut', {'FadeFrame': ROCK_FADE_FRAMES},
                           wait(event, 'WaitForRockFade', ROCK_FADE_FRAMES + 2, reveal))
     # Use a fixed point above the open west path, with the rock as the event's
@@ -69,7 +72,10 @@ def configure_ready(chart, *, flag, speaker):
             continue
         next_step = event.switch(f'Sage{index}Ready', 'GameDataActor', 'EventQueryIsGameDataBool', {0: next_step},
                                  {'GameDataName': required, 'Index': -1})
-    check = event.switch('HasRevealedTriforce', 'GameDataActor', 'EventQueryIsGameDataBool', {1: next_step},
+    check = event.switch('AlreadyUncovered', 'GameDataActor', 'EventQueryIsGameDataBool', {1: next_step},
+                         {'GameDataName': UNCOVERED, 'Index': -1})
+    # A save from before the boulder update can already have a lit portal.
+    check = event.switch('AlreadyLit', 'GameDataActor', 'EventQueryIsGameDataBool', {1: check},
                          {'GameDataName': PORTAL_OPEN, 'Index': -1})
     card.data.nxt = make_index(set_flag(event, 'RecordConversation', flag, True, check))
 
@@ -82,25 +88,26 @@ def idle_command(actor, stock_idle):
     return stock_idle
 
 
-def spirit_graph(actor, command, *, opacity=OPACITY):
+def spirit_graph(actor, command, *, opacity=OPACITY, interactive=True):
     path = f'AI/{actor}.root.ainb'
     graph = talk.graph(path, 'Root')
-    idle = character_idle.graph(command)['Nodes'][0]['Parameters']['Inputs']
     once = {'Bool': [talk.prop('ExecuteEveryFrame', False)]}
     # The silver rupee uses these two commands to hold half opacity outside events.
     graph['Nodes'] = [
         talk.node(path, 0, 'Element_Simultaneous', children=(1,),
                   props={'Int': [talk.prop('EndPolicy', 0), talk.prop('ResultPolicy', 0)]}),
-        talk.node(path, 1, 'Element_Sequential', children=(2, 3, 4), props=talk.sequence(False)),
+        talk.node(path, 1, 'Element_Sequential', children=(2, 3, 4) if command else (2, 3), props=talk.sequence(False)),
         talk.node(path, 2, 'UserDefined', 'OneShotChangeModelAlphaDrawTiming', props=once, inputs={
             'Bool': [talk.input_value('IsPostEffet', True),
                      dict(talk.input_value('IsPreEffect', False), Flags=['Uses Default', 'Is Output'])],
         }),
         talk.node(path, 3, 'UserDefined', 'OneShotSetGameModelAlpha', props=once,
                   inputs={'Float': [talk.input_value('Alpha', opacity)]}),
-        talk.node(path, 4, 'UserDefined', 'ExecuteASPlayByPlug', inputs=idle),
     ]
-    return talk.add_interaction(graph, actor)
+    if command:
+        idle = character_idle.graph(command)['Nodes'][0]['Parameters']['Inputs']
+        graph['Nodes'].append(talk.node(path, 4, 'UserDefined', 'ExecuteASPlayByPlug', inputs=idle))
+    return talk.add_interaction(graph, actor) if interactive else graph
 
 
 def compile_assets(destination):

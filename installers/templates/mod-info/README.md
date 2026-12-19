@@ -14,3 +14,13 @@ the carpenters, or explore Kakariko Village and Lake Hylia. See GameBanana
 for updates, screenshots, and a spoiler-marked guide.
 
 [Hyrule Survivors on GameBanana](https://gamebanana.com/mods/743269)
+
+## Credits
+
+- **snaildev99** wrote the MIT-licensed BFRES tools in
+  [OoT Character Select](https://github.com/snaildev99/OoT-Character-Select).
+  We use them to fit Sheik and young Zelda to Link’s skeletons.
+- **z3ph0s** created *Young Link Rides Pony Epona*, as credited in
+  [Young Epona Saddle and Riding](https://gamebanana.com/mods/755772).
+- **HumanBean** created [Ride Child Epona](https://git.magicbean.dev/HumanBean/RideChildEpona)
+  for Longshot.

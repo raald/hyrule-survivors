@@ -293,6 +293,17 @@ def compile_assets(romfs, destination):
             raise ValueError(f'Unexpected sequence root in {path}')
         node['Plugs']['Child'].insert(0, {'Node Index': start, 'Name': ''})
         if path == SEQUENCES[1]:
+            # Earlier saves recorded the dinner verdict but had no permanent
+            # travel unlock. Carry that credit forward before any quest replay.
+            import kings_second_helping as kings
+
+            completed = add(boolean, GameDataFullName=kings.DONE, IsDirect=False)['Node Index']
+            unlock = add(after_load['Nodes'][4], GameDataFullName=kings.plan.FINISHED_ONCE, Value=True)
+            if unlock['Name'] != 'SeqOneShotSetNonStructGameDataBool':
+                raise ValueError('Unexpected save migration command')
+            node['Plugs']['Child'].append({'Node Index': branch(completed, unlock['Node Index'], end), 'Name': ''})
+            import story_recovery
+            story_recovery.install(graph['Nodes'], read, add, branch, boolean, end)
             waypoints.append_save_checks(graph, root, romfs, AREAS)
         binary = AINB.from_dict(dict(graph, Blackboard=graph['Blackboard'] or {'F32': []})).to_binary()
         if AINB.from_binary(binary).to_binary() != binary:

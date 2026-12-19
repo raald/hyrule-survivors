@@ -2,6 +2,8 @@
 from functools import partial
 import math
 import json
+import heroes_call
+import shelter_replay
 from pathlib import Path
 
 import carpenter_flags as flags
@@ -32,9 +34,9 @@ RETURN_EVENT = 'MarketRowWindmill_MansionGardenReturn'
 WARP_RETURN = 'MarketRowWindmill_MansionGardenWarpReturn'
 SAVE_RETURN = 'MarketRowWindmill_MansionGardenSaveReturn'
 TAG = 'MansionGarden'
-FLOWS = (ENTRY, EXIT, BATTLE_EXIT, PORTAL, RETURN_EVENT, WARP_RETURN, SAVE_RETURN, RESET_POT, FIGHT_TORCH, epilogue.MENU, zelda.SHEIK,
+FLOWS = (*heroes_call.FLOWS, ENTRY, EXIT, BATTLE_EXIT, PORTAL, RETURN_EVENT, WARP_RETURN, SAVE_RETURN, RESET_POT, FIGHT_TORCH, epilogue.MENU, zelda.SHEIK,
          *(flow for flow in finale.FLOWS if flow != finale.ESCAPE))
-EVENT_DONORS = {talk.event_name(EXIT): 'ShadowTemple_Gimmick_Departure',
+EVENT_DONORS = {**heroes_call.DONORS, talk.event_name(EXIT): 'ShadowTemple_Gimmick_Departure',
                 talk.event_name(BATTLE_EXIT): 'ShadowTemple_Gimmick_Departure',
                 talk.event_name(RETURN_EVENT): 'FaroreWindArrive',
                 talk.event_name(WARP_RETURN): 'FaroreWindArrive',
@@ -82,6 +84,7 @@ SAGE_SPOTS = {name: PORTAL_SPOT.replace(PORTAL, f'{TAG}_{name}Downlight') for na
 
 
 def messages(language):
+    import princess_plan_localization as locale
     prompt, yes, no = {
         'en': ('Travel to the Temple of Light?', 'Yes', 'No'),
         'de': ('Zum Tempel des Lichts reisen?', 'Ja', 'Nein'),
@@ -96,13 +99,6 @@ def messages(language):
         'es': 'Se necesita el amor de Nayru.',
         'it': 'È necessario l’amore di Nayru.',
     }.get(language, "Nayru's Love is required.")
-    reset_prompt, reset, cancel = {
-        'en': ('Reset the gardens and the Temple?', 'Reset', 'Cancel'),
-        'de': ('Garten und Tempel zurücksetzen?', 'Zurücksetzen', 'Abbrechen'),
-        'fr': ('Réinitialiser le jardin et le Temple ?', 'Réinitialiser', 'Annuler'),
-        'es': ('¿Reiniciar el jardín y el Templo?', 'Reiniciar', 'Cancelar'),
-        'it': ('Ripristinare il giardino e il Tempio?', 'Ripristina', 'Annulla'),
-    }.get(language, ('Reset the gardens and the Temple?', 'Reset', 'Cancel'))
     fight_prompt = {
         'de': 'Kampf starten?', 'fr': 'Commencer le combat ?', 'es': '¿Iniciar el combate?',
         'it': 'Cominciare lo scontro?',
@@ -120,8 +116,8 @@ def messages(language):
                'Torna a Calbarico', 'Continua a combattere'),
     }
     leave, withdraw, stay = leave_text.get(language, leave_text['en'])
-    return {PORTAL: {'Prompt': prompt, 'MissingNayru': requirement + '\n' + prompt, '0001': yes, '0002': no},
-            RESET_POT: {'Prompt': reset_prompt, '0001': reset, '0002': cancel},
+    return {**heroes_call.messages(), PORTAL: {'Prompt': prompt, 'MissingNayru': requirement + '\n' + prompt, '0001': yes, '0002': no},
+            RESET_POT: locale.localize(language, 'Plan.KnifeCheck', shelter_replay.PAGES, width=43),
             FIGHT_TORCH: {'Prompt': fight_prompt, '0001': yes, '0002': no},
             BATTLE_EXIT: {'Prompt': leave, '0001': withdraw, '0002': stay},
             **sages.messages(language), **zelda.messages(language), **epilogue.messages(language)}
@@ -129,16 +125,10 @@ def messages(language):
 
 def choose_garden_state(event, normal, sealed):
     from light_temple import FINISHED_ONCE, set_flag
+    from pond_prize import check_flag
 
-    def choose(name, flag, yes, no):
-        branches = {case: action for case, action in enumerate((yes, no)) if action is not None}
-        return event.switch(name, 'GameDataActor', 'EventQueryIsGameDataBool', branches,
-                            {'GameDataName': flag, 'Index': -1})
-
-    remember = set_flag(event, 'RecognizeCompletedFloorSeven', epilogue.COMPLETE, True, sealed)
-    legacy = choose('FinishedFloorSeven', FINISHED_ONCE, remember, normal)
-    complete = choose('ChooseGardenAfterSeal', epilogue.COMPLETE, sealed, legacy)
-    return choose('GardenSealReplayPending', epilogue.REPLAY_PENDING, normal, complete)
+    lit = set_flag(event, 'KeepFloorSevenPortalLit', sages.PORTAL_OPEN, True, normal)
+    return check_flag(event, 'ClearedTheTemple', FINISHED_ONCE, lit, normal)
 
 
 def enter_garden(event, name, *, boot=None, fade_out=True):
@@ -154,9 +144,8 @@ def configure_travel(chart, *, entering):
     event = travel.EventGraph(chart)
     if entering:
         departure = enter_garden(event, 'WalkIntoGarden')
-        built = event.switch('HousesBuilt', 'GameDataActor', 'EventQueryIsGameDataBool', {0: departure},
-                             {'GameDataName': flags.LOADED['B'], 'Index': -1})
-        departure = zelda.check_garden_access(event, built)
+        from light_temple import set_flag
+        departure = heroes_call.begin(event, set_flag(event, 'ClearStrayArrow', finale.PORTAL_HIT, False, departure))
     else:
         departure = return_to_kakariko(event)
     adult = event.switch('IsAdult', 'GameDataActor', 'EventQueryIsGameDataBool', {1: departure},
@@ -212,7 +201,7 @@ def configure_return_camera(chart, *, warp=False):
 
         sealed = pond_round.change_scene(event, 'FinishWarpInSealedGarden', epilogue.AREA, ARRIVAL,
                                          boot=talk.event_name(hall.ARRIVE_EVENT), fade_out=False)
-        reset = choose_garden_state(event, reset, sealed)
+        reset = heroes_call.begin(event, choose_garden_state(event, reset, sealed))
         reset = event.action('RestoreLinkAfterWarp', 'Player_Event', 'EventPlayerWarpVanish',
                              {'IsFarore': True, 'IsReverse': True, 'IsWaitEnd': True, 'Frame': 1.0}, reset)
         reset = clear_visit(event, stop_battle_music(event, 'ClearRealmMusicAfterWarp', reset))
@@ -228,16 +217,20 @@ def configure_save_return(chart):
     sealed = pond_round.change_scene(event, 'LoadSealedGardenFromSave', epilogue.AREA, ARRIVAL,
                                      boot=talk.event_name(hall.ARRIVE_EVENT))
     # This boot event owns the fade even when the save stays in the same map.
-    chart.entry_points[0].main_event = make_index(choose_garden_state(event, reveal_garden(event), sealed))
+    normal = heroes_call.begin(event, choose_garden_state(event, reveal_garden(event), sealed))
+    arrival = shelter_replay.verify_arrival(event, heroes_call.GARDEN, normal)
+    chart.entry_points[0].main_event = make_index(arrival)
     chart.actors.pop(0)
 
 
 def reset_progress_flags():
+    import navi_balloon as navi
     from carpenter_flags import CHEST_OPEN
     import light_temple
 
     upgrades = light_temple.upgrades.save_records()
-    return (*sages.FLAGS, light_temple.REACHED, light_temple.upgrades.WELCOME_COMPLETE,
+    return (*(navi.read_flag(key) for key in navi.TEMPLE_HINTS),
+            *sages.FLAGS, sages.UNCOVERED, *epilogue.SUMMONED, light_temple.REACHED, light_temple.upgrades.WELCOME_COMPLETE,
             *light_temple.ROUND_FLAGS, *light_temple.rauru.FLAGS, *zelda.SAVED_FLAGS,
             *(flag for _, flag in upgrades), *(f'{CHEST_OPEN}.{chest}' for chest, _ in upgrades))
 
@@ -253,29 +246,15 @@ def reset_progress(event, following):
     from carpenter_flags import MIRROR_DIRECTIONS
     import light_temple
 
-    reset = clear_visit(event, following)
+    # The shared checkpoint departure already clears the active visit.
     reset = event.action('ResetRealmWounds', 'GameDataActor', 'EventTriggerSetGameDataInt',
-                         {'GameDataName': light_temple.combat.phantom.WOUND_COUNT, 'Index': -1, 'Value': 0}, reset)
+                         {'GameDataName': light_temple.combat.phantom.WOUND_COUNT, 'Index': -1, 'Value': 0}, following)
     for instance in reversed(light_temple.mirror_ids()):
         reset = event.action(f'ResetMirror{instance}', 'GameDataActor', 'EventTriggerSetGameDataInt',
                              {'GameDataName': f'{MIRROR_DIRECTIONS}.{instance}', 'Index': -1, 'Value': 0}, reset)
     for flag in reversed(dict.fromkeys(reset_progress_flags())):
         reset = light_temple.set_flag(event, f'Reset{flag}', flag, False, reset)
     return reset
-
-
-def configure_reset(chart):
-    from light_temple import echo, set_flag
-
-    pond_round.system_speaker(chart)
-    event = travel.EventGraph(chart)
-    reload_garden = pond_round.change_scene(event, 'ReloadGarden', AREA, ARRIVAL,
-                                           boot=talk.event_name(hall.ARRIVE_EVENT))
-    reset = reset_progress(event, reload_garden)
-    reset = echo.set_flags(event, 'ClearGardenRewards',
-                           ((flag, False) for flag in (epilogue.COMPLETE, *epilogue.SUMMONED)), reset)
-    reset = set_flag(event, 'RequireAnotherSeal', epilogue.REPLAY_PENDING, True, reset)
-    pond_round.choice(chart.events[0], event, {0: reset}, default=1)
 
 
 def configure_fight_torch(chart):
@@ -314,19 +293,15 @@ def compile_assets(destination, romfs):
                         configure=partial(configure_return_camera, warp=True))
     talk.compile_assets(SAVE_RETURN, destination, talk.message_file(SAVE_RETURN), ('Unused',),
                         configure=configure_save_return)
-    play_area.compile_door(RESET_POT, destination, ('Prompt',), configure_reset, check=True)
+    play_area.compile_door(RESET_POT, destination, shelter_replay.CARDS, shelter_replay.configure, check=True)
     play_area.compile_door(FIGHT_TORCH, destination, ('Prompt',), configure_fight_torch, check=True)
     play_area.compile_door(BATTLE_EXIT, destination, ('Prompt',), configure_battle_exit, check=True)
+    heroes_call.compile_assets(romfs, destination)
     sages.compile_assets(destination)
     epilogue.compile_assets(destination, romfs)
     zelda.compile_assets(romfs, destination)
-    config = json.loads((talk.ASSETS.parent.parent / 'row.json').read_text())['adult_kakariko']['mansion_garden']
-    dictionaries = api.zsmod.dicts_by_id(romfs / 'Pack/ZsDic.pack.zs')
-    source = romfs / 'Banc/HyruleCastle/HyruleCastle_Static.bcett.byml.zs'
-    garden = api.byml.loads(api.zsmod.unzs(source.read_bytes(), dictionaries)[0])
-    floor, = [a['Translate'][1] for a in garden['Actors'] if a['Hash'] == config['floor_anchor_hash']]
-    finale.compile_events(destination, finale_layout(config, floor))
-    finale.compile_map(romfs, destination, len(config['hedge_hashes']))
+    finale.compile_events(destination, heroes_call.battle_layout())
+    finale.compile_map(romfs, destination)
 
 
 def finale_layout(config, floor):
@@ -440,10 +415,10 @@ def place_rock(scene, portal, floor, size, models, used, srts, maps, tables, rad
     model = models[ROCK_SOURCE]
     position = api.static_props.fit(model, [x, z], floor - .11, rotation, scale, api)
     placed = place(scene, sages.ROCK, f'{TAG}/PortalRock', position, rotation, scale, used, srts, api)
-    scene['Actors'][-1]['Presence'] = quest.presence(sages.PORTAL_OPEN, negated=True)
+    scene['Actors'][-1]['Presence'] = quest.presence(sages.UNCOVERED, negated=True)
     bounds = api.market_groups.bounds(model, rotation, scale, position, api)
     return dict(placed, **asset, source_scene=source_scene, source_hash=source['Hash'], bounds=bounds,
-                flag=sages.PORTAL_OPEN, fade_frames=sages.ROCK_FADE_FRAMES, ready_flags=sages.READY)
+                flag=sages.UNCOVERED, fade_frames=sages.ROCK_FADE_FRAMES, ready_flags=sages.READY)
 
 
 def add_hedges(scene, config, models, maps, tables, radii, resource, raw, source_scene, used, srts, api):
@@ -574,11 +549,8 @@ def light_spirits_and_portal(scene, portal, spirits, floor, sage_light_height, u
     for name, spot_y, effect_y, pitch, latitude in (
             ('Above', floor + 5.6, floor + 5.6, math.pi, SPOT_DOWN),
             ('Below', floor - .22, floor - .10, 0., SPOT_UP)):
-        template = dict(donor, Latitude=latitude, Longitude=0., SpotLightSetting=fmt.work(PORTAL_SPOT),
-                        IsSetPositionDirect=True)
-        label = PORTAL + name
+        # The two live pillars carry the light. Static spots would also shine in the dark state.
         emitter = [x, spot_y, z]
-        add_spots(maps, {light_path: {label: emitter}}, template, resource, raw, api, group=label)
         effect = place(scene, pillar['Gyaml'], f'{TAG}/{name}Light', [x, effect_y, z], [pitch, 0., 0.],
                        [.24] * 3, used, srts, api)
         scene['Actors'][-1]['Presence'] = quest.presence(sages.PORTAL_OPEN)
@@ -654,7 +626,7 @@ def align_village_backdrop(village, variants, name, model, rotation, config, sce
     return placements
 
 
-def place_windmill_walls(scene, walls, config, floor, mansion, east, donor, source_scene,
+def place_windmill_walls(scene, walls, config, floor, mansion, east, door, donor, source_scene,
                          model, used, srts, api):
     from lake_details import place
 
@@ -665,11 +637,11 @@ def place_windmill_walls(scene, walls, config, floor, mansion, east, donor, sour
     depth_scale = depth / (model_hi['X'] - model_lo['X'])
     width = span[1] - span[0]
     factor = width / length
-    scale = [depth_scale, factor, factor]
     base = floor - config['windmill_wall_sink_m'] - .05
     placements = {}
 
-    def put(name, xz, yaw):
+    def put(name, xz, yaw, size=factor):
+        scale = [depth_scale, size, size]
         rotation = [0., yaw, 0.]
         position = api.static_props.fit(model, xz, base, rotation, scale, api)
         placed = place(scene, WINDMILL_WALL, f'{TAG}/WindmillWall/{name}', position, rotation, scale, used, srts, api)
@@ -689,6 +661,11 @@ def place_windmill_walls(scene, walls, config, floor, mansion, east, donor, sour
     left = mansion['bounds']['max'][2] - config['windmill_wall_return_left_overlap_m']
     x = east['bounds']['min'][0] - config['windmill_wall_return_inset_m'] + depth / 2.
     put('MansionReturn', [x, left + width / 2.], 0.)
+    # Full stock width and height, with the same thin backing as the
+    # other walls so the donor's stairs cannot protrude through the door.
+    edge = door['bounds']['min'][0] + .025
+    put('Entrance', [edge - depth / 2., sum(config['wall_z']) / 2.], math.pi, size=1.)
+    scene['Actors'][-1]['Presence'] = quest.presence(flags.LOADED['B'], negated=True)
     return placements
 
 
@@ -757,6 +734,7 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
                     bounds=api.market_groups.bounds(models[name], rotation, scale, position, api))
 
     houses = building(row_name, 'HousingRow', row_position, row_rotation)
+    dynamic['Actors'][-1]['Presence'] = quest.presence(flags.LOADED['B'])
     leaf = building(door_name, 'ReturnDoor', sill, row_rotation)
     door = dynamic['Actors'][-1]
     handle = play_area.place_door_check(dynamic, EXIT, f'{TAG}/OpenGardenDoor', door, door_model, used, srts, api)
@@ -795,8 +773,8 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
                      if part['name'] in facade_names}
     cameras.update(hall.place_camera_walls(dynamic, facade_bounds, used, srts, api, scene=TAG))
     east, = [edge for edge in limits if edge['name'] == 'East']
-    windmill_walls = place_windmill_walls(dynamic, walls, config, floor,
-                                        mansion, east, donor, wall_source_scene, models[donor['Gyaml']], used, srts, api)
+    windmill_walls = place_windmill_walls(dynamic, walls, config, floor, mansion, east, leaf, donor,
+                                          wall_source_scene, models[donor['Gyaml']], used, srts, api)
     return_bounds = windmill_walls['MansionReturn']['bounds']
     lo, hi = return_bounds['min'], return_bounds['max']
     garden_edge = windmill_walls['SouthWall']['bounds']['max'][2]
@@ -872,18 +850,26 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
     maps[banc_path(AREA)] = byml.dumps(settings)
     donor, = [row for row in registry if row['__RowId'] == hall.CASTLE]
     registry.append(dict(donor, __RowId=AREA, BancMain=WORK_PATH, SoundSceneryName=audio, IsEnabledTimeSound=False))
-    removed = (portal['hash'], rock['hash'], fight_torch['hash'], check['hash'],
-               *(beam['hash'] for beam in portal['beams'].values()),
-               *(spirit['hash'] for spirit in spirits))
-    final_report = finale.add_scene(finale_layout(config, floor), static, dynamic, settings=settings,
-                                   registry=registry, starts=starts, start_template=template, portal=portal,
-                                   reset_medallion=reset_pot, exit_prompt=handle,
-                                   removed=removed, hedges=hedges, maps=maps, tables=tables, resource=resource,
-                                   raw=raw, api=api, scene_path=scene_path, banc_path=banc_path)
+    finale.prepare_actors(heroes_call.battle_layout(), maps, tables, resource, raw, api)
     sealed_garden = epilogue.add(static, dynamic, garden_area=AREA, layout=finale_layout(config, floor),
                                 settings=settings, portal=portal, rock=rock, spirits=spirits, registry=registry,
                                 starts=starts, maps=maps, tables=tables, resource=resource, raw=raw, api=api,
                                 scene_path=scene_path, banc_path=banc_path)
+    # Keep the older maps loadable for save recovery. Retire the reset,
+    # and battle shortcuts from the accessible garden.
+    retired = {reset_pot['hash'], fight_torch['hash'], check['hash']}
+    dynamic['Actors'] = [a for a in dynamic['Actors'] if a['Hash'] not in retired]
+    heroes_call.add_garden(dynamic, portal, rock, floor, used, srts, maps, resource, api)
+    # Retain the lit, working portal. The false voices give way to the
+    # original six summonable spirits in those same pools of light.
+    for actor in dynamic['Actors']:
+        if actor['Gyaml'] in sages.ACTORS:
+            actor['Presence'] = quest.presence(FINISHED_ONCE, negated=True)
+    portal['real_sages'] = epilogue.add_summons(dynamic, AREA, AREA, finale_layout(config, floor),
+                                                portal['position'], spirits, used, srts, api, scene_path)
+    path = scene_path(AREA, 'Dynamic')
+    maps[path] = byml.dumps(dynamic)
+    resource.need(path, len(maps[path]) + 65536)
     for path, rows in tables.items():
         binary = byml.dumps(sorted(rows, key=lambda row: row['__RowId']))
         resource.need(path, resource.get(path) + len(binary) - len(shared[path]))
@@ -897,13 +883,13 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
     village['report']['mansion_garden'] = dict(
         scene=AREA, source_scene=hall.CASTLE, floor_y=floor, floor_source=dict(path=floor_scene, hash=anchor['Hash']),
         climate=climate, location=location, music_soundscape=audio, portal=portal, sages=spirits,
-        rock_reveal=rock, reset_pot=reset_pot, fight_torch=fight_torch,
+        light_arrow_check=portal['dark'], rock=rock,
         entry_event=talk.event_name(ENTRY), exit_event=talk.event_name(EXIT), returns=returns,
         arrival=dict(name=ARRIVAL, hash=arrival_id, position=arrival, rotation=row_rotation),
         houses=houses, mansion=mansion, village_backdrop=village_houses, return_door=leaf, return_prompt=handle,
         walls=walls, windmill_walls=windmill_walls, camera_walls=cameras, player_limits=limits,
         hedges=hedges, hedge_lights=hedge_lights, removed_hall_placements=removed_hall,
-        finale=final_report, epilogue=sealed_garden,
+        epilogue=sealed_garden,
         wall_source=dict(actor=play_area.FLOOR_SOURCE, placed_actor=play_area.FLOOR,
                          collision_shape=api.paths(play_area.FLOOR)['shape'],
                          scene=scene_path('ShadowTemple', 'Dynamic'), hash=play_area.FLOOR_HASH))

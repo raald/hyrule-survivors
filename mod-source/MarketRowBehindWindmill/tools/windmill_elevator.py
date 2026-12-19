@@ -28,7 +28,7 @@ def deck_height(shape):
 
 
 def landing_pack(name, source_name, source_raw, flag_raw, api, thickness):
-    """Preserve the floor-tile model; give its thin surface runtime collision."""
+    """Keep the donor model and fit one or more solid boxes to a single body."""
     _, files, originals = api.make_pack(name, source_name, source_raw, flag_raw, None)
     p, flag_paths = api.paths(name), api.paths(fmt.FLAG)
     flag = zstool.Sarc(flag_raw)
@@ -45,16 +45,20 @@ def landing_pack(name, source_name, source_raw, flag_raw, api, thickness):
     files[p['controller']] = byml.dumps(controller)
     for role in ('body_controller', 'body'):
         files[p[role]] = flag.read(flag_paths[role])
-    lo, hi = thickness['min'], thickness['max']
+    slabs = (thickness,) if isinstance(thickness, dict) else thickness
+    boxes = []
+    for slab in slabs:
+        lo, hi = slab['min'], slab['max']
+        center = [(a + b) / 2 for a, b in zip(lo, hi)]
+        half = [(b - a) / 2 for a, b in zip(lo, hi)]
+        boxes.append({'Center': fmt.f3([0, 0, 0]), 'OffsetTranslation': fmt.f3(center),
+                      'HalfExtents': fmt.f3(half), 'MaterialPresets': ['Material_Wood']})
+    lo = [min(s['min'][i] for s in slabs) for i in range(3)]
+    hi = [max(s['max'][i] for s in slabs) for i in range(3)]
     center = [(a + b) / 2 for a, b in zip(lo, hi)]
-    half = [(b - a) / 2 for a, b in zip(lo, hi)]
     auto = copy.deepcopy(byml.loads(flag.read(flag_paths['shape']))['AutoCalc'])
     auto.update({'Min': fmt.f3(lo), 'Max': fmt.f3(hi), 'Center': fmt.f3(center)})
-    files[p['shape']] = byml.dumps({
-        'AutoCalc': auto,
-        'Box': [{'Center': fmt.f3([0, 0, 0]), 'OffsetTranslation': fmt.f3(center),
-                 'HalfExtents': fmt.f3(half), 'MaterialPresets': ['Material_Wood']}],
-    })
+    files[p['shape']] = byml.dumps({'AutoCalc': auto, 'Box': boxes})
     for role in ('physics', 'controller', 'body_controller', 'body', 'shape'):
         originals[p[role]] = flag_paths[role]
     return zsmod.sarc_pack(files), files, originals
@@ -111,6 +115,27 @@ def kinematic_pack(name, source_name, native, bottom, top, speed_mps, call_point
     return zsmod.sarc_pack(files), private
 
 
+def install_track(name, source_name, native, bottom, top, speed, call_points, radius, tables, resource, raw, api):
+    """Register a private copy of the contact-driven lift with its own stops and calls."""
+    flag = zstool.Sarc(raw(f'Pack/Actor/{fmt.FLAG}.pack.zs'))
+    motion = byml.loads(flag.read(api.paths(fmt.FLAG)['body']))['MotionType']
+    pack, paths = kinematic_pack(name, source_name, native, bottom, top, speed, call_points, radius, motion, resource)
+    original_info = next(r for r in tables[fmt.ACTORINFO] if r['__RowId'] == source_name)
+    row = copy.deepcopy(original_info)
+    row['__RowId'] = name
+    for key in list(row):
+        if key.startswith('ASInfo') or key in ('AnimationResources', 'SLinkUserName', 'ELinkUserName', 'PreActorRenderInfoHeapSize'):
+            row.pop(key)
+    for key in ('UsePreActorRenderer', 'IsNotTurnToActor', 'IsSinglePreActorRender'):
+        row[key] = False
+    row['InstanceHeapSize'] = type(row['InstanceHeapSize'])(row['InstanceHeapSize'] + 2 * 1024 * 1024)
+    tables[fmt.ACTORINFO].append(row)
+    game = copy.deepcopy(next(r for r in tables[fmt.GAMEACTORINFO] if r['__RowId'] == source_name))
+    game.update({'__RowId': name, 'IsBakeCaster': False, 'MainRigidBodyLayer': 'GroundObject'})
+    tables[fmt.GAMEACTORINFO].append(game)
+    return pack, paths, original_info
+
+
 def add(config, static, dynamic, tables, resource, raw, load, used, api, stairs):
     """Only the moving lift; carpentry supplies its new fixed shed jetty."""
     name = api.PREFIX + 'Elevator'
@@ -135,22 +160,8 @@ def add(config, static, dynamic, tables, resource, raw, load, used, api, stairs)
                              'Phive': {'Placement': {'ID': h}}, 'SRTHash': byml.U32(zlib.crc32(name.encode())), 'Translate': bottom})
     call_points = [[a + b for a, b in zip(pos, offset)] for pos, offset in
                    [([x, lower, z], config['lower_call_offset']), ([x, upper, z], config['upper_call_offset'])]]
-    flag = zstool.Sarc(raw(f'Pack/Actor/{fmt.FLAG}.pack.zs'))
-    motion = byml.loads(flag.read(api.paths(fmt.FLAG)['body']))['MotionType']
-    pack, paths = kinematic_pack(name, source_name, native, bottom, top, speed, call_points, config['call_radius_m'], motion, resource)
-    original_info = next(r for r in tables[fmt.ACTORINFO] if r['__RowId'] == source_name)
-    row = copy.deepcopy(original_info)
-    row['__RowId'] = name
-    for key in list(row):
-        if key.startswith('ASInfo') or key in ('AnimationResources', 'SLinkUserName', 'ELinkUserName', 'PreActorRenderInfoHeapSize'):
-            row.pop(key)
-    for key in ('UsePreActorRenderer', 'IsNotTurnToActor', 'IsSinglePreActorRender'):
-        row[key] = False
-    row['InstanceHeapSize'] = type(row['InstanceHeapSize'])(row['InstanceHeapSize'] + 2 * 1024 * 1024)
-    tables[fmt.ACTORINFO].append(row)
-    game = copy.deepcopy(next(r for r in tables[fmt.GAMEACTORINFO] if r['__RowId'] == source_name))
-    game.update({'__RowId': name, 'IsBakeCaster': False, 'MainRigidBodyLayer': 'GroundObject'})
-    tables[fmt.GAMEACTORINFO].append(game)
+    pack, paths, original_info = install_track(name, source_name, native, bottom, top, speed, call_points,
+                                               config['call_radius_m'], tables, resource, raw, api)
     deck = next(p for p in shape['Polytope'] if 'HitOnly_Player' in p.get('MaterialPresets', []))
     east = x + deck['OffsetTranslation']['X'] + max(v['X'] for v in deck['Vertices'])
     return {f'Pack/Actor/{name}.pack.zs': pack}, {

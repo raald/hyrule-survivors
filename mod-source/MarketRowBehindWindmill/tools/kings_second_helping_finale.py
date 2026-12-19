@@ -1,6 +1,7 @@
 """Film the throne-room audience, then one unbroken dinner scene."""
 from dataclasses import dataclass, replace
 import math
+import heroes_call
 from textwrap import fill
 
 import light_temple_realm_story as cinema
@@ -15,7 +16,14 @@ THRONE_ZELDA = (4.17, FLOOR, -264.98)
 KING = (41.36, FLOOR - .30, -270.83)
 # The player's warp snaps to the seat support, not to the flagstones.
 ZELDA = (41.28, FLOOR + .46, -274.37)
+# The rolled pose runs from the boots toward -X. Keep the boots
+# alongside Zelda and frame the spell over the near edge of his chest.
+BOOTS = (41.08, FLOOR + .48, -268.35)
+HEART = [BOOTS[0] - 1.25, FLOOR + .91, BOOTS[2]]
+SPELL_ZELDA = (41.05, FLOOR + .05, -267.11)
+SPELL_SOUND = cinema.MAGIC_SOUND_ACTOR
 IMPA = (25.28, FLOOR, -255.08)
+SPELL_IMPA = (40.93, FLOOR, -269.28)
 ASIDE_ZELDA = (24.45, FLOOR, -256.33)
 
 
@@ -175,7 +183,6 @@ DINNER_SHOTS = {
 DANCERS = dinner_shot('TheTwoDancers', (36.62, -268.84), 1.65, above(DANCE, 1.04), 39.)
 PLATES = dinner_shot('TwoServings', (42.54, -272.72), 2.54, (MID[0], FLOOR + 1., -272.73), 36.)
 REACTION = princess('SheWatchesHimEat', (41.99, -272.72), 1.43)
-REALIZATION = king('HeUnderstands', (42.75, -273.61), 1.65)
 LAST_WIDE = pair('LeaveThemAtTheTable')
 
 
@@ -189,6 +196,31 @@ PAUSES = {
     35: ('SheFindsTheWords', 68), 36: ('HeTurnsItOnHer', 54), 37: ('SheTakesTheBlame', 96),
     38: ('ThePromise', 80), 44: ('HeIsAmused', 38), 45: ('SheHoldsHisGaze', 62),
 }
+
+
+def cast_spell(event, cards, following):
+    import kings_second_helping as q
+    import light_temple_finale as battle
+    promise = wait(event, 'ZeldaConsidersTheFuture', 45, q.link(cards['Spell3'], following))
+    reply = wait(event, 'ZeldaConsidersHerAnswer', 84, q.link(cards['Spell2'], promise))
+    zelda_shot = cinema.shot(event, 'ZeldaAnswersImpa', [40.05, FLOOR + 1.22, -268.97],
+                             list(above(SPELL_ZELDA, .88)), 0, 34., reply)
+    question = wait(event, 'ImpaLooksForAChange', 48, q.link(cards['Spell1'], zelda_shot))
+    words = cinema.shot(event, 'ImpaStudiesHim', [40.44, FLOOR + 1.40, -267.34],
+                        list(above(SPELL_IMPA, 1.43)), 0, 32., question)
+    listen = cinema.player_animation(event, 'LowerHerHands', 'Wait', words)
+    fade = heroes_call.light(event, wait(event, 'WatchForAResponse', 114, listen), expand=False)
+    magic = cinema.magic_sound(event, 'PlantLight', fade)
+    cast = cinema.player_animation(event, 'RaiseHerHands', 'DemoGetLoop', magic, hold=True)
+    reveal = cinema.fade(event, 'InTheAisle', 'In', wait(event, 'SeeHimStill', 120, cast))
+    frame = cinema.shot(event, 'LightOverHisHeart', [38.96, FLOOR + 1.89, -269.39],
+                        [41.23, FLOOR + .97, -268.05], 0, 50., reveal)
+    # Binding a distant Impa here can spawn her on the dinner Talk
+    # target as soon as the event opens. SPELL switches the aisle cast.
+    zelda = battle.warp_player(event, 'ZeldaInTheAisle', list(SPELL_ZELDA),
+                               math.degrees(facing(SPELL_ZELDA, HEART)), frame)
+    fall = q.set_flag(event, 'TakenIll', heroes_call.SPELL, wait(event, 'ExchangePoses', 12, zelda))
+    return cinema.fade(event, 'TheSpoonFalls', 'Out', fall)
 
 
 def configure(chart, role, *, passage=False):
@@ -272,18 +304,20 @@ def configure(chart, role, *, passage=False):
         # Set the world state before loading the house. The journal and
         # autosave wait for the end of the boot event, with no free-roam gap.
         home = q.set_flag(event, 'RememberDinner', q.DONE, q.to_kakariko(event, boot=q.EPILOGUE))
+        home = q.set_flag(event, 'LeaveTheFeast', heroes_call.SPELL, home, value=False)
         close = event.action('CloseReturnPrompt', 'GameSystemActor', 'EventCloseMessageDialog',
                              {'IsWaitEnd': True}, q.time_transition(event, 'Home', home))
         q.pond_round.choice(cards['Return1'], event, {0: close}, labels=(101,), name='ConfirmReturn')
-        end = camera(LAST_WIDE, wait(event, 'AnEmptyPlace', 240, cards['Return1']))
-        end = camera(REALIZATION, wait(event, 'HeHasNoAnswer', 126, end))
+        complete = wait(event, 'BeforePlanComplete', 150, cards['Return1'])
+        spell = cast_spell(event, cards, complete)
+        end = camera(LAST_WIDE, wait(event, 'BothAtTheTable', 90, spell))
         continuation = wait(event, 'StayWithZelda', 98, end)
         q.link(cards['After1'])
         for i in reversed(spoken[1:]):
             line = q.link_line(event, cards, replies, 'Dinner', i, continuation)
             if i == LAST_WORDS:
                 # The slow push happens in silence between Zelda's two cards.
-                line = wait(event, 'BeforeItEverBegan', 112, line)
+                line = wait(event, 'SheSeesHisHandShake', 112, line)
             elif i == VERDICT:
                 line = wait(event, 'LetHimFinish', 42, line)
             elif i == BITE + 1:
@@ -295,7 +329,7 @@ def configure(chart, role, *, passage=False):
                 praise = praise_during_pan(line, continuation)
                 served = q.set_flag(event, 'CreditFirstBowl', q.SERVED, q.log(event, 'D', 3, praise))
                 eaten = q.set_flag(event, 'RecordBite', q.ATE, served)
-                plates = camera(PLATES, wait(event, 'TwoBowls', 180, eaten))
+                plates = camera(PLATES, eaten)
                 continuation = camera(REACTION, wait(event, 'LetTheBiteHappenOffscreen', 89, plates))
                 # Interrupted meals keep their credit and rejoin at the pan.
                 resume = open_shot('ResumeOldDinner', replace(PLATES, name='ReturnToTheTable'),
@@ -330,14 +364,72 @@ HOMECOMING_LINES = {
     'Outwitted': ('Impa', 'And you let him. You outwitted him, Zelda. I could have taken lessons from you.'),
     'Trembling': ('Sheik', 'I had to hide my hands under the table. I couldn’t stop them shaking.'),
     'Strength': ('Impa', 'I know what it cost you to stay in that chair. I’ve never seen such strength.'),
-    'Hands': ('Sheik', 'I keep thinking of Link’s hands. Maybe this time he’ll get to watch them grow.'),
-    'Peace': ('Sheik', 'And maybe now there’s a little peace for us, too.'),
-    'Unwritten': ('Sheik', 'So many people will never know what happened that night.'),
-    'Remember': ('Impa', 'I’ll remember, Zelda. You and I were going to write our own history, weren’t we?'),
+    'Hands': ('Sheik', 'I keep thinking of how small Link’s hands were. Hopefully soon he can watch them grow.'),
+    'Peace': ('Sheik', 'And maybe soon there’s a little peace for us, too.'),
+    'Remember': ('Impa', 'I’ll remember what you did, Zelda. You and I were going to write our own history, weren’t we?'),
     'Stay': ('Sheik', 'Impa... could I stay here a while?'),
-    'Always': ('Impa', 'You never had to ask.'),
+    'Always': ('Impa', 'Of course.'),
 }
 HOMECOMING = {key: fill(line, 43) for key, (_, line) in HOMECOMING_LINES.items()}
+
+
+def configure_future_hint(chart):
+    from evfl.util import make_index
+    import kings_second_helping as q
+    import navi_balloon as navi
+
+    # Deliver the hint as a separate fairy dialogue after free play resumes.
+    # Record it only once the player has actually dismissed the card.
+    q.pond_round.system_speaker(chart)
+    event = q.travel.EventGraph(chart)
+    card, upgrade = chart.events
+    q.bind_navi(event, card)
+    q.bind_navi(event, upgrade)
+    seen = navi.read_flag(navi.FUTURE)
+    q.link(card, q.set_flag(event, 'ReadFutureHint', seen))
+    unread = q.flag(event, 'AlreadyReadFutureHint', seen, None, card)
+    ordinary = q.flag(event, 'StillFinished', q.DONE, unread)
+
+    # Old garden and castle endings predate the second journal. Do not
+    # reset a fountain, start a replay or replace an existing objective.
+    import light_temple as temple
+    import mansion_garden_epilogue as garden
+    from shelter_replay import ensure_flags
+    call = heroes_call
+    done = ensure_flags(event, 'RememberLegacyTravel',
+                        {seen: True, temple.FINISHED_ONCE: True, call.TEMPLE_CLEARED: True, call.STARTED: True}, None)
+
+    def resume(step):
+        return q.plan.checked_step(event, 'Resume' + step, call.JOURNAL, step, done, notify=True)
+
+    helping = resume(call.PLAN)
+    early = q.plan.at_objective(event, 'Legacy', (q.plan.MEET, *q.plan.SCORE, q.plan.TRAVEL),
+                                helping, resume(call.SEA))
+    early = q.flag(event, 'LegacyLesson', q.plan.READY, helping, early)
+    early = q.flag(event, 'LegacyCastleStarted', q.STARTED, helping, early)
+    early = q.flag(event, 'LegacySheikTookOver', q.plan.BEGUN, helping, early)
+    # The save loader can restore both journals in either era. The
+    # reminder may arrive much later, so never reapply the old step here.
+    acknowledged = ensure_flags(event, 'ReadTravelHint', {seen: True, call.TRAVEL_HINT_PENDING: False}, None)
+    migrate = q.flag(event, 'LegacyFeastFinished', q.DONE, resume(call.RETURN), early)
+    q.link(upgrade, q.flag(event, 'JournalRestoredOnLoad', call.TRAVEL_HINT_PENDING, acknowledged, migrate))
+    # The additional objective check also covers interrupted updates with
+    # a real journal entry but no Started bit. Retire only the old trigger.
+    keep = q.set_flag(event, 'RecognizeCurrentJournal', call.STARTED, ordinary)
+    empty = event.switch('MissingHeroesJournal', 'GameDataActor', 'EventQueryIsGameDataEnum',
+                         {0: upgrade, 1: keep}, {'GameDataName': call.JOURNAL.step_flag,
+                                                'Index': -1, 'Value': q.mission.NOT_STARTED})
+    old_seal = q.flag(event, 'FinishedGarden', garden.COMPLETE, empty, ordinary)
+    old_seal = q.flag(event, 'FinishedTemple', temple.FINISHED_ONCE, old_seal, ordinary)
+    prior = q.flag(event, 'FoundOldPlan', q.plan.BEGUN, empty, old_seal)
+    prior = q.flag(event, 'LearnedOldLesson', q.plan.READY, empty, prior)
+    feast = q.flag(event, 'FinishedCastle', q.plan.FINISHED_ONCE, empty, prior)
+    route = q.flag(event, 'LegacyHomecoming', q.DONE, feast, prior)
+    for i, key in enumerate(call.MIGRATION_BLOCKERS):
+        route = q.flag(event, f'CurrentStory{i}', key, ordinary, route)
+    route = q.flag(event, 'DeferredTravelHint', call.TRAVEL_HINT_PENDING, upgrade, route)
+    chart.entry_points[0].main_event = make_index(event.switch(
+        'AdultVillage', 'Player_Event', 'EventQueryPlayerIsChild', {1: route}))
 
 
 def configure_homecoming(chart):
@@ -356,7 +448,11 @@ def configure_homecoming(chart):
     # stair post. Film from the open aisle toward the two of them.
     sheik = [-45.183414, 105.36219, 101.700376]
     center = [-44.97132, 106.705, 102.24939]
-    finish = q.log(event, 'D', 7, q.save(event, 'SaveHomecoming'))
+    unlock = q.set_flag(event, 'UnlockFutureTravel', q.plan.FINISHED_ONCE, q.save(event, 'SaveHomecoming'))
+    import navi_balloon as navi
+
+    rearm = q.set_flag(event, 'OfferFutureHint', navi.read_flag(navi.FUTURE), unlock, value=False)
+    finish = q.log(event, 'D', 7, heroes_call.step(event, heroes_call.RETURN, rearm))
     restore = cinema.return_to_player(event, cinema.fade(event, 'Morning', 'In', finish))
     fade = cinema.fade(event, 'EndTheVisit', 'Out', restore, length=2)
     linger = cinema.shot(event, 'StayTogether', [-42.17791, 106.71, 100.88029], center, 340, 46.,
@@ -369,9 +465,9 @@ def configure_homecoming(chart):
             following = wait(event, 'Before' + key, pauses[key], following)
     reveal = cinema.fade(event, 'BackInTheHouse', 'In', wait(event, 'RecognizeImpa', 95, following))
     frame = cinema.shot(event, 'HomeWithImpa', [-42.43562, 106.81, 101.32592], center, 0, 40., reveal)
-    solid = event.action('ImpaInTheMorning', q.plan.IMPA, 'EventTriggerSetModelAlpha', {'Alpha': 1.}, frame)
+    spirit = event.action('ImpaInTheMorning', q.plan.IMPA, 'EventTriggerSetModelAlpha', {'Alpha': q.plan.OPACITY}, frame)
     settle = event.action('SettleDownstairs', 'GameSystemActor', 'EventTraverseAroundAndWaitCreateActor',
-                          {'IsFastLoad': True, 'IsWaitEnd': True}, solid)
+                          {'IsFastLoad': True, 'IsWaitEnd': True}, spirit)
     mark = event.action('StandBesideImpa', 'Player_Event', 'EventPlayerWarpToTargetPosAndRot',
                         {'Position': sheik, 'YAngle': 52., 'EnableInAir': False, 'UseDemoWait': False,
                          'ASCommand': '', 'ClothWarpMode': 0, 'IsWaitEnd': True}, settle)

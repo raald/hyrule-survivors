@@ -3,6 +3,7 @@ from functools import partial
 import math
 from pathlib import Path
 
+import castle_cat
 import character_talk as talk
 import hall_clock
 import pond_round
@@ -61,7 +62,8 @@ WALKABLE_SHELLS = {
     'FrontCastle': ('Land_HrlCastle_HyruleCastle_B', 17444362281939864136),
     'FrontGarden': ('Land_HrlCastle_Front_Garden_A_01', 12397280973737875582),
 }
-PACK_ACTORS = (*[AREA + name for name in WALKABLE_SHELLS], ROOM_DOOR, *SHOP_DOOR_ART, EXIT, CAMERA_BARRIER, PLAYER_BARRIER)
+PACK_ACTORS = (*[AREA + name for name in WALKABLE_SHELLS], ROOM_DOOR, *SHOP_DOOR_ART, EXIT, CAMERA_BARRIER, PLAYER_BARRIER,
+               castle_cat.HALL_CAT)
 STORY_EVENTS = ('HyruleCastle_', 'HrlCastle_', 'GotoHyruleCastle_', 'DoorOfTime_', 'Get_StoneOfWater_')
 
 
@@ -333,11 +335,35 @@ def place_market_chatter(static, zones, used, srts, raw, scene_path, api):
     return placements
 
 
+def location_labels():
+    """Give each named custom map its own key without renaming scenes in existing saves."""
+    import flooded_wasteland
+    import inside_hyrule_castle
+    import light_temple
+    import mansion_garden
+
+    # None of these should start with a stock MapMenuInfo location name.
+    # In particular the garden's scene starts with Market (Castle Town).
+    return {AREA: 'LightAges_CommunityHall', mansion_garden.AREA: 'LightAges_MansionGarden',
+            inside_hyrule_castle.AREA: 'LightAges_RoyalResidence',
+            flooded_wasteland.AREA: 'LightAges_MirageSea', flooded_wasteland.NOWHERE: 'LightAges_DesertProvince',
+            light_temple.LOCATION: 'LightAges_LightTemple'}
+
+
+def unmapped_location(settings, marker, scene):
+    """Retain the named entry banner and save location without a donor world map."""
+    label = location_labels()[scene]
+    location = f'Work/Location/{label}.game__location__Location.gyml'
+    settings.update(AreaIndex=0, BaseLocation=location)
+    settings.pop('WorldMapLocationType', None)
+    marker['Dynamic']['Location'] = label
+    return location
+
+
 def set_location(settings, public_location, static, maps, resource, raw, api, *, scene=AREA, title=TITLE):
-    location = public_location.replace(f'/{CASTLE}.', f'/{scene}.')
     area, = [actor for actor in static['Actors'] if actor['Gyaml'] == 'LocationArea'
              and actor['Dynamic']['Location'] == CASTLE]
-    area['Dynamic']['Location'] = scene
+    location = unmapped_location(settings, area, scene)
     old_info = maps[LOCATION_INFO] if LOCATION_INFO in maps else raw(LOCATION_INFO)
     info = api.byml.loads(old_info)
     donor, = [row for row in info if row['__RowId'] == public_location]
@@ -349,8 +375,7 @@ def set_location(settings, public_location, static, maps, resource, raw, api, *,
     maps[LOCATION_AREAS] = api.byml.dumps(areas)
     for path, original in ((LOCATION_INFO, old_info), (LOCATION_AREAS, old_areas)):
         resource.need(path, resource.get(path) + len(maps[path]) - len(original) + 8192)
-    settings['BaseLocation'] = location
-    return dict(name=title, label=scene, location=location)
+    return dict(name=title, label=area['Dynamic']['Location'], location=location)
 
 
 def place_barrier(dynamic, actor, label, bounds, used, srts, api, *, frame=None):
@@ -486,6 +511,8 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
     )
     routes = []
     used, srts = identity((static, dynamic))
+    castle_cat.install_hall_cat(maps, tables, resource, raw, api)
+    cat_model = next(row for row in tables[fmt.ACTORINFO] if row['__RowId'] == castle_cat.HALL_CAT)
     for actor, donor, night_spot, home, idle in hall_pair:
         flow = (talk.ASSETS / Path(talk.flow_path(actor)).name).read_bytes()
         maps.update(pond_zora.add_pack(pond_route, flow, tables, resource, raw, api, actor=actor, donor=donor,
@@ -508,6 +535,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
     near, far = bedroom['footprint']['walkway_z_span']
     floor = bedroom['floor_y']
     used, srts = identity((static, dynamic))
+    bedroom['cat'] = castle_cat.place_hall_cat(dynamic, bedroom['beds'][0], cat_model, used, srts, api)
     off_duty = bedroom['footprint']['off_duty_guard']
     bed = bedroom['beds'][off_duty['bed_number'] - 1]
     seat = api.local_offset(bed['position'], bed['rotation'], off_duty['seat_offset'])

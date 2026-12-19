@@ -9,6 +9,7 @@ import castle_bed_glow as bed_glow
 import castle_corridor_props as side_props
 import castle_corridors as corridors
 import castle_camera
+import castle_cat
 import castle_court as court
 import castle_floor as floors
 import castle_dressing as dressing
@@ -58,6 +59,7 @@ FEAST_SOUND_USER = 'Event_Dm_StaffCredit_0000'
 FEAST_CUE = 'SoundTrack'
 FEAST_PLAY_FRAMES = (4 * 60 + 20) * 60  # Begin fading at 4:20, before the 6:15 credits finish.
 FEAST_FADE_FRAMES = 2 * 60
+CREDITS_RESET_FRAMES = 1
 BRIDGE_SCENE = 'Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs'
 PACK_ACTORS = (*bedroom.PACK_ACTORS, *library.PACK_ACTORS, TOWER, GARDEN, TAPESTRY, CEILING_CAP, CEILING_TILE, *corridors.PACK_ACTORS,
                *court.PACK_ACTORS, *floors.PACK_ACTORS, *armory.PACK_ACTORS, *visitors.PACK_ACTORS,
@@ -225,14 +227,14 @@ def fit_gallery_tiles(static, plan, sentries, models, used, srts, api):
         left, right = sorted((end, outer))
         top = roof['min'][1]
         front = roof['min'][2] + .025
-        # Keep the former drawbridge's front and both endpoints. Fit the
-        # largest number of whole squares that reach below the wall top.
+        # Keep the five original gold panels at their existing size when
+        # the masonry behind them is raised.
         wall = plan['walls'][f'{side}/GalleryEnd']
         gap = top - max(p['visual_bounds']['max'][1] for p in wall)
-        if not 0. < gap <= right - left or front + depth > roof['max'][2]:
-            raise ValueError(f'Cannot fit tiles under the {side} soffit')
-        count = math.floor((right - left) / gap)
+        count = 5
         pitch = (right - left) / count
+        if not 0. < gap <= pitch or front + depth > roof['max'][2]:
+            raise ValueError(f'Cannot fit tiles under the {side} soffit')
         scale = [pitch / width, depth / thickness, pitch / length]
         tiles = []
         for i in range(count):
@@ -571,10 +573,10 @@ def refit_lighting(static, dynamic, source, source_dynamic, config, floor, used,
     return dict(scene=scene, fills=fills, sconces=sconces, glow=glow, royal_glow=ROYAL_POINT, source_actor=donor['Gyaml'])
 
 
-def feast_music_ai(common, sounds):
+def credits_music_ai(name, play_frames, common, sounds):
     from light_temple_echo import actor_graph
 
-    graph = actor_graph(FEAST_MUSIC, common)
+    graph = actor_graph(name, common)
     musician = 'NpcMusician.action.PlayMusic.module'
     play = graph.native(musician, 'OneShotXLinkSearchAndEmit',
                         ELinkCall=False, SLinkCall=True, XLinkKeyName=FEAST_CUE)
@@ -586,8 +588,8 @@ def feast_music_ai(common, sounds):
                         GroupName='DemoDefault', SLinkKey=FEAST_CUE, FadeFrame=FEAST_FADE_FRAMES)
     release = graph.native('Common.event.root', 'OneShotXLinkFadeByKey',
                            KeyName=FEAST_CUE, IsELink=False, IsSLink=True, IsKill=True)
-    repeat = graph.sequence(play, graph.wait_frames(FEAST_PLAY_FRAMES), fade,
-                            graph.wait_frames(FEAST_FADE_FRAMES), release, graph.wait_frames(1), loop=True)
+    repeat = graph.sequence(play, graph.wait_frames(play_frames), fade,
+                            graph.wait_frames(FEAST_FADE_FRAMES), release, graph.wait_frames(CREDITS_RESET_FRAMES), loop=True)
     # Keep the one timer advancing when the throne room is out of view.
     hold = graph.native('Kokko.utility.root', 'ExecuteLODHoldDisableCounter')
     update = graph.parallel(hold, repeat)
@@ -601,18 +603,16 @@ def feast_music_ai(common, sounds):
     return graph.binary()
 
 
-def install_feast_music(layers, music, maps, tables, resource, raw, api):
+def write_credits_actor(name, play_frames, maps, tables, resource, raw, api):
     """Use only the first credits sound cue, without starting its movie or event."""
     import light_temple_finale as garden
-    from farore_well import identity
-    from lake_details import place
 
     source = garden.PRELUDE_ACTOR
     pack = api.zstool.Sarc(maps[f'Pack/Actor/{source}.pack.zs'])
     actor = api.byml.loads(pack.read(api.fmt.actor_path(source)))
     components = actor['Components']
     components.pop('EventPerformerRef')
-    sound = f'Component/SLink/{FEAST_MUSIC}.engine__component__SLinkParam.bgyml'
+    sound = f'Component/SLink/{name}.engine__component__SLinkParam.bgyml'
     components['SLinkRef'] = '?' + sound
     # An ordinary prop can stop ticking during dialogue or in a distant
     # corridor. Follow the area's BGM actor across events and room changes.
@@ -622,7 +622,7 @@ def install_feast_music(layers, music, maps, tables, resource, raw, api):
     for key in ('EventMemberRef', 'LODRef'):
         source_path = base[key][1:]
         directory, filename = source_path.rsplit('/', 1)
-        path = f'{directory}/{FEAST_MUSIC}.{filename.split(".", 1)[1]}'
+        path = f'{directory}/{name}.{filename.split(".", 1)[1]}'
         params = api.byml.loads(bgm.read(source_path))
         if key == 'LODRef':
             params['EnableXLinkSkip'] = False
@@ -632,10 +632,19 @@ def install_feast_music(layers, music, maps, tables, resource, raw, api):
         resource.need(path, len(data) + 8192)
     common = api.zstool.Sarc(raw('Pack/AI.Global.Product.111.pack.zs'))
     sounds = api.zstool.Sarc(raw('Pack/Actor/SoundSystemActor.pack.zs'))
-    garden.write_actor(FEAST_MUSIC, source, files, actor, feast_music_ai(common, sounds),
+    garden.write_actor(name, source, files, actor, credits_music_ai(name, play_frames, common, sounds),
                        maps, tables, resource, api)
-    info, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == FEAST_MUSIC)
-    info.update(ActorName=FEAST_MUSIC, SLinkUserName=FEAST_SOUND_USER)
+    info, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == name)
+    info.update(ActorName=name, SLinkUserName=FEAST_SOUND_USER)
+    return info
+
+
+def install_feast_music(layers, music, maps, tables, resource, raw, api):
+    from farore_well import identity
+    from lake_details import place
+    from light_temple_finale import PRELUDE_ACTOR
+
+    write_credits_actor(FEAST_MUSIC, FEAST_PLAY_FRAMES, maps, tables, resource, raw, api)
     # SoundTrack is a separate SLink sound. Removing the garden music
     # altogether lets the field theme take over. Keep the area controller
     # active with the stock castle silence cue throughout this visit.
@@ -646,7 +655,7 @@ def install_feast_music(layers, music, maps, tables, resource, raw, api):
     zone['Scale'][2] = 90.  # Include the back of the library and banquet room.
     used, srts = identity(layers)
     track = place(static, FEAST_MUSIC, FEAST_MUSIC, music['position'], [0.] * 3, [1.] * 3, used, srts, api)
-    return dict(track, actor=FEAST_MUSIC, slink_user=FEAST_SOUND_USER, cue=FEAST_CUE, donor=source,
+    return dict(track, actor=FEAST_MUSIC, slink_user=FEAST_SOUND_USER, cue=FEAST_CUE, donor=PRELUDE_ACTOR,
                 silence=music['hash'], music_area=int(zone['Hash']))
 
 
@@ -871,6 +880,7 @@ def add(lake, config, radii, shared, resource, raw, scene_path, banc_path, api, 
             exterior=dict(prompt=gate['hash'], start=royal_entry.START_BOSS, start_hash=gate_spawn,
                           position=from_gate, rotation=gate_rot))
         versions.append((area, work, layers))
+    plan['throne_cat'] = castle_cat.install(versions, plan, maps, tables, resource, raw, api)
     dream_weather = kings.dreams.add_climate(maps, resource, raw, api)
     dream_report = {}
     for stage, area in dream_areas.items():

@@ -1,4 +1,4 @@
-"""Reopen the mansion garden after the seal and let Link call the real sages."""
+"""Call the real sages in the garden after clearing the Temple of Light."""
 import copy
 from functools import partial
 from pathlib import Path
@@ -58,7 +58,7 @@ TEXT = {
         ("Darunia bat mich, ihm leises\nSingen beizubringen. Er versucht\nnoch, seinen Sohn in den Schlaf zu singen.",
          "Der Junge hört ein Summen in den\nSteinen neben seinem Bett. Er\nglaubt, dass der Berg träumt.",
          "Manchmal summt er mit. Das kann\nDarunia bis hierher hören.\nIch glaube, das reicht ihm."),
-        ("Das Heilige Reich ist wieder\nGanondorfs Gefängnis. Die sechs\nWeisen wachen an seiner Schwelle.",
+        ("Das heilige Reich ist wieder\nGanondorfs Gefängnis. Die sechs\nWeisen wachen an seiner Schwelle.",
          "Er lieh sich einst unsere Stimmen.\nMag er mit vertrauter Stimme rufen.\nWir lassen uns nicht mehr täuschen.",
          "Du kennst mich erst seit Minuten,\nLink. Wenn ich mit dir spreche,\ngrüße ich einen alten Freund."),
     ),
@@ -78,7 +78,7 @@ TEXT = {
         ("Darunia m’a demandé de lui\napprendre à chanter tout bas.\nIl chante encore pour endormir son fils.",
          "Son fils entend un murmure dans\nles pierres près de son lit.\nIl croit que la montagne rêve.",
          "Parfois, il fredonne aussi.\nDarunia l’entend, même d’ici.\nJe crois que ça lui suffit."),
-        ("Le Saint Royaume est de nouveau\nla prison de Ganondorf. Les six\nsages en gardent le seuil.",
+        ("La terre sacrée est de nouveau\nla prison de Ganondorf. Les six\nsages en gardent le seuil.",
          "Il a déjà emprunté nos voix.\nQu’il prenne une voix qui nous est\nchère. Il ne nous trompera plus.",
          "Tu me connais depuis quelques\nminutes, Link. En te parlant, j’ai\nl’impression de saluer un vieil ami."),
     ),
@@ -108,7 +108,7 @@ TEXT = {
          "Saria dice che era una lucciola.\nNon ne ho mai vista una che\nconoscesse la strada di casa."),
         ("Una Gerudo si perse con la sorella\nin una tempesta di sabbia. Un\nvecchio la trovò in sogno.",
          "Le insegnò a leggere le stelle.\nRiportò a casa la sorella. Giurava\nche lui avesse sopracciglia come tende.",
-         "Era proprio Rauru. Anche in sogno\nti farebbe ascoltare la lezione\nfino all’ultima parola."),
+         "Era proprio Raul. Anche in sogno\nti farebbe ascoltare la lezione\nfino all’ultima parola."),
         ("Riporto a casa i nuotatori stanchi.\nUn’onda qui, un po’ di corrente là.\nDiscretissima, per i miei standard.",
          "Una Zora ha ringraziato il fiume.\nStavo per offendermi quando è\ntornata indietro per la sua amica.",
          "Ho fatto scorrere l’acqua per loro.\nIl fiume può tenersi il merito.\nMi deve già parecchio."),
@@ -118,7 +118,7 @@ TEXT = {
         ("Darunia mi ha chiesto di insegnargli\na cantare piano. Prova ancora a\ncantare la ninnananna a suo figlio.",
          "Suo figlio sente un mormorio\nnelle pietre vicino al letto.\nCrede che la montagna sogni.",
          "A volte canticchia anche lui.\nDarunia lo sente, persino da qui.\nCredo che gli basti."),
-        ("Il Reame Sacro è di nuovo\nla prigione di Ganondorf. I sei\nsaggi vegliano sulla soglia.",
+        ("La terra sacra è di nuovo\nla prigione di Ganondorf. I sei\nsaggi vegliano sulla soglia.",
          "Prese in prestito le nostre voci.\nChe ci chiami con una voce cara.\nNon ci ingannerà di nuovo.",
          "Mi conosci da pochi minuti, Link.\nParlare con te mi sembra come\nsalutare un vecchio amico."),
     ),
@@ -143,7 +143,7 @@ def messages(language):
 
 def configure_menu(chart):
     from evfl.util import make_index
-    from light_temple import SAGES, set_flag, wait
+    from light_temple import FINISHED_ONCE, SAGES, set_flag, wait
     from light_temple_realm_story import after, bind_nearest
 
     pond_round.system_speaker(chart)
@@ -162,13 +162,13 @@ def configure_menu(chart):
                               {0: summon, 1: appear}, {'GameDataName': flag, 'Index': -1})
     pond_round.choice(prompt, event, {0: summon, 1: protect, 2: close},
                       labels=(2, 3, 4), name='GardenNayruAnswer')
-    enabled = event.switch('SealComplete', 'GameDataActor', 'EventQueryIsGameDataBool',
-                           {0: prompt, 1: close}, {'GameDataName': COMPLETE, 'Index': -1})
+    enabled = event.switch('TempleCleared', 'GameDataActor', 'EventQueryIsGameDataBool',
+                           {0: prompt, 1: close}, {'GameDataName': FINISHED_ONCE, 'Index': -1})
     chart.entry_points[0].main_event = make_index(enabled)
 
 
 def compile_assets(destination, romfs):
-    from light_temple import SAGES
+    from light_temple import FINISHED_ONCE, SAGES
 
     for actor, (sage, _, speaker, _, idle) in zip(ACTORS, SAGES, strict=True):
         idle = sages.idle_command(sage.replace('LightTemple_', 'MansionGarden_'), idle)
@@ -179,24 +179,49 @@ def compile_assets(destination, romfs):
                         configure=configure_menu)
 
     logic = finale.MapLogic(romfs, LOGIC)
-    sealed = logic.flag(COMPLETE)
-    logic.request(MENU, logic.gate(sealed, logic.flag(spell.REQUESTED))[0])
+    cleared = logic.flag(FINISHED_ONCE)
+    logic.request(MENU, logic.gate(cleared, logic.flag(spell.REQUESTED))[0])
     for actor, flag in zip(ACTORS, SUMMONED, strict=True):
-        show, hide = logic.gate(sealed, logic.flag(flag))
-        logic.controller(actor, show, hide)
+        show, hide = logic.gate(cleared, logic.flag(flag))
+        logic.controller(actor, show, hide, respawn=True)
     logic.write(destination / Path(LOGIC).name)
+
+
+def add_summons(dynamic, area, garden_area, layout, position, spirits, used, srts, api, scene_path):
+    from fortress_visit import work_path
+    from lake_details import place
+    from light_temple import SAGES
+    import light_temple_realm_story as story
+
+    def spawn(actor, name, position, rotation, scale):
+        return place(dynamic, actor, f'{area}/{name}', position, rotation, scale, used, srts, api)
+
+    spawn(finale.PRELUDE_ACTOR, 'SageSongs', finale.world_point(layout, 'portal', 1.), [0.] * 3, [1.] * 3)
+    request_name = story.request_actor(MENU)
+    request = spawn('EventRequestActor', request_name, position, [0.] * 3, [1.] * 3)
+    dynamic['Actors'][-1]['Dynamic'] = {'RequestEventName': talk.event_name(MENU)}
+    references = [(request_name, request['hash'])]
+    ghosts = []
+    for actor, flag, old, (sage, native, speaker, _, idle) in zip(ACTORS, SUMMONED, spirits, SAGES, strict=True):
+        ghost = spawn(actor, actor, old['position'], old['rotation'], old['scale'])
+        references.append((actor, ghost['hash']))
+        ghosts.append(dict(ghost, actor=actor, source_actor=native, speaker=speaker, source_hash=old['hash'],
+                           source_scene=scene_path(garden_area, 'Dynamic'), flag=flag, song=echo.SAGE_CUES[sage],
+                           collision_shape=None, opacity=sages.OPACITY))
+    dynamic.setdefault('AiGroups', []).append({
+        'Hash': api.windmill_elevator.fresh_id(f'{area}/SagesHelp', used), 'Logic': work_path(LOGIC),
+        'References': [{'Id': name, 'Path': name, 'Reference': api.byml.U64(value)} for name, value in references],
+    })
+    return ghosts
 
 
 def add(static, dynamic, *, garden_area, layout, settings, portal, rock, spirits, registry, starts, maps, tables,
         resource, raw, api, scene_path, banc_path):
     from farore_well import identity
-    from fortress_visit import work_path
     from lake_details import place
     from lake_talk import make_speaker
-    from light_temple import SAGES
+    from light_temple import FINISHED_ONCE, SAGES
     import light_temple_realm as realm
-    import light_temple_realm_story as story
-    from mansion_garden import PORTAL
 
     static, dynamic = copy.deepcopy((static, dynamic))
     removed = {portal['hash'], rock['hash'], *(beam['hash'] for beam in portal['beams'].values()),
@@ -208,41 +233,23 @@ def add(static, dynamic, *, garden_area, layout, settings, portal, rock, spirits
                                  if all(ref.get('Reference') not in removed for ref in group.get('References', ()))]
     used, srts = identity((static, dynamic))
 
-    def spawn(actor, name, position, rotation, scale):
-        return place(dynamic, actor, f'{AREA}/{name}', position, rotation, scale, used, srts, api)
-
     black = list(portal['position'])
     black[1] += .12
-    seal = spawn(finale.SEALED_PORTAL, 'BlackTriforce', black, portal['rotation'], portal['scale'])
-    spawn(finale.PRELUDE_ACTOR, 'SageSongs', finale.world_point(layout, 'portal', 1.), [0.] * 3, [1.] * 3)
-    request_name = story.request_actor(MENU)
-    request = spawn('EventRequestActor', request_name, black, [0.] * 3, [1.] * 3)
-    dynamic['Actors'][-1]['Dynamic'] = {'RequestEventName': talk.event_name(MENU)}
-    references = [(request_name, request['hash'])]
-    ghosts = []
-    for actor, flag, old, (sage, native, speaker, _, idle) in zip(ACTORS, SUMMONED, spirits, SAGES, strict=True):
+    seal = place(dynamic, finale.SEALED_PORTAL, f'{AREA}/BlackTriforce', black, portal['rotation'],
+                 portal['scale'], used, srts, api)
+    for actor, old, (_, native, _, _, idle) in zip(ACTORS, spirits, SAGES, strict=True):
         command = sages.idle_command(old['actor'], idle)
         animation = (realm.RAURU_AS, realm.RAURU_PROJECT) if command == realm.IDLE else None
         assets = (f'AI/{actor}.root.ainb', talk.flow_path(actor))
         compiled = {path: (talk.ASSETS / Path(path).name).read_bytes() for path in assets}
         maps.update(make_speaker(actor, native, None, command, compiled, tables, resource, raw, api,
                                  close_talk=True, animation_override=animation, talk_radius_scale=.8))
-        ghost = spawn(actor, actor, old['position'], old['rotation'], old['scale'])
-        references.append((actor, ghost['hash']))
-        ghosts.append(dict(ghost, actor=actor, source_actor=native, speaker=speaker, source_hash=old['hash'],
-                           source_scene=scene_path(garden_area, 'Dynamic'), flag=flag, song=echo.SAGE_CUES[sage],
-                           collision_shape=None, opacity=sages.OPACITY))
-    dynamic.setdefault('AiGroups', []).append({
-        'Hash': api.windmill_elevator.fresh_id(f'{AREA}/SagesHelp', used), 'Logic': work_path(LOGIC),
-        'References': [{'Id': name, 'Path': name, 'Reference': api.byml.U64(value)} for name, value in references],
-    })
+    ghosts = add_summons(dynamic, AREA, garden_area, layout, black, spirits, used, srts, api, scene_path)
     supplies = finale.place_supplies(static, layout, used, srts, raw, api, scene_path, area=AREA)
     starts[AREA] = copy.deepcopy(starts[garden_area])
     work = f'Work/Banc/Scene/MarketRowWindmill/{AREA}.bcett.json'
     base_light = portal['light_scene']
     light = api.byml.loads(maps[base_light])
-    for direction in ('Above', 'Below'):
-        light['GroupSetting'].pop(PORTAL + direction)
     light_path = api.LIGHT_SCENE.format(AREA)
     maps[light_path] = api.byml.dumps(light)
     resource.need(light_path, len(maps[light_path]) + max(resource.get(base_light) - len(maps[base_light]), 65536))
@@ -259,5 +266,5 @@ def add(static, dynamic, *, garden_area, layout, settings, portal, rock, spirits
     for path in (LOGIC, talk.flow_path(MENU)):
         maps[path] = (talk.ASSETS / Path(path).name).read_bytes()
         resource.need(path, len(maps[path]) + 65536)
-    return dict(scene=AREA, flag=COMPLETE, seal=dict(seal, actor=finale.SEALED_PORTAL),
+    return dict(scene=AREA, flag=FINISHED_ONCE, seal=dict(seal, actor=finale.SEALED_PORTAL),
                 sages=ghosts, supplies=supplies, spell_event=talk.event_name(MENU), light_scene=light_path)

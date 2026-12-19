@@ -1,6 +1,7 @@
 """Story events for the Sacred Realm reveal, combat, and ending."""
 from functools import partial
 import math
+import heroes_call
 
 import character_talk as talk
 import pond_round
@@ -27,6 +28,8 @@ FATAL_FALL_FRAMES = 144
 TRIFORCE_LEG_FRAMES = (180, 100, 160)
 TRIFORCE_STEP_FRAMES = 2
 LAUGH = 'Ganondorf_Laungh'
+LIGHT_CRY = 'Ganondorf_LightArrowSecondDamage'
+FINAL_CRY = 'Ganondorf_Die'
 REVEAL_VOICE = 'Ganondorf_ProvokeLaungh'
 LAUGH_FRAMES = 150
 LINK_HURT = 'Damage_M_01'
@@ -98,8 +101,7 @@ CARDS = {
            'LetThemCall': 'Now let them call for you.',
            'ZeldasTriforce': "With two pieces of the Triforce in\nmy possession, only Zelda's is\nmissing. She will be an easy target.",
            'DarkWorld': 'Then I will turn the Sacred Realm\ninto a dark world of my own making.',
-           'HeroHasFallen': 'The Hero has fallen.',
-           'ThankYou': 'This is the conclusion of this journey.\nEven though the Hero did not, you made\nit until the end. Thank you for playing.'},
+           'HeroHasFallen': 'The Hero has fallen.'},
 }
 
 
@@ -110,11 +112,13 @@ def messages(language):
     promise = FAIRY_PROMISE_TEXT.get(language, FAIRY_PROMISE_TEXT['en'])
     hint = NAVI_HINT_TEXT.get(language, NAVI_HINT_TEXT['en'])
     extra = finale.messages(language)
-    fall = CARDS[FALL] | extra[FALL]
+    fall = dict(CARDS[FALL])
     fall['NoMoreSecondChances'] = NO_MORE_CHANCES.get(language, NO_MORE_CHANCES['en'])
-    return {ARRIVAL: OPENING | {FAIRY_PROMISE: FAIRY_SCRIBBLE_STYLE + promise.encode('utf-8')},
+    fall['Wake'] = NAVI_ATTENTION_STYLE + b'Link? Link?! LINK!'
+    return {ARRIVAL: OPENING | {'Ready': NAVI_ATTENTION_STYLE + 'Let’s do this.'.encode(), FAIRY_PROMISE: FAIRY_SCRIBBLE_STYLE + promise.encode('utf-8')},
             NAVI_HINT: {'Hint': NAVI_ATTENTION_STYLE + hint.encode('utf-8')}, **CARDS,
-            **extra, FALL: fall}
+            **extra, FALL: fall, KNOCKDOWN: CARDS[KNOCKDOWN] | {
+                'Pathetic': 'Pathetic.', 'Burst': 'Raaaah! What did you do?!'}}
 
 
 def request_actor(flow):
@@ -245,13 +249,14 @@ def configure_opening(chart, *, config, link, center):
                                    OPENING_EYE_HEIGHT, OPENING_GAZE, SCORE, fairy_positions, opening_ganondorf)
     import pond_prize
 
+    second = chart.events.pop()
     fairy = chart.events.pop()
     dialogue = tuple(chart.events)
     welcome, invitation, refusal, faces, mine, door, _, _, trust, sword = dialogue
     talk.name_dialogue(chart, GANONDORF)
     fairy.data.actor.v.identifier.name = FAIRY_NOTE
     fairy.data.actor.v.params.data.pop('ExceptionalBindType', None)
-    chart.events.append(fairy)
+    chart.events.extend((fairy, second))
     event = travel.EventGraph(chart)
     bind_nearest(event, FAIRY_NOTE)
     for mirage in MIRAGES:
@@ -343,7 +348,17 @@ def configure_opening(chart, *, config, link, center):
                           {'IsWaitEnd': True}, score)
     for card in dialogue:
         after(card, wait(event, 'PauseAfter' + card.name, OPENING_PAUSE_FRAMES, card.data.nxt.v))
-    finish(chart, keep_screen_black(event, loaded))
+    from kings_second_helping import bind_navi, flag
+    from light_temple_realm import CLASH_SHOWN, WOUND_SHOWN
+    bind_navi(event, second)
+    after(second, gameplay)
+    duel = fade(event, 'StartTheRematch', 'In', second)
+    for switch in (BOSS_REVEALED, CLASH_SHOWN, WOUND_SHOWN):
+        duel = set_flag(event, 'Rematch' + switch, switch, True, duel)
+    shortcut = event.action('WaitForRematchLoad', 'UISystemActor', 'EventWaitCloseLoadingFade',
+                            {'IsWaitEnd': True}, duel)
+    normal = flag(event, 'ReturnWithZeldasLight', heroes_call.RETURNING, shortcut, loaded)
+    finish(chart, keep_screen_black(event, normal))
 
 
 def dialogue_standby():
@@ -499,7 +514,7 @@ def configure_knockdown(chart, *, config):
     from light_temple import set_flag, wait
     from light_temple_realm import FIRST_FALL_SHOWN, PHASE_TWO_READY
 
-    first, _, get_up, waiting = chart.events
+    first, _, get_up, waiting, taunt, cry = chart.events
     pond_round.system_speaker(chart)
     event = travel.EventGraph(chart)
     ready = set_flag(event, 'ReleaseSecondRound', PHASE_TWO_READY, True)
@@ -509,7 +524,11 @@ def configure_knockdown(chart, *, config):
     unpause = event.action('ReleaseKnockdown', 'Player_Event', 'EventTriggerPlayerRagdollUnpause', {}, stand)
     after(waiting, wait(event, 'GiveLinkAMoment', 36, unpause))
     after(chart.events[1], wait(event, 'BeatBeforeGetUp', 24, get_up))
-    down = collapse(event, first, final=False, config=config)
+    from kings_second_helping import flag
+    talk.name_dialogue(chart, GANONDORF, cards=(taunt, cry))
+    burst = heroes_call.second_blow(event, taunt, cry, config)
+    down = collapse(event, flag(event, 'LightInsideGanondorf', heroes_call.RETURNING, burst, first),
+                    final=False, config=config)
     finish(chart, keep_combat_stance(event, set_flag(event, 'StartFirstKnockdown', FIRST_FALL_SHOWN, True, down)))
 
 
@@ -625,25 +644,20 @@ def transfer_triforce(event, config, following):
 
 
 def configure_fall(chart, *, config, center, link):
-    from light_temple import FINISHED_ONCE, set_flag, wait
+    from light_temple import set_flag, wait
     from light_temple_realm import FINALE_SHOWN, OPENING_EYE_HEIGHT, ending_ganondorf, opening_ganondorf
     from light_temple_phantom import OPENING_VOICE
-    import light_temple_finale as finale
-
-    enough, no_more_chances, first, last, zelda, dark_world, fallen, thank_you, fate, what_if, wake, jump = chart.events
+    enough, no_more_chances, first, last, zelda, dark_world, fallen, wake = chart.events
     after(dark_world, None)
     chart.events = [no_more_chances, first, last, zelda, dark_world]
     talk.name_dialogue(chart, GANONDORF)
     original = fallen.data.actor.v
     original.identifier.name = 'SystemTextNPC'
     original.params.data.pop('ExceptionalBindType', None)
-    chart.events.extend((enough, fallen, thank_you, fate, what_if, wake, jump))
+    chart.events.extend((enough, fallen, wake))
     event = travel.EventGraph(chart)
     bind_nearest(event, OPENING_VOICE)
-    after(fallen, wait(event, 'LetFallenHeroCardLinger', 180, thank_you))
-    choose = finale.escape_choice(event, fate, what_if, wake, jump)
-    after(thank_you, set_flag(event, 'UnlockTempleReplays', FINISHED_ONCE, True,
-                             wait(event, 'WaitBeforeTheFateChoice', 300, choose)))
+    heroes_call.rescue(event, fallen, wake)
     dark = fade(event, 'FadeToBlack', 'Out', wait(event, 'HoldOnBlack', 75, fallen), length=3)
     lingering = wait(event, 'HoldOnFallenLink', 210, dark)
     body = shot(event, 'PullBackFromFallenLink', [-3.3, 2., 2.6], [0., .42, 0.],
@@ -681,12 +695,12 @@ def compile_assets(destination, config, link, center):
     from light_temple_realm import ARRIVAL, CLASH_SHOWN, FINAL_WARNING_SHOWN, WOUND_SHOWN
 
     for flow, cards, configure in (
-            (ARRIVAL, (*OPENING, FAIRY_PROMISE), partial(configure_opening, config=config, link=link, center=center)),
+            (ARRIVAL, (*OPENING, FAIRY_PROMISE, 'Ready'), partial(configure_opening, config=config, link=link, center=center)),
             (CLASH, CARDS[CLASH], partial(configure_milestone, flag=CLASH_SHOWN, config=config)),
             (WOUND, CARDS[WOUND], partial(configure_milestone, flag=WOUND_SHOWN, config=config)),
-            (KNOCKDOWN, CARDS[KNOCKDOWN], partial(configure_knockdown, config=config)),
+            (KNOCKDOWN, (*CARDS[KNOCKDOWN], 'Pathetic', 'Burst'), partial(configure_knockdown, config=config)),
             (FINAL_WARNING, CARDS[FINAL_WARNING], partial(configure_milestone, flag=FINAL_WARNING_SHOWN, config=config)),
-            (FALL, (*CARDS[FALL], 'Fate', 'WhatIf', 'Wake', 'Jump'),
+            (FALL, (*CARDS[FALL], 'Wake'),
              partial(configure_fall, config=config, center=center, link=link)),
             (REVIVE, ('Unused',), configure_revival),
             (NAVI_HINT, ('Hint',), configure_navi_hint)):

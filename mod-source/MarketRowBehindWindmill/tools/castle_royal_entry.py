@@ -18,6 +18,9 @@ import waystone_travel as travel
 
 AREA = 'HyruleCastle_Inside'
 STOCK = 'HyruleCastle'
+COURTYARD_ZELDA = 13027585550451396507
+COURTYARD_STORY = 'DoorOfTime_IsAfter_Step2_2_Exp'
+HIDE_COURTYARD_ZELDA = AREA + '_HideCourtyardZelda_Exp'
 PRESENCE = AREA + '_IsYoungZelda_Exp'
 # The original castle already forces the map's era. Its childhood-only
 # guards and placed prompts can read the saved character switch directly.
@@ -76,6 +79,18 @@ def messages(language):
 
 def expression():
     return [(0, flags.name_hash(quest.CHILD)), (0, flags.name_hash(outfit.ACTIVE)), (3,)]
+
+
+def hide_courtyard_zelda_expression():
+    # Keep the story's original cutoff. The NPC must also hide when Zelda is the player.
+    return [(10, flags.name_hash(COURTYARD_STORY)), (0, flags.name_hash(outfit.ACTIVE)), (4,)]
+
+
+def gate_courtyard_zelda(static):
+    npc, = (a for a in static['Actors'] if a['Hash'] == COURTYARD_ZELDA)
+    if npc['Gyaml'] != 'Npc_Hylia_Zelda_Child' or npc.get('Presence') != quest.presence(COURTYARD_STORY, negated=True):
+        raise ValueError('Unexpected courtyard Zelda or story condition')
+    npc['Presence'] = quest.presence(HIDE_COURTYARD_ZELDA, negated=True)
 
 
 def escort_story_expression():

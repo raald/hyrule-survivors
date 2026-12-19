@@ -138,6 +138,7 @@ def build(romfs, work, progress=None):
     check_build_assets(HERE)
     warp = stock_event(romfs, 'WarpEvent')
     stock_event(romfs, 'Dm_SY_Ocarina')
+    stock_event(romfs, 'Dm_SY_GetInEvent')
     source = work / 'mod-source'
     shutil.copytree(HERE / 'mod-source', source)
     row = source / 'MarketRowBehindWindmill' / 'tools'
@@ -258,7 +259,7 @@ def validate_romfs(romfs):
     for path in REQUIRED_ROMFS:
         if not (romfs / path).is_file():
             raise ValueError(f'Missing {path}. Select the complete, unmodified game with Product.111 actor tables.')
-    for name in ('WarpEvent', 'Dm_SY_Ocarina'):
+    for name in ('WarpEvent', 'Dm_SY_Ocarina', 'Dm_SY_GetInEvent'):
         stock_event(romfs, name)
 
 

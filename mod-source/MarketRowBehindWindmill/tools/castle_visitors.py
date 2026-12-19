@@ -5,6 +5,7 @@ from pathlib import Path
 
 import character_talk as talk
 import castle_kitchen as kitchen
+import castle_cat
 from lake_details import place
 from lake_talk import make_speaker
 from pond_playarea import HOST_HASH, HOST_IDLE, HOST_SHAPE, HOST_SOURCE, host_name
@@ -29,7 +30,7 @@ def before_actor(role):
     return TAG + role + 'Before' if role in kitchen.INGREDIENTS else None
 
 
-PACK_ACTORS = (*[TAG + role for role in GUESTS], *filter(None, map(before_actor, GUESTS)))
+PACK_ACTORS = (castle_cat.CAT, *[TAG + role for role in GUESTS], *filter(None, map(before_actor, GUESTS)))
 TEXT = {
     'en': (
         ('Castle Historian', 'The captain asked me to name the old shields.\nI’ve read about them since I was your height!',
@@ -85,7 +86,7 @@ TEXT = {
 
 
 def messages(language):
-    pages = {}
+    pages = {castle_cat.CAT: castle_cat.pages(language)}
     for role, (_, *cards) in zip(GUESTS, TEXT.get(language, TEXT['en']), strict=True):
         base = talk.pages_table(cards)
         before = before_actor(role)
@@ -96,7 +97,7 @@ def messages(language):
 
 
 def names(language):
-    names = {}
+    names = {castle_cat.CAT + '_Name': castle_cat.TEXT.get(language, castle_cat.TEXT['en'])[0]}
     for role, (name, *_) in zip(GUESTS, TEXT.get(language, TEXT['en']), strict=True):
         names[TAG + role + '_Name'] = name or host_name(language)
         if before := before_actor(role):
@@ -105,6 +106,7 @@ def names(language):
 
 
 def compile_assets(destination):
+    castle_cat.compile_assets(destination)
     english = messages('en')
     for role, (_, _, _, idle, _, _) in GUESTS.items():
         actor = TAG + role

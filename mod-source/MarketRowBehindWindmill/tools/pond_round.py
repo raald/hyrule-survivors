@@ -117,11 +117,11 @@ def stop_round(event, following):
     return event.action('StopTimer', CLOCK, 'EventTriggerMiniGameTimerStop', {}, hide)
 
 
-def start_round(event, following):
+def start_round(event, following, *, countdown=None):
     timer = event.action('StartClock', CLOCK, 'EventTriggerMiniGameTimerStart', {}, following)
     show = event.action('ShowClock', CLOCK, 'EventTriggerShowTimerUI', {}, timer)
     clock = event.action('SetClock', CLOCK, 'EventTriggerMiniGameTimerSetting',
-                         {'IsCountDown': False, 'TimerLimit': 108000}, show)
+                         {'IsCountDown': countdown is not None, 'TimerLimit': countdown or 108000}, show)
     return event.action('StartMusic', 'SoundSystemActor', 'EventTriggerStartBgmSimple',
                         {'BGMName': RACE, 'IsReleaseDucking': True, 'CommandLife': 2}, clock)
 

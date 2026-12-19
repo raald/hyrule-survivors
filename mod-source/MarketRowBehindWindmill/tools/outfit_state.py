@@ -1,10 +1,13 @@
 """Remember the chosen outfit across player creation and changes of age."""
 import character_talk as talk
 import sheik_blade
+from sheik_outfit_model import DUEL_NAME as DUEL_MODEL
 import sheik_voice
 import waystone_travel as travel
 
 ACTIVE = 'Housing_PlayAsSheik'
+# Lifetime permission is independent of which body is currently equipped.
+COMPANIONS = 'Housing_CompanionsUnlocked'
 GORON = 'Housing_SheikGoronTunic'
 ZORA = 'Housing_SheikZoraTunic'
 SWAPPING = 'Housing_SheikOutfitSwapping'
@@ -19,6 +22,12 @@ EQUIPPED_TUNIC = 'PlayerStatus.EquipArmor'
 MENU_RETURNED = 'Housing_OutfitReturnedFromGearMenu'
 MASK_ACTIVE = 'PlayerStatus.IsActiveHeadArmor'
 LENS_ACTIVE = 'PlayerStatus.IsActiveGlassTruth'
+TRY_ZELDA = 'MirageSea_TryAdultZelda'  # Keep the old transient registry slot.
+PLAY_ZELDA = 'MirageSea_PlayAdultZelda'
+DUEL_GEAR_HIDDEN = 'DuelZeldaGearHidden'
+# The player has six dynamic slots including melee, shield and ranged gear.
+# Hide the attachments, never the projectile or the saved inventory.
+DUEL_SLOTS = tuple(range(6))
 ZELDA_YIELDED_HEAD = 'HousingZeldaYieldedHead'
 SAVED_FLAGS = (ACTIVE, GORON, ZORA)
 TRANSIENT_FLAGS = (SWAPPING, TRACKING, TRACKING_CHILD, sheik_blade.HIDDEN, MENU_RETURNED)
@@ -31,6 +40,7 @@ CHILD_HEAD = 'Armor_Child_Default_Head'
 CHILD_TORSO = 'Armor_Child_OutfitEmptyTorso'
 OUTFITS = {f'Armor_Adult_{tunic}': SHEIK_MODEL + ('' if tunic == 'Normal' else f'_{tunic}')
            for tunic in ('Normal', 'Goron', 'Zora')}
+DRESSES = {tunic: outfit.replace(SHEIK_MODEL, DUEL_MODEL) for tunic, outfit in OUTFITS.items()}
 SCHEDULER = 'AI/Player.scheduler.root.ainb'
 EVENT_ROOT = 'Player.event.root'
 TORSO = 1
@@ -72,14 +82,32 @@ def equip(event, name, armor, following):
                         {'EquipmentActorName': armor, 'IsActive': True, 'DynamicEquipmentState': 0}, following)
 
 
-def remember_adult_tunic(event, name, following):
-    select_tunic = remember(event, name + 'Normal', 'Armor_Adult_Normal', following)
-    for kind in ('Goron', 'Zora'):
-        tunic = f'Armor_Adult_{kind}'
-        saved = remember(event, name + kind, tunic, following)
-        select_tunic = event.switch(name + 'Has' + kind, 'Player_Event', 'EventQueryPlayerIsEquipArmor',
-                                    {0: saved, 1: select_tunic}, {'ArmorSlot': TORSO, 'ArmorName': tunic})
-    return select_tunic
+def current_adult_tunic(event, name, actions, *, as_sheik=False):
+    # A handoff can run before the equipment observer sees a menu change.
+    # Treat the gear slot as authoritative, including its private variants.
+    # If the slot is unavailable, fall back to Link's physical armor or
+    # Sheik's saved preference (her torso is a replacement model).
+    choice = actions['Armor_Adult_Normal']
+    for kind, flag in (('Goron', GORON), ('Zora', ZORA)):
+        tunic = 'Armor_Adult_' + kind
+        cases = {0: actions[tunic], 1: choice}
+        if as_sheik:
+            choice = event.switch(name + 'Remembered' + kind, 'GameDataActor', 'EventQueryIsGameDataBool',
+                                  cases, {'GameDataName': flag, 'Index': -1})
+        else:
+            choice = event.switch(name + 'Has' + kind, 'Player_Event', 'EventQueryPlayerIsEquipArmor',
+                                  cases, {'ArmorSlot': TORSO, 'ArmorName': tunic})
+    for tunic, variant in OUTFITS.items():
+        for armor in (tunic, variant, DRESSES[tunic]):
+            choice = event.switch(name + 'Selected' + armor, 'GameDataActor', 'EventQueryIsGameDataString64',
+                                  {0: actions[tunic], 1: choice},
+                                  {'GameDataName': EQUIPPED_TUNIC, 'Index': -1, 'Value': armor})
+    return choice
+
+
+def remember_adult_tunic(event, name, following, *, as_sheik=False):
+    save = {tunic: remember(event, name + tunic, tunic, following) for tunic in OUTFITS}
+    return current_adult_tunic(event, name, save, as_sheik=as_sheik)
 
 
 def adult_torso(event, name, armors, following):
@@ -91,25 +119,45 @@ def adult_torso(event, name, armors, following):
                         {0: goron, 1: zora_or_normal}, {'GameDataName': GORON, 'Index': -1})
 
 
-def change_here(event, name, *, is_child, active):
-    reveal = event.action(name + 'Reveal', 'UISystemActor', 'EventEventFadeIn', OUTFIT_FADE.copy())
+def change_here(event, name, *, is_child, active, following=None):
+    reveal = event.action(name + 'Reveal', 'UISystemActor', 'EventEventFadeIn', OUTFIT_FADE.copy(), following)
     hold = event.action(name + 'HoldBlack', 'GameSystemActor', 'EventWait',
                         {'Frames': 60, 'IsWaitEnd': True}, reveal)
     end = write_flag(event, name + 'Finish', SWAPPING, False, hold)
     track = write_flag(event, name + 'TrackNewOutfit', TRACKING, False, end)
     selected = write_flag(event, name + 'SetOutfit', ACTIVE, active, track)
+    selected = write_flag(event, name + 'LeaveAdultZelda', PLAY_ZELDA, False, selected)
     if is_child:
         finished = event.action(name + 'WaitForHead', 'Player_Event', WAIT, {}, selected)
         change = equip(event, name + 'WearHead', ZELDA_MODEL if active else CHILD_HEAD, finished)
     else:
         change = adult_torso(event, name, OUTFITS.values() if active else OUTFITS, selected)
-        if active:
-            change = remember_adult_tunic(event, name, change)
+        change = remember_adult_tunic(event, name, change, as_sheik=not active)
     start = write_flag(event, name + 'Begin', SWAPPING, True, change)
     blackout = event.action(name + 'Fade', 'UISystemActor', 'EventEventFadeOut', OUTFIT_FADE.copy(), start)
     # Choosing the character already in play preserves its current equipment.
-    return event.switch(name + 'NeedsChange', 'GameDataActor', 'EventQueryIsGameDataBool',
-                        {int(active): blackout}, {'GameDataName': ACTIVE, 'Index': -1})
+    cases = {int(active): blackout}
+    if following is not None:
+        cases[int(not active)] = following
+    current = event.switch(name + 'NeedsChange', 'GameDataActor', 'EventQueryIsGameDataBool',
+                           cases, {'GameDataName': ACTIVE, 'Index': -1})
+    if is_child or active:
+        return current
+    return event.switch(name + 'LeavingZelda', 'GameDataActor', 'EventQueryIsGameDataBool',
+                        {0: blackout, 1: current}, {'GameDataName': PLAY_ZELDA, 'Index': -1})
+
+
+def travel_as_zelda(event):
+    """Save adult Zelda separately from the child Zelda / Sheik toggle."""
+    reveal = event.action('ZeldaReveal', 'UISystemActor', 'EventEventFadeIn', OUTFIT_FADE.copy())
+    finish = write_flag(event, 'TravelAsZelda', PLAY_ZELDA, True, reveal)
+    finish = write_flag(event, 'TrackZelda', TRACKING, False, finish)
+    finish = write_flag(event, 'LeaveSheik', ACTIVE, False, finish)
+    wear = adult_torso(event, 'WearZelda', DRESSES.values(), finish)
+    snapshots = {tunic: remember(event, 'Travel' + tunic, tunic, wear) for tunic in OUTFITS}
+    dress = current_adult_tunic(event, 'FromLink', snapshots)
+    hide = event.action('HideStandingZelda', talk.STARTER, 'EventTriggerSetModelAlpha', {'Alpha': 0.}, dress)
+    return event.action('ZeldaFade', 'UISystemActor', 'EventEventFadeOut', OUTFIT_FADE.copy(), hide)
 
 
 def clear_departing_costume(event, name, *, is_child, following):
@@ -118,6 +166,9 @@ def clear_departing_costume(event, name, *, is_child, following):
         clear = equip(event, name + 'RestoreChildHead', CHILD_HEAD, finished)
     else:
         clear = adult_torso(event, name, OUTFITS, following)
+        leave = write_flag(event, name + 'LeaveAdultZelda', PLAY_ZELDA, False, clear)
+        following = event.switch(name + 'TravelsAsZelda', 'GameDataActor', 'EventQueryIsGameDataBool',
+                                 {0: leave, 1: following}, {'GameDataName': PLAY_ZELDA, 'Index': -1})
     return event.switch(name + 'HasTravelCostume', 'GameDataActor', 'EventQueryIsGameDataBool',
                         {0: clear, 1: following}, {'GameDataName': ACTIVE, 'Index': -1})
 
@@ -134,8 +185,11 @@ def dress_child(event, following=None):
 
 def dress_adult(event, following):
     outfit = adult_torso(event, 'Arrival', OUTFITS.values(), following)
+    dress = adult_torso(event, 'ArrivalZelda', DRESSES.values(), following)
+    other = event.switch('KeepAdultZeldasDress', 'GameDataActor', 'EventQueryIsGameDataBool',
+                         {0: dress, 1: following}, {'GameDataName': PLAY_ZELDA, 'Index': -1})
     active = event.switch('KeepSheiksOutfitAsAnAdult', 'GameDataActor', 'EventQueryIsGameDataBool',
-                          {0: outfit, 1: following}, {'GameDataName': ACTIVE, 'Index': -1})
+                          {0: outfit, 1: other}, {'GameDataName': ACTIVE, 'Index': -1})
     return event.switch('HasAdultPlayerLoaded', 'Player_Event', 'EventQueryPlayerIsChild',
                         {0: following, 1: active})
 
@@ -208,6 +262,7 @@ def child_preview(raw, common):
 def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None, passenger_pack=None):
     from ainb import AINB
     from light_temple_echo import Graph
+    from light_temple_finale import FIRST_SEAL_FAILED
 
     data = AINB.from_binary(raw).as_dict()
     data['Blackboard'] = data['Blackboard'] or {'F32': []}
@@ -239,12 +294,19 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
 
     restore_tunic = by_tunic(replace(tunic, TORSO) for tunic in OUTFITS)
     zelda_worn = equipped(ZELDA_MODEL, HEAD)
+    duel_worn = equipped(DUEL_MODEL)
+    for dress in tuple(DRESSES.values())[1:]:
+        duel_worn = graph.native('Amos.brain.landbattle.module', 'QueryLogicalDisjunction',
+                                 ValueA=duel_worn, ValueB=equipped(dress))
     old_zelda_torso = equipped(ZELDA_MODEL)
     restore_adult = graph.select(old_zelda_torso, restore_tunic, when_sheik(restore_tunic, idle), hold=True)
+    restore_adult = graph.select(duel_worn, restore_tunic, restore_adult, hold=True)
     clear_adult_head = graph.select(zelda_worn, replace(ADULT_HEAD, HEAD), idle, hold=True)
     clear_child_head = graph.select(zelda_worn, replace(CHILD_HEAD, HEAD), idle, hold=True)
     empty_torso = replace(CHILD_TORSO, TORSO)
     clear_child_torso = graph.select(old_zelda_torso, empty_torso, when_sheik(empty_torso, idle), hold=True)
+
+    clear_child_torso = graph.select(duel_worn, empty_torso, clear_child_torso, hold=True)
 
     # Resynchronizing boots/headgear and finishing a save load can recreate
     # the stock torso without any change to the inventory tunic. Look at the
@@ -274,36 +336,41 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     # A native resync may recreate the torso before its selection is current.
     # Snapshot that initial selection so it cannot overwrite an older save.
     remembered = {i: store(i) for i, _ in tunics}
-    selections = tuple((actor, remembered[i]) for i, pair in tunics for actor in pair)
+    selections = tuple((actor, remembered[i]) for i, (tunic, suit) in tunics
+                       for actor in (tunic, suit, DRESSES[tunic]))
     # An empty selection is the native default. Include it in the first
     # snapshot so a stale value on load cannot erase a saved special tunic.
     selections += (('', remembered[1]),)
     marked = graph.write(TRACKING, True)
-    dress_choices, fits, changes = [], [], []
-    for index, (tunic, outfit) in tunics:
-        create = replace(outfit, TORSO)
-        fit = graph.select(equipped(outfit), idle, create, hold=True)
-        fits.append(fit)
-        snapshot = graph.select_text(selected, selections, remembered[index])
-        dress_choices.append(graph.sequence(snapshot, fit, graph.write(TRACKING_CHILD, False), marked))
-        # Commit both flags together before fitting. Travel and the handoff
-        # to Link already read this pair to restore the current tunic.
-        changes.append(graph.sequence(*(graph.write(flag, value) for flag, value in preference(tunic)),
-                                      remembered[index], create if index == 1 else fit))
-    dress_adult = by_tunic(dress_choices)
-    refit = by_tunic(fits)
-    watch = []
-    for (index, (tunic, _)), change in zip(tunics, changes, strict=True):
-        # Returning to Normal can clear the effect without ever creating a
-        # stock torso. On this selection edge explicitly request the original
-        # indigo model, even if the previous Sheik actor is still attached.
-        # Special tunics still wait for their stock equipment to finish.
-        confirm = change if index == 1 else graph.select(equipped(tunic), change, refit, hold=True)
-        route = graph.select(same_selection(index), refit, confirm, hold=True)
-        watch.append((tunic, route))
-        if index == 1:  # The default tunic can have an empty saved selection.
-            watch.append(('', route))
-    watch_adult = graph.select_text(selected, watch, refit)
+    def wardrobe(garments):
+        # The saved tunic effect is shared, but each character has its own
+        # three models. Restoring a torso never writes a head or boot slot.
+        first, fits, changes = [], [], []
+        for index, (tunic, _) in tunics:
+            garment = garments[tunic]
+            create = replace(garment, TORSO)
+            fit = graph.select(equipped(garment), idle, create, hold=True)
+            fits.append(fit)
+            snapshot = graph.select_text(selected, selections, remembered[index])
+            first.append(graph.sequence(snapshot, fit, graph.write(TRACKING_CHILD, False), marked))
+            changes.append(graph.sequence(*(graph.write(flag, value) for flag, value in preference(tunic)),
+                                          remembered[index], create if index == 1 else fit))
+        refit = by_tunic(fits)
+        watch = []
+        for (index, (tunic, suit)), change in zip(tunics, changes, strict=True):
+            # Special tunics wait for the physical change. The default may
+            # reset only the menu selection, without spawning a stock torso.
+            confirm = change if index == 1 else graph.select(equipped(tunic), change, refit, hold=True)
+            route = graph.select(same_selection(index), refit, confirm, hold=True)
+            watch.append((tunic, route))
+            direct = graph.select(same_selection(index), refit, change, hold=True)
+            watch.extend(((suit, direct), (DRESSES[tunic], direct)))
+            if index == 1:
+                watch.append(('', route))
+        return by_tunic(first), graph.select_text(selected, watch, refit), refit
+
+    dress_adult, watch_adult, _ = wardrobe(OUTFITS)
+    dress_zelda, watch_zelda, refit_duel = wardrobe(DRESSES)
 
     # The child uses the head attachment for the fitted Zelda body. A
     # valid head actor can survive unequip, so only the native active
@@ -313,9 +380,9 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
                     'Inherit Mode': 'DontInherit', 'Default Value': False})
     yielded = local(graph.native('Animal_Cucco.action.Stop.module', 'QueryBlackboardGetBool'), ZELDA_YIELDED_HEAD)
 
-    def remember_yield(value):
+    def remember_yield(value, key=ZELDA_YIELDED_HEAD):
         node = local(graph.native('AISchedule.DoTerrorReaction.module', 'ExecuteBlackboardSetBool', Bool=value),
-                     ZELDA_YIELDED_HEAD)
+                     key)
         next(pin for pin in node['Properties']['Bool'] if pin['Name'] == 'ExecuteOnce')['Default Value'] = True
         return node
 
@@ -343,9 +410,19 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
 
     settled = graph.native(EVENT_ROOT, 'ExecuteEquipmentUserWaitCreationFinishedAll')
     # Clear only a stale costume, never a real head item.
-    adult = graph.sequence(settled, clear_adult_head,
-                           dress_or_watch(dress_adult, watch_adult, restore_adult, is_child=False))
-    child = graph.sequence(settled, clear_child_torso,
+    regular = dress_or_watch(dress_adult, watch_adult, restore_adult, is_child=False)
+
+    # Keep the temporary battle handoff separate from the saved character.
+    import heroes_call
+    tracked = graph.select(graph.read(TRACKING_CHILD), dress_zelda, watch_zelda, hold=True)
+    zelda = graph.select(graph.read(TRACKING), tracked, dress_zelda, hold=True)
+    clear_zelda = graph.write(PLAY_ZELDA, False)
+    retire = graph.sequence(clear_zelda, regular)
+    zelda = graph.select(graph.read(heroes_call.STRUCK), zelda, retire, hold=True)
+    zelda = graph.select(graph.read(ACTIVE), retire, zelda, hold=True)
+    adult = graph.sequence(settled, clear_adult_head, graph.select(graph.read(PLAY_ZELDA), zelda, regular, hold=True))
+    end_zelda = graph.select(graph.read(PLAY_ZELDA), clear_zelda, idle, hold=True)
+    child = graph.sequence(settled, end_zelda, clear_child_torso,
                            dress_or_watch(dress_kid, fit_kid, clean_kid, is_child=True))
     # Travel can write the destination era before the old player is gone.
     # Suspend both costume and weapon changes until the native age agrees.
@@ -357,6 +434,17 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
                             graph.select(player_child, idle, adult_action, hold=True), hold=True)
 
     age = when_loaded(child, adult)
+    # A save made inside the temple can bypass the garden handoff. Repair
+    # only a first-run companion, preserving the age used by each puzzle.
+    import light_temple as temple
+    release = graph.sequence(graph.write(ACTIVE, False), clear_zelda,
+                             graph.write(TRACKING, False), graph.write(TRACKING_CHILD, False), age)
+    first_visit = temple.spell.in_temple(graph, release, age, areas=(*temple.AREAS, temple.realm.AREA))
+    for flag in reversed(temple.completion_flags()):
+        first_visit = graph.select(graph.read(flag), age, first_visit, hold=True)
+    companion = graph.native('Amos.brain.landbattle.module', 'QueryLogicalDisjunction',
+                             ValueA=graph.read(ACTIVE), ValueB=graph.read(PLAY_ZELDA))
+    age = graph.select(companion, first_visit, age, hold=True)
     event = graph.native('Area.root', 'QueryIsPlayingMainEvent')
     # Native sword events can remove head armor without changing the saved
     # outfit, and the player can change age without going through a mod warp.
@@ -364,14 +452,18 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     reset = graph.write(TRACKING, False)
     in_event = graph.select_text(event, dict.fromkeys(temple_cutscenes, reset).items(), idle, output=0)
     stable = graph.select(event, in_event, age, hold=True)
-    available = graph.select(graph.read(GARDEN_OUTFIT_LOCK), idle, stable, hold=True)
+    # A gear-menu resync can replace the temporary torso mid-round.
+    # The handoff itself is directed by the event, never by the save flag.
+    duel = graph.select(graph.read(FIRST_SEAL_FAILED), refit_duel, idle, hold=True)
+    locked = graph.sequence(end_zelda, graph.select(event, idle, when_loaded(idle, duel), hold=True))
+    available = graph.select(graph.read(GARDEN_OUTFIT_LOCK), locked, stable, hold=True)
     sheath_flag = graph.read(sheik_blade.HIDE_MASTER_SHEATH)
     hide_sheath = graph.select(sheath_flag, idle, graph.write(sheik_blade.HIDE_MASTER_SHEATH, True), hold=True)
     show_sheath = graph.select(sheath_flag, graph.write(sheik_blade.HIDE_MASTER_SHEATH, False), idle, hold=True)
     sheath = when_loaded(graph.select(zelda_worn, hide_sheath, show_sheath, hold=True),
-                         when_sheik(hide_sheath, show_sheath))
+                         graph.select(duel_worn, hide_sheath, when_sheik(hide_sheath, show_sheath), hold=True))
 
-    equipment = graph.sequence(sheik_blade.refresh(graph, OUTFITS.values(), zelda_worn),
+    equipment = graph.sequence(sheik_blade.refresh(graph, OUTFITS.values(), zelda_worn, duel_worn, player_pack),
                                sheik_blade.outfit_visibility(graph, player_pack, OUTFITS.values(), zelda_worn, event))
     equipment = when_loaded(equipment, equipment)
     load_flags = ('Sequence_IsLoadingBanc', 'System_IsSaveLoading', SWAPPING)
@@ -386,7 +478,24 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
 
         passenger = riding_passenger(graph, passenger_pack)
         root['Plugs']['Child'].append({'Name': '', 'Node Index': passenger['Node Index']})
-    voice = sheik_voice.observer(graph, OUTFITS.values(), ZELDA_MODEL, load_flags)
+    # Re-apply visibility every update, including during the handoff and
+    # while drawing the bow. Release once on changing back, even on retry.
+    entries.append({'Blackboard Index': len(entries), 'Name': DUEL_GEAR_HIDDEN, 'Notes': '',
+                    'Inherit Mode': 'DontInherit', 'Default Value': False})
+    hidden = local(graph.native('Animal_Cucco.action.Stop.module', 'QueryBlackboardGetBool'), DUEL_GEAR_HIDDEN)
+
+    def gear(visible):
+        slots = [graph.native(sheik_blade.VISIBILITY_DONOR, 'OneShotEquipmentUserRequestSetVisible',
+                              DynamicEquipmentSlot=slot, IsVisible=visible) for slot in DUEL_SLOTS]
+        mark = remember_yield(not visible, DUEL_GEAR_HIDDEN)
+        return graph.sequence(*slots, mark)
+
+    restore = graph.select(hidden, gear(True), idle)
+    visibility = when_loaded(restore, graph.select(duel_worn, gear(False), restore))
+    for flag in load_flags:
+        visibility = graph.select(graph.read(flag), idle, visibility)
+    root['Plugs']['Child'].append({'Name': '', 'Node Index': visibility['Node Index']})
+    voice = sheik_voice.observer(graph, OUTFITS.values(), ZELDA_MODEL, duel_worn, load_flags)
     root['Plugs']['Child'].append({'Name': '', 'Node Index': voice['Node Index']})
     if recovery_slots is not None:
         import sheik_dagger_recovery
