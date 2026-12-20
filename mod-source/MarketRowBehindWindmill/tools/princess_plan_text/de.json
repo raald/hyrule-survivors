@@ -445,12 +445,15 @@
     "Castle": "An Tag 2 als Zelda aufwachen? Die Geschichte im Schloss beginnt von vorn.",
     "Sea": "Als Link am Meer der Trugbilder aufwachen?\nZelda erklärt die Hymne der Zeit.\nDer Plan der Prinzessin beginnt von vorn.",
     "Hint": "Sieh dir die Tür hinter der Windmühle doch einmal an.",
-    "Busy": "Beende zuerst den Laternenlauf.",
+    "Busy": "Beende zuerst Rug'n'Soar.",
     "0001": "Lichttempel neu starten.",
     "0002": "Schloss Hyrule neu starten.",
     "0003": "Links Erwachen.",
     "0004": "Abbrechen",
-    "0005": "Neu starten"
+    "0005": "Neu starten",
+    "Rematch": "Endkampf wiederholen?",
+    "0006": "Ja.",
+    "0007": "Nein."
   },
   "Plan.RiverVictory": {
     "Cleansed1": "Eine Quelle gereinigt.",

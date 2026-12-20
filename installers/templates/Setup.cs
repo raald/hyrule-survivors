@@ -6,9 +6,9 @@ using System.Threading.Tasks;
 
 [assembly: System.Reflection.AssemblyTitle("Hyrule Survivors Setup")]
 [assembly: System.Reflection.AssemblyProduct("Hyrule Survivors")]
-[assembly: System.Reflection.AssemblyVersion("4.0.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.0.1.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("4.0.1")]
+[assembly: System.Reflection.AssemblyVersion("4.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.2.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("4.2.0")]
 
 internal sealed class Setup : Form
 {

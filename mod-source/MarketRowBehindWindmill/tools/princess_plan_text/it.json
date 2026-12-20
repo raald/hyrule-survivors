@@ -445,12 +445,15 @@
     "Castle": "Svegliarti come Zelda il giorno 2? La storia al castello ricomincerà.",
     "Sea": "Rivivere il risveglio di Link al mare?\nZelda spiegherà la Canzone del Tempo.\nIl piano della principessa ricomincerà.",
     "Hint": "Vale la pena dare un’occhiata alla porta dietro il mulino.",
-    "Busy": "Prima termina la corsa delle lanterne.",
+    "Busy": "Prima finisci Rug'n'Soar.",
     "0001": "Ricomincia dal Tempio della Luce.",
     "0002": "Ricomincia dal castello di Hyrule.",
     "0003": "Il risveglio di Link.",
     "0004": "Annulla",
-    "0005": "Ricomincia"
+    "0005": "Ricomincia",
+    "Rematch": "Ripetere la battaglia finale?",
+    "0006": "Sì.",
+    "0007": "No."
   },
   "Plan.RiverVictory": {
     "Cleansed1": "Una fonte purificata.",

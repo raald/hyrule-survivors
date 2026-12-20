@@ -36,6 +36,13 @@ LINK_HURT = 'Damage_M_01'
 LINK_BATTLE_STANCE = 'LockOnWait'
 # Stock focused-enemy dialogue prefix, including Navi's attention cue.
 NAVI_ATTENTION_STYLE = bytes.fromhex('0e0300000003001301000e040000000f000c00417474656e74696f6e5f303000')
+NAVI_REMATCH_TEXT = {
+    'en': "Link, it worked! Let's find out\nwhat Zelda meant. Get ready!",
+    'de': 'Link, es hat geklappt! Finden wir\nheraus, was Zelda meinte.\nMach dich bereit!',
+    'es': '¡Link, funcionó! Averigüemos\nqué quería decir Zelda.\n¡Prepárate!',
+    'fr': 'Link, ça a marché ! Voyons ce\nque Zelda voulait dire.\nPrépare-toi !',
+    'it': 'Link, ha funzionato! Scopriamo\ncosa intendeva Zelda. Preparati!',
+}
 NAVI_HINT_TEXT = {
     'en': "Ganondorf... he tricked us.\nLet's finish him once and for all!",
     'de': 'Ganondorf... Er hat uns getäuscht.\nMachen wir ihm ein für alle Mal den Garaus!',
@@ -110,12 +117,14 @@ def messages(language):
     import light_temple_finale as finale
 
     promise = FAIRY_PROMISE_TEXT.get(language, FAIRY_PROMISE_TEXT['en'])
+    ready = NAVI_REMATCH_TEXT.get(language, NAVI_REMATCH_TEXT['en'])
     hint = NAVI_HINT_TEXT.get(language, NAVI_HINT_TEXT['en'])
     extra = finale.messages(language)
     fall = dict(CARDS[FALL])
     fall['NoMoreSecondChances'] = NO_MORE_CHANCES.get(language, NO_MORE_CHANCES['en'])
     fall['Wake'] = NAVI_ATTENTION_STYLE + b'Link? Link?! LINK!'
-    return {ARRIVAL: OPENING | {'Ready': NAVI_ATTENTION_STYLE + 'Let’s do this.'.encode(), FAIRY_PROMISE: FAIRY_SCRIBBLE_STYLE + promise.encode('utf-8')},
+    return {ARRIVAL: OPENING | {'Ready': NAVI_ATTENTION_STYLE + ready.encode('utf-8'),
+                                FAIRY_PROMISE: FAIRY_SCRIBBLE_STYLE + promise.encode('utf-8')},
             NAVI_HINT: {'Hint': NAVI_ATTENTION_STYLE + hint.encode('utf-8')}, **CARDS,
             **extra, FALL: fall, KNOCKDOWN: CARDS[KNOCKDOWN] | {
                 'Pathetic': 'Pathetic.', 'Burst': 'Raaaah! What did you do?!'}}

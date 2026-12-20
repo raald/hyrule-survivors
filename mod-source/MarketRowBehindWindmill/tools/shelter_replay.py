@@ -5,16 +5,17 @@ import pond_round
 import character_talk as talk
 import waystone_travel as travel
 
-CARDS = ('Prompt', 'Temple', 'Castle', 'Sea', 'Hint', 'Busy')
+CARDS = ('Prompt', 'Temple', 'Castle', 'Sea', 'Hint', 'Busy', 'Rematch')
 PAGES = {
     'Prompt': 'Which moment would you like to revisit?',
     'Temple': 'Return to the garden as Link?\nThis restarts The Heroes’ Call and\nclears The Princess’s Plan.',
     'Castle': 'Wake up as Zelda on Day 2?\nThis restarts the castle story.',
     'Sea': 'Wake up as Link at Mirage Sea?\nZelda will explain the Song of Time.\nThis resets The Princess’s Plan.',
     'Hint': 'A door behind the windmill might be\nworth checking out.',
-    'Busy': 'Finish the Lantern Run first.',
+    'Busy': "Finish Rug'n'Soar first.",
+    'Rematch': 'Replay final battle?',
     '0001': 'Restart Light Temple.', '0002': 'Restart Hyrule Castle.', "0003": "Link's Awakening.",
-    '0004': 'Cancel', '0005': 'Restart',
+    '0004': 'Cancel', '0005': 'Restart', '0006': 'Yes.', '0007': 'No.',
 }
 
 PENDING = 'HeroesCall_VerifyCheckpoint'
@@ -109,7 +110,7 @@ def configure(chart):
 
     pond_round.system_speaker(chart)
     event = travel.EventGraph(chart)
-    menu, first, castle, shore, hint, busy = chart.events
+    menu, first, castle, shore, hint, busy, rematch = chart.events
     q.link(busy)
     q.link(hint, q.flag(event, 'PlanAlreadyStarted', q.plan.BEGUN, None, call.begin(event, None)))
 
@@ -138,12 +139,15 @@ def configure(chart):
     for i, counter in enumerate((phantom.WOUND_COUNT, phantom.HIT_STREAK)):
         route = pond_prize.set_int(event, 'ClearDuelCounter' + str(i), counter, 0, route)
     route = garden.clear_visit(event, route)
-    adult = outfit.clear_departing_costume(event, 'LeaveSheik', is_child=False, following=route)
-    adult = q.flag(event, 'RememberTravelTunic', outfit.ACTIVE, adult,
-                   outfit.remember_adult_tunic(event, 'BeforeCheckpoint', route))
-    child = outfit.clear_departing_costume(event, 'LeaveZelda', is_child=True, following=route)
-    depart = event.switch('LeavingAsChild', 'Player_Event', 'EventQueryPlayerIsChild', {0: child, 1: adult})
-    reset = q.plan.reset_story(event, depart)
+
+    def leave_as_link(name, following):
+        adult = outfit.clear_departing_costume(event, name + 'LeaveSheik', is_child=False, following=following)
+        remember = outfit.remember_adult_tunic(event, name + 'BeforeCheckpoint', following)
+        adult = q.flag(event, name + 'RememberTravelTunic', outfit.ACTIVE, adult, remember)
+        child = outfit.clear_departing_costume(event, name + 'LeaveZelda', is_child=True, following=following)
+        return event.switch(name + 'LeavingAsChild', 'Player_Event', 'EventQueryPlayerIsChild', {0: child, 1: adult})
+
+    reset = q.plan.reset_story(event, leave_as_link('', route))
 
     # Preserve earned options on pre-update saves before clearing the
     # current run. Looking at the menu or declining must never edit a save.
@@ -165,12 +169,32 @@ def configure(chart):
                                 TO_CASTLE: card is castle, TO_SEA: card is shore}, archive)
         pond_round.choice(card, event, {0: selected}, labels=(5, 4), default=1, name=f'Confirm{i}')
 
+    # Only the full menu offers the fight. Keep the castle journal and
+    # earned unlocks, including on saves predating the lifetime flags.
+    # Both routes build the same reset steps in this flow. Keep their event names distinct.
+    start = len(chart.events)
+    battle = call.rematch(event)
+    for node in chart.events[start:]:
+        node.name = 'Replay' + node.name
+    battle = q.plan.checked_step(event, 'RematchObjective', call.JOURNAL, call.RETURN, battle)
+    battle = q.plan.rewind_journal(event, call.JOURNAL, battle, 'Rematch')
+    clear = (call.RESCUING, call.STRUCK, call.WON, *call.TRANSIENT, PENDING, *SELECTORS,
+             travel.ERA, outfit.ACTIVE, outfit.PLAY_ZELDA, outfit.SWAPPING, outfit.TRACKING,
+             outfit.TRACKING_CHILD, call.TRAVEL_HINT_PENDING)
+    ready = dict.fromkeys(clear, False)
+    ready.update(dict.fromkeys((call.STARTED, call.TEMPLE_CLEARED, temple.FINISHED_ONCE,
+                                q.plan.FINISHED_ONCE), True))
+    battle = ensure_flags(event, 'PrepareRematch', ready, battle)
+    preserve = ensure_flags(event, 'RememberVictory', {call.FINISHED_ONCE: True}, battle)
+    battle = leave_as_link('Rematch', unlocked('PreviousVictory', victory, preserve, battle))
+    pond_round.choice(rematch, event, {0: battle}, labels=(6, 7), default=1, name='ReplayBattle')
+
     # Floor 7 opens both sides of the rescue. Preserve the message IDs
     # while putting the three checkpoints in story order.
     early = event.action('Menu2', 'SystemTextNPC', talk.ACTION, dict(menu.data.params.data))
     pond_round.choice(early, event, dict(enumerate(confirmations[:2])),
                       labels=(1, 3, 4), default=2, name='Answer2')
-    pond_round.choice(menu, event, dict(enumerate(confirmations)),
+    pond_round.choice(menu, event, dict(enumerate((*confirmations, rematch))),
                       labels=(1, 3, 2, 4), default=3, name='Answer3')
     show = unlocked('HasRescue', rescued, early, hint)
     show = unlocked('HasFeast', (*feast, *victory), menu, show)

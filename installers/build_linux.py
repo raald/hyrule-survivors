@@ -33,7 +33,7 @@ exec "$bundle/python/bin/python3.13" -I -B -u -X utf8 "$bundle/SetupLinux.py"
 
 DESKTOP_ENTRY = '''[Desktop Entry]
 Type=Application
-Name=Hyrule Survivors Setup 4.0.1
+Name=Hyrule Survivors Setup 4.2.0
 Exec=AppRun
 Icon=hylian-survivors-setup
 Categories=Utility;
@@ -74,7 +74,7 @@ def stage_app(app, work):
                    platforms=('manylinux_2_17_x86_64', 'manylinux_2_28_x86_64'))
     subprocess.run([
         app / 'python' / 'bin' / 'python3.13', '-I', '-B', '-c',
-        'import sys, tkinter, evfl, mmh3, zstandard; '
+        'import sys, tkinter, evfl, mmh3, zstandard, astc_encoder, archspec.cpu; '
         'tkinter.Tcl(); sys.path.insert(0, sys.argv[1]); import ainb.expression',
         str(app / 'third-party' / 'AINB'),
     ], check=True)

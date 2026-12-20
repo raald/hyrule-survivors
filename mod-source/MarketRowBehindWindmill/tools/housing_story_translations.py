@@ -717,12 +717,7 @@ TRANSLATIONS = {
         ),
     },
     'EventFlowMsg/LightTemple_RealmArrival.msbt': {
-        'Ready': (
-            'Los geht’s.',
-            'Vamos allá.',
-            'Facciamolo.',
-            'C’est parti.',
-        ),
+        # Ready carries Navi's attention cue and is localized with the other voiced lines.
         'Welcome': (
             'Willkommen in meinem Gefängnis, „Held“.',
             'Bienvenido a mi prisión, «Héroe».',
@@ -1477,24 +1472,13 @@ TRANSLATIONS = {
             'Fammi sapere cosa ne pensi e condividi la tua esperienza con gli altri. - Hyraald.',
             'Dis-moi ce que tu en as pensé et partage ton expérience avec les autres. - Hyraald.',
         ),
-        'Home': (
-            'Zurück nach Kakariko?',
-            '¿Volver a Kakariko?',
-            'Tornare a Calbarico?',
-            'Retourner à Cocorico ?',
+        'Congratulations': (
+            'Glückwunsch, du hast die Quest abgeschlossen!',
+            '¡Enhorabuena, has completado la misión!',
+            'Congratulazioni, hai completato la missione!',
+            'Félicitations, tu as terminé la quête !',
         ),
-        '0001': (
-            'Ja.',
-            'Sí.',
-            'Sì.',
-            'Oui.',
-        ),
-        '0002': (
-            'Hierbleiben.',
-            'Quedarme aquí.',
-            'Resta qui.',
-            'Rester ici.',
-        ),
+        '0001': ('Danke.', 'Gracias.', 'Grazie.', 'Merci.'),
     },
     'EventFlowMsg/LightTemple_GardenZeldaHint.msbt': {
         'SealHint': (

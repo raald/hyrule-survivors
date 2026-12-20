@@ -2,13 +2,14 @@
 import argparse
 import math
 from pathlib import Path
+import struct
 
 from carpenter_flags import LAB_SPIRIT, name_hash
 from character_dialogue import colored_text
 import character_talk as talk
 import cucco_flight
 import fortress_visit
-import fairy_waystone
+import prop_check
 from light_temple_echo import FLAG_DONOR, Graph
 import neighborhood
 import pedestal_quest
@@ -41,6 +42,8 @@ RACE_JOINED = RACE_BIRD + 'Joined'
 SEAT_CHECKED = ACTOR + '_BoostQueued'
 TRANSIENT_FLAGS = (HELD, BOUND, BARREL_LOCK, JOINED, ON_EPONA, DUNE_BOUND, SEAT_CHECKED)
 CUCCO = 'Animal_Cucco'
+CUCCI_MODEL = 'Cucci_Gold'
+CUCCI_FILE = f'Model/{CUCCO}.{CUCCI_MODEL}.bfres.zs'
 DOG = 'Animal_Dog_Base'
 DOG_FOLLOW = 'Animal_Dog_Follow.actionseq.root'
 DOG_MOVE = '_LocalModule_9aad75d7270f.module'
@@ -451,36 +454,14 @@ def compile_check(prop, event, cards, configure, destination):
 
 
 def check_prop(name, source, source_scene, source_hash, radius, tables, resource, raw, api, *, shape_name=None):
-    byml, fmt = api.byml, api.fmt
-    donor, = [a for a in byml.loads(raw(source_scene))['Actors'] if a['Hash'] == source_hash]
+    donor, = [a for a in api.byml.loads(raw(source_scene))['Actors'] if a['Hash'] == source_hash]
     if donor['Gyaml'] != source:
         raise ValueError(f'Unexpected model donor for {name}')
     shape_name = shape_name or source + '__Physical'
     output, report = api.static_props.make(name, source, shape_name, tables, resource, raw, api)
     pack_path = f'Pack/Actor/{name}.pack.zs'
-    pack = api.zstool.Sarc(output[pack_path])
-    files = {path: pack.read(path) for path in pack.names()}
-    actor_path = fmt.actor_path(name)
-    actor = byml.loads(files[actor_path])
-    client_path = f'Attention/ClientParam/{name}_Check.game__attention__ClientParam.bgyml'
-    talk.bind_actor(name, files, actor, resource, raw, api, check=True)
-    stock_client = files[client_path]
-    client = byml.loads(stock_client)
-    for probe in client['CheckList']:
-        fan = probe['CheckTypeAreaFan']
-        fan['AttentionFanRadius'] = min(fan['AttentionFanRadius'], radius)
-    files[client_path] = byml.dumps(client)
-    resource.need(client_path, resource.get(client_path) + len(files[client_path]) - len(stock_client))
-    common = api.zstool.Sarc(raw('Pack/AI.Global.Product.111.pack.zs'))
-    prompt = (talk.ASSETS / f'{name}.root.ainb').read_bytes()
-    binary = fairy_waystone.near_check_root(prompt, common, radius, hide_when=BARREL_LOCK if name == BARREL else None,
-                                           rearm_on_exit=name == BARREL)
-    fairy_waystone.bind_root(name, files, actor['Components'], resource, api, binary=binary)
-    files[actor_path] = byml.dumps(actor)
-    resource.need(actor_path, len(files[actor_path]) + 8192)
-    binary = api.zsmod.sarc_pack(files, like=output[pack_path])
-    resource.need(pack_path, len(binary) + 65536)
-    shape = byml.loads(files[api.paths(name)['shape']])['AutoCalc']
+    binary, shape = prop_check.bind_check(name, output[pack_path], radius, resource, raw, api,
+                                         hide_when=BARREL_LOCK if name == BARREL else None)
     return binary, dict(report, source_scene=source_scene, source_hash=source_hash), shape
 
 
@@ -556,6 +537,64 @@ def race_recall(brain, action, pack):
     return brain.select(wet, move, brain.select(close, brain.dummy(), delayed))
 
 
+def golden_combs(raw):
+    """Sample the middle of the upper beak on just the two red UV islands."""
+    import bfres
+    from sheik_outfit_model import ShapeVertices
+    from stock_models import read_model
+
+    fres = bfres.Fres(read_model(raw, f'{CUCCO}.{CUCCO}.bfres'))
+    model = fres.model()
+    if model.name != CUCCO:
+        raise ValueError('Expected the original Cucco model')
+    # The crest shares its shape with the feet and the wattle with the
+    # eyes. Include the unweighted roots and all ten levels of detail.
+    for name, count in (('Body__Mt_Body_PBR', 667), ('Eye__Mt_Body_PBR', 466)):
+        shape, = (s for s in model.shapes if s.name == name)
+        vertices = ShapeVertices(model, shape)
+        vertex = fres.u64(shape.off + 0x10)
+        attrs = fres.u64(vertex + 8)
+        uv, = (a for a in range(attrs, attrs + 16 * fres.data[vertex + 0x4c], 16)
+               if fres.string(fres.u64(a)) == '_u0')
+        fmt, _, offset, buffer = struct.unpack_from('<4H', fres.data, uv + 8)
+        if (fmt, buffer) != (0x1201, 0) or model.material_names[shape.material] != 'Mt_Body_PBR':
+            raise ValueError(f'Unexpected Cucco texture coordinates on {name}')
+        start = fres.sections[1]['pos'] + fres.u32(vertex + 0x48) + offset
+        stride = fres.u32(fres.u64(vertex + 0x38))
+        changed = 0
+        for i in range(vertices.count):
+            at = start + i * stride
+            u, v = (n / 65535 for n in struct.unpack_from('<2H', fres.data, at))
+            if name.startswith('Body'):
+                if v <= .22 or vertices.get('_p0', i)[1] <= .60:
+                    continue
+                # The two sides of the crest are mirrored across the atlas.
+                du, dv = min(u, 1. - u) - .117, v - .284
+            else:
+                if v <= .19:
+                    continue
+                du, dv = u - .510, v - .261
+            # Retain variation across the surface and room for mip filtering.
+            struct.pack_into('<2H', fres.data, at, round((.471 + .24 * du) * 65535),
+                             round((.065 + .24 * dv) * 65535))
+            changed += 1
+        if changed != count:
+            raise ValueError(f'Unexpected Cucco comb layout on {name}')
+    fres.rename_model(CUCCI_MODEL)
+    return fres.build()
+
+
+def bind_cucci_model(name, files, components, resource, api):
+    original = components['ModelInfoRef'][1:]
+    private = api.paths(name)['model']
+    info = api.byml.loads(files[original])
+    if info['FmdbName'] != CUCCO or info['ModelProjectName'] != CUCCO:
+        raise ValueError('Expected the stock Cucco model binding')
+    files[private] = api.byml.dumps(dict(info, FmdbName=CUCCI_MODEL))
+    components['ModelInfoRef'] = '?' + private
+    resource.need(private, max(resource.get(original), len(files[private])) + 8192)
+
+
 def prepare_dune_bird(maps, tables, resource, raw, api, *, name=DUNE_BIRD):
     """Wait in place with normal pickup. Keep rental and passenger state separate."""
     fmt, byml = api.fmt, api.byml
@@ -590,6 +629,7 @@ def prepare_dune_bird(maps, tables, resource, raw, api, *, name=DUNE_BIRD):
     files[path] = byml.dumps(bsa)
     actor = byml.loads(files[fmt.actor_path(CUCCO)])
     actor['Components']['BSARef'] = '?' + path
+    bind_cucci_model(name, files, actor['Components'], resource, api)
     files[fmt.actor_path(name)] = byml.dumps(actor)
     for path in files.keys() - set(pack.names()):
         resource.need(path, len(files[path]) + 65536)
@@ -699,6 +739,9 @@ def add(edition, village, config, field, kakariko, shared, resource, raw, scene_
     bsa.update(BrainAinPath=work(BRAIN), SchedulerParamPath=fmt.work(scheduler_path),
                ActionSlotMainAin=work(ACTOR + '.action.root'))
     components['BSARef'] = '?' + put(CUCCO_BSA.replace(CUCCO, ACTOR), byml.dumps(bsa), CUCCO_BSA)
+    maps[CUCCI_FILE] = golden_combs(raw)
+    resource.need(CUCCI_FILE, max(resource.get(f'Model/{CUCCO}.{CUCCO}.bfres.zs'), len(maps[CUCCI_FILE])) + 65536)
+    bind_cucci_model(ACTOR, files, components, resource, api)
     put(fmt.actor_path(ACTOR), byml.dumps(actor), fmt.actor_path(CUCCO))
     maps[PACK] = api.zsmod.sarc_pack(files, like=stock)
     resource.need(PACK, len(maps[PACK]) + max(resource.get(stock_pack) - len(stock), 65536))
@@ -716,7 +759,7 @@ def add(edition, village, config, field, kakariko, shared, resource, raw, scene_
         base, = [row for row in rows if row['__RowId'] == CUCCO]
         private_row = dict(base, __RowId=ACTOR)
         if path == fmt.ACTORINFO:
-            private_row.update(CalcRadius=FIELD_ROAM_M, DisplayRadius=FIELD_ROAM_M,
+            private_row.update(FmdbName=CUCCI_MODEL, CalcRadius=FIELD_ROAM_M, DisplayRadius=FIELD_ROAM_M,
                                LoadRadius=FIELD_ROAM_M + base['LoadRadius'] - base['DisplayRadius'])
             heap = base['InstanceHeapSize']
             private_row['InstanceHeapSize'] = type(heap)(heap + 8192)
@@ -795,7 +838,7 @@ def add(edition, village, config, field, kakariko, shared, resource, raw, scene_
                                                collision_bottom_y=sign_position[1] + sign_scale[1] * shape_min),
                                      jump=dict(height_multiplier=cucco_flight.JUMP_MULTIPLIER, extra_height_m=cucco_flight.EXTRA_HEIGHT_M,
                                                action='Jump'),
-                                     source_actor=neighborhood.CUCCO, model_actor=CUCCO, source_pack=stock_pack,
+                                     source_actor=neighborhood.CUCCO, model_actor=CUCCO, model_file=CUCCI_FILE, source_pack=stock_pack,
                                      source_scene=source_scene, source_hash=neighborhood.CUCCO_DONOR,
                                      collision_shape=neighborhood.CUCCO_SHAPE, follow_donor=DOG_FOLLOW)
 

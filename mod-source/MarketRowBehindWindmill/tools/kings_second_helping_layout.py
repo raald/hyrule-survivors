@@ -145,7 +145,7 @@ def install_cast(maps, tables, resource, raw, api, radii):
                        collision_bounds=court.GANON_BODY, tight_talk=True, talk_radius_scale=TALK_SCALE)
 
     prepare_pose_actor(DINNER_POSE, STANDING_AS, [{'ModelProjectName': STANDING_PROJECT}], 0.,
-                       maps, tables, resource, raw, api, collision_bounds=standing_collision())
+                       maps, tables, resource, raw, api, collision_bounds=standing_collision(), voiced=True)
     maps.update(hall.door_pack(q.actor('Ganondorf'), tables, resource, raw, api, radii,
                                invisible=True, talk_area=DINNER_TALK_AREA))
 

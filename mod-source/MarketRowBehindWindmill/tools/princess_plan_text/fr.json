@@ -445,12 +445,15 @@
     "Castle": "Te réveiller dans la peau de Zelda le jour 2 ? L’histoire du château recommencera.",
     "Sea": "Revoir le réveil de Link en mer ?\nZelda t’expliquera le Chant du Temps.\nLe plan de la princesse reprend à zéro.",
     "Hint": "La porte derrière le moulin mérite peut-être un coup d’œil.",
-    "Busy": "Termine d’abord la course aux lanternes.",
+    "Busy": "Termine d’abord Rug'n'Soar.",
     "0001": "Reprendre au temple de la Lumière.",
     "0002": "Reprendre au château d’Hyrule.",
     "0003": "Le réveil de Link.",
     "0004": "Annuler",
-    "0005": "Recommencer"
+    "0005": "Recommencer",
+    "Rematch": "Rejouer le combat final ?",
+    "0006": "Oui.",
+    "0007": "Non."
   },
   "Plan.RiverVictory": {
     "Cleansed1": "Une fontaine purifiée.",

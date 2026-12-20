@@ -24,6 +24,12 @@ def build(output):
         scripts.mkdir(parents=True)
         stage_source(scripts)
         stage_ainb(scripts, work)
+        # Only the script ZIP needs the Windows launchers and their shared setup UI.
+        for name in ('install-win-longshot.ps1', 'longshot-setup-ui.ps1'):
+            shutil.copyfile(SOURCE / name, scripts / name)
+        for name in ('Install for Longshot.cmd', 'Install for Emulators.cmd'):
+            (payload / name).write_text((SOURCE / name).read_text(encoding='ascii'),
+                                        encoding='ascii', newline='\r\n')
         shutil.copyfile(SOURCE / 'README-win.md', payload / 'README.md')
 
         archive = work / output.name

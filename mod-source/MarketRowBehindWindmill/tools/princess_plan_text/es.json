@@ -445,12 +445,15 @@
     "Castle": "¿Despertar como Zelda el día 2? La historia del castillo volverá a empezar.",
     "Sea": "¿Revivir el despertar de Link en el mar?\nZelda te explicará la Canción del Tiempo.\nSe reiniciará El plan de la princesa.",
     "Hint": "Quizá valga la pena investigar la puerta que hay detrás del molino.",
-    "Busy": "Termina primero la carrera de faroles.",
+    "Busy": "Termina primero Rug'n'Soar.",
     "0001": "Reiniciar Templo de la Luz.",
     "0002": "Reiniciar Castillo de Hyrule.",
     "0003": "El despertar de Link.",
     "0004": "Cancelar",
-    "0005": "Reiniciar"
+    "0005": "Reiniciar",
+    "Rematch": "¿Repetir la batalla final?",
+    "0006": "Sí.",
+    "0007": "No."
   },
   "Plan.RiverVictory": {
     "Cleansed1": "Una fuente purificada.",

@@ -981,7 +981,8 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                           + ((heroes_call.TEMPLE_CLEARED, None), (heroes_call.FINISHED_ONCE, None),
                              (mansion_garden.zelda.outfit_state.TRY_ZELDA, shadow_ferry.DEPARTURE_FLAG),
                              (mansion_garden.zelda.outfit_state.PLAY_ZELDA, None), (mansion_garden.sages.UNCOVERED, None),
-                             (mansion_garden.zelda.outfit_state.COMPANIONS, None), (heroes_call.TRAVEL_HINT_PENDING, None)))
+                             (mansion_garden.zelda.outfit_state.COMPANIONS, None), (heroes_call.TRAVEL_HINT_PENDING, None),
+                             (flooded_wasteland.sea_crossings.CARPETS_OPEN, None)))
     files.update({FLOW: (talk.ASSETS / flow.ASSET).read_bytes(), flags.PATH: game_data,
                   construction.ON_LOAD: (talk.ASSETS / flow.ARRIVAL_SEQUENCE).read_bytes(),
                   prototype.POUCH_ACTOR_INFO: registry})

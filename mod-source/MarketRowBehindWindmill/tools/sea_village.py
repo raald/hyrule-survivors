@@ -228,19 +228,10 @@ def add(config, drummer, scene, dynamic, ground, maps, tables, resource, raw, sc
         seats.append(stone(cx + distance * math.sin(angle), cz + distance * math.cos(angle),
                            angle + math.pi + rng.uniform(-.31, .31), rng.uniform(.5, .6), rng.uniform(.36, .44)))
 
-    # At the lake exit soften the bare sand beneath the front row of
-    # trees, with a much smaller version of the same low planting.
-    undergrowth = []
-    trunks = [a['Translate'] for a in scene['Actors'] if a['Gyaml'] in (routes.FIELD_TREE, routes.LAKE_TREE)]
-    for tx, _, tz in trunks:
-        if tz > 240. or abs(tx - routes.VISTAS[routes.BRIDGE][0]) < 5.:
-            continue
-        x, z = tx + rng.uniform(-1., 1.), tz - rng.uniform(1.1, 2.4)
-        if ground(x, z) > level + .3:
-            foliage(x, z, rng.uniform(.46, .74))
-            undergrowth.append([x, z])
-    # Add the shelf last to keep the pots, seats, plants and lakeside
-    # undergrowth independent of the additional houses.
+    # Retain the exact shelf planting and roof ballast after retiring the
+    # 36 lakeside fern clusters (eight random samples per cluster).
+    for _ in range(36 * 8):
+        rng.random()
     sx, sz = cx + SHELF_OFFSET[0], cz + SHELF_OFFSET[1]
     for name, layout in SHELF_HOUSES.items():
         shelter(name, (sx, sz), layout)
@@ -261,4 +252,4 @@ def add(config, drummer, scene, dynamic, ground, maps, tables, resource, raw, sc
     torches = mark_channel(config['village_torches_xz'], dynamic, ground, ids, raw, scene_path, api)
     return dict(center_xz=center, shelf_xz=[sx, sz], shelf_seats=bench, treasure=treasure,
                 torches=torches, sources=sources, houses=houses, table=table, seats=seats, drums=drums,
-                lights=lights, shore_clumps=undergrowth, counts=dict(counts))
+                lights=lights, counts=dict(counts))

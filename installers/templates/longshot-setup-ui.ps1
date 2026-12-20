@@ -1,4 +1,4 @@
-# The interactive Longshot 4 setup only. The older install-win.ps1 does not use this file.
+# Interactive Windows setup for the Python package.
 
 $script:SetupExtractionMinutes = 5
 $script:SetupBuildMinutes = 5
@@ -181,7 +181,7 @@ function Find-RomfsFolder {
                 'System/Resource/ResourceSizeTable.Product.111.Nin_Ounce_NVN2.rsizetable.zs')) {
                 if (!(Test-Path -LiteralPath (Join-Path $folder $rel) -PathType Leaf)) { $rel }
             }
-            foreach ($name in @('WarpEvent', 'Dm_SY_Ocarina')) {
+            foreach ($name in @('WarpEvent', 'Dm_SY_Ocarina', 'Dm_SY_GetInEvent')) {
                 $eventFile = Join-Path $folder "Event/EventFlow/$name.bfevfl"
                 if (!(Test-Path -LiteralPath $eventFile -PathType Leaf) -and
                     !(Test-Path -LiteralPath "$eventFile.zs" -PathType Leaf)) { $name }
@@ -235,6 +235,24 @@ function Get-SourceFromPath {
             if (!$image) { $image = Find-GameImage @($item.FullName) -AnyName }
             if ($image) { return @('--nup', $image) }
         }
+    }
+}
+
+function Read-EmulatorSource {
+    param([string]$Start)
+    Write-SetupSection 'Choose your extracted RomFS'
+    Write-Host 'In most emulators, right-click the game and choose Dump RomFS or Extract RomFS.'
+    Write-Host 'Save the files to a folder, then select the extracted romfs folder here.'
+    while ($true) {
+        $path = ([string](Read-Host 'Press Enter to browse, paste a folder path, or type Q to quit')).Trim()
+        if ($path -eq 'q') { return }
+        if (!$path) {
+            $path = Select-SetupPath 'Choose the extracted romfs folder' $Start
+            if (!$path) { return }
+        }
+        $romfs = Find-RomfsFolder $path
+        if ($romfs) { return @('--romfs', $romfs) }
+        Write-Host 'Could not find a complete RomFS. Select the folder containing Pack, RSDB and Event.' -ForegroundColor Yellow
     }
 }
 

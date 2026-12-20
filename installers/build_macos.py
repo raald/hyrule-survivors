@@ -35,8 +35,9 @@ def stage_runtime(resources, arch):
     library = resources / 'python' / 'lib' / 'python3.13'
     # Setup runs its bundled interpreter directly and never activates a virtual environment.
     (library / 'venv/scripts/common/Activate.ps1').unlink(missing_ok=True)
+    platforms = (wheel_platform, 'macosx_10_9_x86_64') if arch == 'x86_64' else (wheel_platform,)
     install_wheels(resources / 'requirements.txt', library / 'site-packages',
-                   abi=PYTHON_ABI, platforms=(wheel_platform,))
+                   abi=PYTHON_ABI, platforms=platforms)
 
 
 def write_plist(contents, arch):
@@ -46,8 +47,8 @@ def write_plist(contents, arch):
             'CFBundleIdentifier': 'io.github.raald.hylian-survivors-setup',
             'CFBundleName': 'Hylian Survivors Setup',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': '4.0.1',
-            'CFBundleVersion': '4.0.1',
+            'CFBundleShortVersionString': '4.2.0',
+            'CFBundleVersion': '4.2.0',
             'LSMinimumSystemVersion': MACOS_MINIMUM,
             'LSArchitecturePriority': [arch],
             'NSHighResolutionCapable': True,

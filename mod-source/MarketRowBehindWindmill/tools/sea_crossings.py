@@ -2,6 +2,7 @@
 from functools import lru_cache, partial
 import math
 from pathlib import Path
+import random
 import struct
 
 import character_talk as talk
@@ -15,6 +16,16 @@ import waystone_travel as travel
 
 RING = 'MirageSea_ToDunes'
 BEACH = 'DesertProvince_ToMirageSea'
+PASS = 'DesertProvince_ToWasteland'
+PASS_START = 'FromDesertProvince'
+CARPETS_OPEN = 'DesertProvince_CarpetsUnlocked'
+CARPET_START = 'FromMirageDesert'
+TO_PROVINCE = 'MirageDesert_ReturnCarpet'
+TO_DESERT = 'DesertProvince_PassCarpet'
+CARPETS = (TO_PROVINCE, TO_DESERT)
+CARPET_SCALES = {TO_PROVINCE: .4, TO_DESERT: 1.}
+WASTELANDS = ('HountedWasteland_Child', 'HountedWasteland_Adult')
+PROVINCE_ROUTES = (BEACH, PASS)
 # Keep the shipped event key so existing installs replace this flow in place.
 BRIDGE = 'MirageSea_ToGerudoValley'
 LAKE_START = 'FromMirageSea'
@@ -25,18 +36,23 @@ RIDGE = 'PalmRidge'
 # The sea routes use dry sand above the water plane, away from Lantern Run.
 # (sensor base, extents, run target) in world metres.
 PASSAGES = {
-    RING: ([17.6, 108., -181.], [4.1, 12., 2.8], [15., 109.63, -190.]),
-    BEACH: ([353., 95., -26.], [2.4, 6., 3.8], [361., 96.95, -26.]),
+    # Start just in front of the second opening and overlap the outer
+    # wall. A player approaching from either flank also meets the sensor.
+    RING: ([11.5, 107., -182.], [6.5, 16., 7.], [9., 114., -181.]),
+    BEACH: ([364., 92., -26.], [13.5, 12., 4.5], [361., 96.95, -26.]),
     BRIDGE: ([-113.2, 108., 216.], [3.4, 13., 2.8], [-112.75, 110., 220.5]),
+    # The gap between the two tall outcrops in the far corner. Overlap
+    # both outer walls so there is no way around the trigger at the rim.
+    PASS: ([-357., 86., -357.], [25., 27., 25.], [-373., 93.13, -373.]),
 }
 # Beyond the northern crest and the southern saddle, respectively.
 VISTAS = {RING: (-79., -311.), BRIDGE: (-109.8, 250.)}
 # The second opening on each trail is the crossing. Beyond it, shorten
-# both the spacing and the scale. Follow the ridges above the sand.
+# both the spacing and the scale. Bend left through the dry hollow.
 TRAILS = {
-    RING: ((25.5, -169.), (16.5, -183.), (12., -201.), (7., -218.), (-1., -233.),
-           (-10., -248.), (-19., -263.), (-29., -277.), (-40., -289.), (-51., -299.),
-           (-60., -305.), (-67., -308.), (-73., -309.5)),
+    RING: ((25.5, -169.), (13., -179.), (6., -196.), (0., -213.), (-6.5, -229.),
+           (-13., -243.), (-24., -256.), (-37., -267.), (-49., -277.), (-62., -285.),
+           (-71., -293.), (-75., -300.), (-77., -305.)),
     BEACH: ((340., -26.), (356., -26.), (370., -26.), (382., -28.), (392., -31.),
             (400., -35.), (407., -39.), (413., -43.), (418., -47.)),
 }
@@ -56,7 +72,7 @@ ISLET = 'MirageSea_HookIslet'
 ISLET_BASE = 'MirageSea_HookIsletBase'
 # Only the exposed landing needs the longer sightline. Keep physics
 # activation unchanged and stream the rock before it comes into view.
-ISLET_RADII = dict(HOOK_RADII, display=HOOK_RADII['display'] * 1.5, load=HOOK_RADII['load'] * 1.5)
+ISLET_RADII = dict(HOOK_RADII, display=420., load=540.)
 # Two crossings, with a walk over the western palm ridge between them.
 # Both ends of the long crossing are dry. Measure the seven intervals
 # on the centre line before adding the alternating sideways offset.
@@ -74,16 +90,28 @@ FLOCK = 'EnvironmentalAnimal_Bird_Swarm_Water'
 FLOCK_HASH = 18318738326855244943
 # Both circles fit inside the cove even at their farthest resting points.
 RESTS = ((2., -140., 5.5), (-7., -133., 5.5))
-PLINTH = 'MirageSea_ShadowPlinth'
+PLINTH = terrace.SHADOW
 PILLAR = 'MirageSea_DistantPillar'
+SHORE_ROCK = 'Land_DesertColossus_Rock_A_01'
+TRAIL_ROCK = 'MirageSea_TrailRock'
+MESA = 'DesertProvince_Mesa'
+FORTRESS = 'DesertProvince_FortressBackdrop'
+POINT_PATH = 'System/GameGraphics/LocationalLightPointSetting/{}.game__gfx__LocationalLightPointSetting.bgyml'
+FORTRESS_LIGHT = POINT_PATH.format(FORTRESS)
+MOUNTAIN = 'MirageSea_FarMountain'
+TRAIL_ROCK_SCALE = .1
+BACKGROUND = 'Land_GerudoValley_Background_F_01'
 SCENERY = {
-    PLINTH: ('ShadowTemple', 'Dynamic', 15559234777379318068, 'Land_ShadowTemple_Floor_C_02'),
+    PLINTH: terrace.SHADOW_SOURCE,
     PILLAR: terrace.DONORS[terrace.TOWER],
+    TRAIL_ROCK: ('HountedWasteland_Adult', 'Dynamic', 10809191797849258513, SHORE_ROCK),
+    FORTRESS: ('HountedWasteland_Adult', 'Static', 2008683064666520724, 'Land_Desert_GerudoWall_A_01'),
+    MESA: ('HountedWasteland_Adult', 'Dynamic', 11841817769268444115, 'Land_GerudoValley_Landscape_Cliff_I_04'),
+    MOUNTAIN: (travel.ADULT, 'Dynamic', 2360555775373883650, 'Land_HrlField_MiddleMountain_A_01'),
 }
 # HyruleField_05 in SignboardWood is the right-pointing "Lake Hylia" post.
 SIGNS = {RING: FINGERPOST, BRIDGE: 'MirageSea_LakeSign', BEACH: 'DesertProvince_SeaSign'}
-GUIDE = (travel.ADULT, 'Static', 3734365673621498795, 'Obj_GuidePost_A_01',
-         'Obj_Kokiri_GuidePost_A_01__Stick_Bottom_01')
+GUIDE = lake_cliff_bridge.GUIDE
 DONORS = {
     **dict.fromkeys(SIGNS.values(), GUIDE),
     POST: ('DeathMountainCrater_Adult', 'Dynamic', 2768125135360870370, 'Obj_HookShotTarget_A_03',
@@ -100,6 +128,7 @@ LAKE_TREE = 'MirageSea_LakeTree'
 FIELD_TREE = 'MirageSea_FieldTree'
 ROCK = 'MirageSea_BankRock'
 GRASS = 'MirageSea_BankGrass'
+TUFT = 'MirageSea_BankTuft'
 FOLIAGE_RADII = dict(calc=70., display=120., load=155.)
 # Use only the models at this distance. In particular the grass should
 # have no cutting, item drops or collision outside the playable boundary.
@@ -107,19 +136,32 @@ BANK = {
     LAKE_TREE: (quest.CHILD_VALLEY, 'Dynamic', 16490084555116981141, 'Land_LakeHrl_Tree_B_01'),
     FIELD_TREE: (travel.ADULT, 'Dynamic', 8499228276936035094, 'Land_HrlField_Tree_A_01'),
     ROCK: (travel.ADULT, 'Dynamic', 9516798959278589788, 'Land_HrlField_Rock_C_04'),
-    GRASS: (travel.ADULT, 'Static', 1415353695595294309, 'Obj_Plant_Grass_A_01'),
+    GRASS: (travel.ADULT, 'Static', 3930871707125668826, 'Obj_Plant_Grass_A_04'),
+    TUFT: ('InsideJabuJabuBelly', 'Dynamic', 10684617772506796839, 'Land_InsideJabu_Jabu_Grass_B_05'),
 }
 
 
 def distant_model(name, source, tables, resource, raw, api):
-    """Keep these small silhouettes visible across the entire approach."""
+    """Keep the landmarks in view without the donors' baked collision or short draw range."""
+    background = None
+    radii = dict(calc=800., display=900., load=950.)
+    if name in (MESA, TRAIL_ROCK, MOUNTAIN, FORTRESS):
+        # Borrow the skyline's range, but keep the same independent actors
+        # as the arches. The passive backdrop uses single pre-actor rendering.
+        background = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == BACKGROUND)
+        radii = dict(calc=3000., display=background['DisplayRadius'], load=background['LoadRadius'])
     assets, info = api.static_props.make(name, source, None, tables, resource, raw, api,
-                                         radii=dict(calc=800., display=900., load=950.), instance_headroom=131072)
-    keep_visible(name, assets, resource, raw, api, 6.25 if name == PILLAR else 2.)
+                                         radii=radii, instance_headroom=131072)
+    if background:
+        model = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == name)
+        # The 10% trail copies must keep the same range as full-sized rocks.
+        model['ApplyScaleType'] = 'Ignore'
+    radius_scale = {PILLAR: 6.25, TRAIL_ROCK: 1. / TRAIL_ROCK_SCALE}.get(name, 2.)
+    keep_visible(name, assets, resource, raw, api, radius_scale, background=background)
     return assets, info
 
 
-def keep_visible(name, assets, resource, raw, api, scale):
+def keep_visible(name, assets, resource, raw, api, scale, *, background=None):
     # Large actor-table radii alone still let the engine skip small scaled
     # meshes. Use the game's explicit no-skip enum for the landmarks and crossing.
     player = api.zstool.Sarc(raw('Pack/Actor/Player_Base.pack.zs'))
@@ -133,11 +175,18 @@ def keep_visible(name, assets, resource, raw, api, scale):
     files = {k: base.read(k) for k in base.names()}
     key = api.fmt.actor_path(name)
     actor = api.byml.loads(files[key])
+    if background:
+        source = background['__RowId']
+        pack = api.zstool.Sarc(raw(f'Pack/Actor/{source}.pack.zs'))
+        components = api.byml.loads(pack.read(api.fmt.actor_path(source)))['Components']
+        actor['Components']['GameLifeConditionRef'] = components['GameLifeConditionRef']
     private = f'Component/LODParam/{name}.engine__component__LODParam.bgyml'
     actor['Components']['LODRef'] = '?' + private
     files[private] = api.byml.dumps(lod)
     files[key] = api.byml.dumps(actor)
     assets[path] = api.zsmod.sarc_pack(files, like=assets[path])
+    if background:
+        resource.need(key, resource.get(key) + len(files[key]) - len(base.read(key)))
     resource.need(private, len(files[private]) + 8192)
     resource.need(path, len(assets[path]) + 65536)
 
@@ -169,12 +218,142 @@ def miniature(put, ground, models, api):
         put(RING, PILLAR, pos, turn, scale)
 
 
+def rock_rotation(piece, api, reverse=False):
+    # Turn around world Y after tilting the stone, preserving its lean.
+    pitch, roll = map(math.radians, piece['tilt_xz_deg'])
+    yaw = math.radians(piece['yaw_deg']) + (math.pi if reverse else 0.)
+    return api.matrix_euler(api.matmul(api.euler_matrix([0., yaw, 0.]), api.euler_matrix([pitch, 0., roll])))
+
+
+def fortress_shelf(dunes, fortress, ids, api):
+    from lake_details import place
+
+    # The gate's lowest vertices hang below the visible wall. Raise the
+    # crown to the sill and put its centre 12 m behind the facade.
+    foot = api.local_offset(fortress['position'], fortress['rotation'], [-6., -13.75, -12.])
+    turn = rock_rotation(dict(yaw_deg=216., tilt_xz_deg=[0., -1.5]), api)
+    return place(dunes, MESA, FORTRESS + '/Shelf', foot, turn, [31., 2.4, 12.5], *ids, api)
+
+
+def fortress_light(fortress, settings, maps, resource, raw, api):
+    """Light the gate recess and the shelf with one broad, flickering torch."""
+    import flooded_wasteland as sea
+    from lake_details import place_points, point_template
+    from mansion_garden import outdoor_light_base
+
+    source = POINT_PATH.format('26030215_MWXLWEDB')
+    torch = api.byml.loads(raw(source))
+    torch.update(Name=FORTRESS, Intensity=720., SourceRadius=5., SourceAttenuationDistance=48.)
+    # Local +Z faces the pass. Keep the emitter inside the throat of the
+    # arch, above the rock, so light also catches the approach-facing wall.
+    position = api.local_offset(fortress['position'], fortress['rotation'], [0., 5., 8.])
+    group = dict(setting=FORTRESS_LIGHT, lights=[dict(name=FORTRESS, position=position)])
+    scene = outdoor_light_base(maps, api)
+    place_points(scene, [group], point_template(raw, api), raw, api)
+    path = api.LIGHT_SCENE.format(sea.NOWHERE)
+    for key, data in ((FORTRESS_LIGHT, torch), (path, scene)):
+        maps[key] = api.byml.dumps(data)
+        resource.need(key, len(maps[key]) + 8192)
+    settings['LocationalLightScenePlacement'] = api.fmt.work(path)
+    return dict(group, scene=path, source=source)
+
+
+def trail_rocks(config, put, ground, api):
+    # Both approaches see the same group from opposite sides. Use the far
+    # lip of the sea valley where the stones clear the intervening sand.
+    for event, (cx, cz), sign in ((RING, config['sea_trail_xz'], 1.), (BEACH, config['desert_trail_xz'], -1.)):
+        for piece in config['trail_cluster']:
+            dx, dz = piece['offset_xz']
+            x, z = cx + sign * dx, cz + sign * dz
+            pos = [x, ground(x, z) + piece['above_sand_m'], z]
+            put(event, TRAIL_ROCK, pos, rock_rotation(piece, api, reverse=event == BEACH), [TRAIL_ROCK_SCALE] * 3)
+
+
+def grass_patch(stand, ground, level, rng, event, x, z, size, count):
+    # Only the skiff mixes the two colours on land. Thin out the green
+    # patches so the reef can reuse the displaced tufts' placement budget.
+    if event == BRIDGE:
+        count = 1 + int(count > 1 and rng.random() < .28)
+        first = GRASS
+    else:
+        first = rng.choice((GRASS, TUFT))
+    for i in range(count):
+        angle = rng.uniform(0., math.tau)
+        reach = 0. if not i else rng.uniform(.45, 1.35) * size
+        px, pz = x + reach * math.cos(angle), z + reach * math.sin(angle)
+        if ground(px, pz) < level + .14:
+            continue
+        actor = first if i == 0 or event == BRIDGE else (TUFT if first == GRASS else GRASS)
+        width = size * rng.uniform(.88, 1.12) if not i else size * rng.uniform(.54, .87)
+        height = width * rng.uniform(1.4, 1.9) if event == BRIDGE else width * rng.uniform(1.05, 1.45)
+        stand(event, actor, px, pz, rng.uniform(-math.pi, math.pi), [width, height, width], .028 * width)
+
+
+def reef_grass(reef, scene, ids, ground, level, model, api):
+    """Seat small fans and occasional large plumes beside existing lamp plants."""
+    from lake_details import place
+
+    rng = random.Random(783)
+    clumps = []
+    for i, (_, x, _, z, *_) in enumerate(reef):
+        if i % 3 == 2:
+            continue
+        width = rng.uniform(3.35, 4.65) if i % 9 == 0 else rng.uniform(.84, 2.45)
+        scale = [width, width * rng.uniform(1., 1.4), width]
+        turn = [0., rng.uniform(-math.pi, math.pi), 0.]
+        for _ in range(6):
+            angle = rng.uniform(0., math.tau)
+            distance = rng.uniform(1.25, 2.15) + .21 * width
+            u, w = x + distance * math.cos(angle), z + distance * math.sin(angle)
+            y = ground(u, w)
+            if y > level - 3. or any(math.dist((u, w), p['position'][::2]) < 1.5 for p in clumps):
+                continue
+            pos = api.static_props.fit(model, [u, w], y - .045 * width, turn, scale, api)
+            clumps.append(place(scene, TUFT, f'MirageSea/ReefGrass/{i}', pos, turn, scale, *ids, api))
+            break
+    return clumps
+
+
+def scattered_grass(seabed, legs, scene, ids, ground, model, api):
+    """Keep the village clearings and the front of each hook target open."""
+    from lake_details import place
+
+    def tuft(label, x, y, z, width, yaw):
+        scale = [width, 1.28 * width, width]
+        turn = [0., yaw, 0.]
+        pos = api.static_props.fit(model, [x, z], y - .045 * width, turn, scale, api)
+        return place(scene, TUFT, f'MirageSea/{label}', pos, turn, scale, *ids, api)
+
+    rng = random.Random(1279)
+    village = [tuft(f'VillageGrass/{i}', x, ground(x, z), z, rng.uniform(1.05, 2.45), rng.uniform(-math.pi, math.pi))
+               for i, (x, z) in enumerate(seabed)]
+    islands = []
+    # The landing box stays aligned to the world even when the rock and
+    # target turn independently. Use a different inner corner on each.
+    for leg, stop, dx, dz, width in (
+            (0, 1, 1.05, 1.16, 1.28), (1, 0, -1.20, 1.08, .95),
+            (1, 3, 1.12, -1.04, 1.42), (1, 5, -1.10, -1.17, 1.13)):
+        island = legs[leg]['stops'][stop]
+        slab = island['support']
+        x, _, z = slab['position']
+        islands.append(tuft(f'IsletGrass/{leg}/{stop}', x + dx, slab['bounds']['max'][1],
+                            z + dz, width, math.atan2(dx, dz)))
+    return village, islands
+
+
 def plant_banks(stand, ground, level):
     x, z = VISTAS[BRIDGE]
-    trunks = []
+    sites = []
+    patch = partial(grass_patch, stand, ground, level, random.Random(127), BRIDGE)
 
     def tree(actor, px, pz, yaw, scale, bury):
-        trunks.append((px, pz))
+        # Reserve even the thinned sites so the next row cannot fill them
+        # with another tree. Leave singles and occasional pairs at the rim.
+        sites.append((px, pz))
+        edge = math.hypot(max(0., x - px, px - x - GROVE_LENGTH), pz - z)
+        if edge > 15. + 4. * math.sin(yaw + px) or pz < z - 11. + 3. * math.cos(px):
+            patch(px, pz, .69 + .21 * math.cos(yaw + pz), 1 + int(math.sin(px + pz) > -.2))
+            return
         stand(BRIDGE, actor, px, pz, yaw, scale, bury)
 
     # Facing south, left is east (+X). Step the additional banks back
@@ -189,7 +368,13 @@ def plant_banks(stand, ground, level):
             if actor in (FIELD_TREE, LAKE_TREE):
                 tree(actor, px, pz, yaw, scale, bury)
             else:
-                stand(event, actor, px, pz, yaw, scale, bury)
+                # The cliff pieces have an open back. Face their textured
+                # +Z sides toward the arch path and the eastern slope.
+                facing = math.radians((173., 212., 144.)[i])
+                quarter = math.pi / 2
+                turn = yaw + round((facing - yaw) / quarter) * quarter
+                stand(event, actor, px, pz, turn, scale, bury)
+                patch(px + math.sin(yaw), pz - 1.6, .95 + .19 * math.cos(px), 2 + int(math.cos(pz) > 0.))
         plant_bank(plant, x, z)
 
     # Stagger the new rows from the near slopes around both ends of
@@ -204,11 +389,21 @@ def plant_banks(stand, ground, level):
             # The ridge hides trunks east of X -37 from the approach.
             if px > -37. or abs(dx) < 4.5 or math.hypot(edge, dz) > GUARD_RADIUS[BRIDGE] - 1.:
                 continue
-            if ground(px, pz) < level + .25 or any(math.hypot(px - a, pz - b) < 3.35 for a, b in trunks):
+            if ground(px, pz) < level + .25 or any(math.hypot(px - a, pz - b) < 3.35 for a, b in sites):
                 continue
             size = .51 + .095 * math.cos(phase * 1.5)
             tree(FIELD_TREE if (row + i) % 3 else LAKE_TREE, px, pz,
                  phase % math.tau, [size] * 3, size * 1.65)
+
+    # Looking towards the lake, the left bank slopes down to the east.
+    # Trace the dry folds, leaving stretches of bare sand between groups.
+    for px, pz, size, count in (
+            (-73., 229., .99, 3), (-68., 232., .88, 2), (-65., 226., .78, 3), (-61., 222., .59, 1),
+            (-58., 232., .96, 3), (-54., 226., .83, 3), (-51., 224., .65, 2), (-48., 219., .51, 1),
+            (-47., 233., .89, 3), (-44., 230., .82, 2), (-41., 225., .71, 2), (-39., 217., .44, 1),
+            (-39., 237., .83, 3), (-35., 230., .62, 2), (-33., 229., .49, 1), (-32., 221., .45, 1),
+            (-33., 244., .65, 2), (-28., 237., .53, 2), (-24., 230., .45, 1), (-21., 242., .38, 1)):
+        patch(px, pz, size, count)
 
 
 def plant_bank(stand, x, z):
@@ -231,10 +426,42 @@ def plant_bank(stand, x, z):
                                   (6.8, -3.), (11., -6.), (9., 2.), (5., 5.), (4.1, -.5))):
         scale = .42 + .08 * (i % 3)
         stand(BRIDGE, ROCK, x + dx, z + dz, i * .79, [scale] * 3, 2.8 * scale)
-        for j in range(4):
-            gx = x + dx + (j - 1.5) * .79
-            gz = z + dz - 1.75 - .52 * math.sin(i + j * 2.3)
-            stand(BRIDGE, GRASS, gx, gz, j + i * .32, [1.1, .84 + .12 * (j % 3), 1.1], .1)
+
+
+def carpet_messages(language, yes, no):
+    prompts = {
+        'en': ('Travel to Desert Province?', 'Travel to Mirage Desert?'),
+        'de': ('Zur Wüstenprovinz reisen?', 'Zur Gespensterwüste reisen?'),
+        'fr': ('Aller dans la province du désert ?', 'Aller au désert hanté ?'),
+        'es': ('¿Viajar a la provincia del desierto?', '¿Viajar al Desierto Encantado?'),
+        'it': ('Vuoi andare nella provincia del deserto?', 'Vuoi andare nel Deserto Infestato?'),
+    }
+    return {name: {'Travel': text, '0001': talk.choice_period(yes), '0002': talk.choice_period(no)}
+            for name, text in zip(CARPETS, prompts.get(language, prompts['en']), strict=True)}
+
+
+def era_trip(graph, areas, start, *, fade_out):
+    import flooded_wasteland as sea
+
+    def arrival(age, area):
+        return pond_round.change_scene(graph, 'Return' + age, area, start,
+                                       boot=talk.event_name(sea.ARRIVE), fade_out=fade_out)
+
+    return travel.select_era(graph, 'ReturnEra', arrival('Child', areas[0]), arrival('Adult', areas[1]))
+
+
+def carpet_trip(chart, *, event):
+    import flooded_wasteland as sea
+
+    cucco.anonymous(chart)
+    offer, = chart.events
+    graph = travel.EventGraph(chart)
+    if event == TO_PROVINCE:
+        trip = pond_round.change_scene(graph, 'BackToProvince', sea.NOWHERE, CARPET_START,
+                                       boot=talk.event_name(sea.ARRIVE))
+    else:
+        trip = era_trip(graph, WASTELANDS, PASS_START, fade_out=True)
+    pond_round.choice(offer, graph, {0: trip})
 
 
 def configure(chart, *, event):
@@ -244,16 +471,24 @@ def configure(chart, *, event):
 
     chart.events.clear()
     graph = travel.EventGraph(chart)
-    if event == BRIDGE:
-        def lake(age, area):
-            return pond_round.change_scene(graph, 'Return' + age, area, LAKE_START,
-                                           boot=talk.event_name(sea.ARRIVE), fade_out=False)
-        trip = travel.select_era(graph, 'ReturnEra', lake('Child', travel.CHILD),
-                                 lake('Adult', travel.ADULT))
+    if event == PASS:
+        from shelter_replay import ensure_flags
+        # Only the walk through the pass unlocks both stops. Commit the
+        # saved bit before the destination map evaluates actor presence.
+        trip = era_trip(graph, WASTELANDS, PASS_START, fade_out=False)
+        trip = ensure_flags(graph, 'OpenCarpets', {CARPETS_OPEN: True}, trip)
+    elif event == BRIDGE:
+        trip = era_trip(graph, (travel.CHILD, travel.ADULT), LAKE_START, fade_out=False)
     elif event == RING:
-        trip = sea.morning_trip(graph, 'ThroughRing', sea.NOWHERE, sea.DUNE_START)
+        # Only the finale sets dusk. Keep the current clock on foot.
+        trip = pond_round.change_scene(graph, 'ThroughRing', sea.NOWHERE, sea.DUNE_START,
+                                       boot=talk.event_name(sea.ARRIVE), fade_out=False)
     else:
         trip = sea.morning_trip(graph, 'ThroughPalms', sea.AREA, RIDGE)
+    if event not in PROVINCE_ROUTES:
+        # Keep the chosen destination when walking out during Rug'n'Soar.
+        clear = sky_course.flag(graph, 'CloseCourse', sky_course.ACTIVE, False, trip)
+        trip = sky_course.check(graph, 'LeavingDuringRace', sky_course.ACTIVE, pond_round.stop_round(graph, clear), trip)
     fade = graph.action('CrossFade', 'UISystemActor', 'EventEventFadeOut',
                         {'Color': 0, 'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Length': 1}, trip)
     # Fade during the stride. Never wait for pathfinding to finish on a
@@ -275,9 +510,6 @@ def compile_assets(romfs, destination):
                             configure=partial(configure, event=event))
         logic = sensors.map_logic(romfs, path)
         hit = sensors.threshold(logic, 'Approach')
-        if event != BEACH:
-            idle = logic.gate(logic.flag(sky_course.ACTIVE))[1]
-            hit = logic.gate(idle, hit)[0]
         request = logic.node('ActorLogicEventRequestActor', 'Crossing')
         fortress_visit.bind_bool(request, 'EventRequestTrigger', hit)
         logic.write(destination / Path(path).name)
@@ -364,13 +596,85 @@ def sand_height(raw):
     return ground
 
 
-def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, scene_path, api, ground):
+def carpet_stop(area, name, static, dynamic, x, y, z, yaw, api):
+    import flooded_wasteland as sea
+    from farore_well import identity
+    from lake_details import place
+
+    # The interactive floor needs its stock actor and post-sensor AI.
+    # Give Check a separate, unscaled target even while the deck moves.
+    ids = identity((static, dynamic))
+    label = area + '/' + name
+    turn = [0., yaw, 0.]
+    size = CARPET_SCALES[name]
+    deck = place(dynamic, sea.CARPET, label + '/Floor', [x, y, z], turn, [size] * 3, *ids, api)
+    stop = place(dynamic, name, label, [x, y + sky_course.DECK_LIFT * size, z], turn, [1.] * 3, *ids, api)
+    for actor in dynamic['Actors'][-2:]:
+        actor.pop('Bakeable')
+        actor['Presence'] = quest.presence(CARPETS_OPEN)
+    dynamic['Actors'][-1]['Name'] = name
+    return dict(stop, actor=name, floor=dict(deck, actor=sea.CARPET))
+
+
+def carpet_route(starts, template, maps, tables, resource, raw, scene_path, ground, api, dunes, dune_dynamic, roof):
+    """Keep both stock entrances and restart anchors. Share the pass landing with the carpet."""
+    import flooded_wasteland as sea
+    from farore_well import place_start
+    from pond_playarea import door_pack
+
+    for name in CARPETS:
+        half = 2.5 * CARPET_SCALES[name]
+        reach = half + .4
+        maps.update(door_pack(name, tables, resource, raw, api, dict(calc=80., display=120., load=150.),
+                              check=True, invisible=True, talk_area=((-reach, -1.25, -reach), (reach, 1.35, half + 1.1))))
+
+    # Northwest corner nearest the pass. Step off toward the plateau,
+    # clear of the rim torches and the carpet's Check radius.
+    x, z = -82.6, -77.3
+    yaw = math.pi / 3
+    # Raise the riding surface from 48 to 58 cm. The full-size floor
+    # already floats 70 cm above its origin, versus 28 cm at 40% scale.
+    size = CARPET_SCALES[TO_DESERT]
+    base = terrace.surface_y(roof, x, z) + .58 - sky_course.DECK_LIFT * size
+    stops = {sea.NOWHERE: carpet_stop(sea.NOWHERE, TO_DESERT, dunes, dune_dynamic, x, base, z, yaw, api)}
+    step_off = 2.5 * size + 1.5
+    x, z = x + step_off * math.sin(yaw), z + step_off * math.cos(yaw)
+    landing = place_start(starts[sea.NOWHERE], CARPET_START, sea.NOWHERE + '/' + CARPET_START,
+                          dunes, dune_dynamic, [x, terrace.surface_y(roof, x, z) + .09, z],
+                          [0., yaw, 0.], api, template=template)
+
+    # Left of the fortress approach, on the dry lip above the larger child
+    # restart area. Advance toward the gap, then turn partway to the gate.
+    x, z = 104., 55.
+    yaw = math.atan2(78.6 - x, 32.4 - z)
+    x, z = x + 1.5 * math.sin(yaw), z + 1.5 * math.cos(yaw)
+    position = [x, ground(x, z) + .09, z]
+    gate = math.atan2(120.6 - x, 56.3 - z)
+    turn = [0., yaw + .45 * math.remainder(gate - yaw, math.tau), 0.]
+    arrivals = {}
+    for area in WASTELANDS:
+        path = scene_path(area, 'Dynamic')
+        static = api.byml.loads(raw(scene_path(area, 'Static')))
+        dynamic = api.byml.loads(maps[path] if path in maps else raw(path))
+        arrivals[area] = place_start(starts[area], PASS_START, area + '/' + PASS_START, static, dynamic,
+                                     position, turn, api, template=template)
+        # Beside the arrival, on the dry bank above the child restart
+        # volume and just short of the diagonal reset line in both eras.
+        cx, cz = 101.55, 56.15
+        stops[area] = carpet_stop(area, TO_PROVINCE, static, dynamic, cx, ground(cx, cz), cz,
+                                  math.atan2(x - cx, z - cz), api)
+        maps[path] = api.byml.dumps(dynamic)
+    return arrivals, dict(unlock=CARPETS_OPEN, landing=landing, stops=stops)
+
+
+def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, scene_path, api, ground, config, roof):
     import flooded_wasteland as sea
     from farore_well import identity, place_start
     from fortress_visit import clone_placement
     from lake_details import place
     from pond_zora import add_presence
 
+    rocks = config['red_rocks']
     dry_paths = [scene_path(sea.NOWHERE, layer) for layer in ('Static', 'Dynamic')]
     dunes, dunes_dynamic = [api.byml.loads(maps[path]) for path in dry_paths]
     sources = {}
@@ -389,6 +693,10 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
                 radii = ISLET_RADII
             assets, info = api.static_props.make(actor, name, shape, tables, resource, raw, api,
                                                 radii=radii, instance_headroom=131072)
+            if actor == ISLET:
+                # The landing mesh is scaled down to 30%. Keep its range in world metres.
+                row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == actor)
+                row['ApplyScaleType'] = 'Ignore'
             if crossing:
                 keep_visible(actor, assets, resource, raw, api, 4. if actor in (ISLET, ISLET_BASE) else 2.)
             maps.update(assets)
@@ -403,8 +711,12 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
             # Keep the skyline at long range. Only the ground cover needs local updates.
             assets, info = api.static_props.make(
                 actor, name, None, tables, resource, raw, api,
-                radii=FOLIAGE_RADII if actor == GRASS else terrace.RADII,
-                instance_headroom=65536 if actor == GRASS else 131072)
+                radii=FOLIAGE_RADII if actor in (GRASS, TUFT) else terrace.RADII,
+                instance_headroom=65536 if actor in (GRASS, TUFT) else 131072)
+            if actor == TUFT:
+                # Large underwater copies use the same local range as small ones.
+                row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == actor)
+                row.update(ApplyScaleType='Ignore', CalcRadius=40., DisplayRadius=80., LoadRadius=105.)
         maps.update(assets)
         sources[actor] = dict(info, source_scene=path, source_hash=key)
     models = {row['__RowId']: row for row in tables[api.fmt.ACTORINFO]}
@@ -419,6 +731,8 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
     ax, az = ax - .12, az - 1.2
     lake_entry = place_start(starts[sea.AREA], FROM_LAKE, FROM_LAKE, shore, shore_dynamic,
                              [ax, ground(ax, az) + .09, az], [0., math.radians(160.), 0.], api, template=template)
+    arrivals, carpets = carpet_route(starts, template, maps, tables, resource, raw, scene_path, ground, api,
+                                    dunes, dunes_dynamic, roof)
     sea_ids = identity((shore, shore_dynamic))
     dune_ids = identity((dunes, dunes_dynamic))
     pieces, crossings = [], {}
@@ -494,19 +808,24 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
 
     guards = {}
     for event, (x, z) in VISTAS.items():
-        # Round the ends of the woodland guard and run its long sides
-        # along both banks. Keep the final approach inside the walkable area.
+        # Widen the woodland at the ends without bringing its near face
+        # forward into the lake exit. Follow the dry bank on the far side.
         radius = GUARD_RADIUS[event]
-        length = GROVE_LENGTH if event == BRIDGE else 0.
-        outline = [[x + offset + radius * math.cos(math.radians(degrees)),
-                    z + radius * math.sin(math.radians(degrees))]
-                   for offset, start in ((length, -90), (0., 90))
-                   for degrees in range(start, start + (181 if length else 180), 10)]
+        if event == BRIDGE:
+            outline = [[x + GROVE_LENGTH + (radius + 2.) * math.cos(math.radians(d)),
+                        z + radius * math.sin(math.radians(d))] for d in range(-90, 51, 10)]
+            outline.extend([[-55., 267.], [-65., 262.], [-74., 253.], [-82., 252.],
+                            [-91., 260.], [-103., 257.], [-120., 255.], [-136., 257.]])
+            outline.extend([[x + (radius + 2.) * math.cos(math.radians(d)),
+                             z + radius * math.sin(math.radians(d))] for d in range(170, 271, 10)])
+        else:
+            outline = [[x + radius * math.cos(math.radians(d)), z + radius * math.sin(math.radians(d))]
+                       for d in range(-90, 270, 10)]
         guards[event] = sea.sea_boundary(shore_dynamic, outline, *sea_ids, api, label=event)
 
     # Offset from each approach to the walker's left. The arrow follows
     # local +X and the readable face (+Z) looks across the path.
-    for event, x, z in ((RING, 22., -174.5), (BEACH, 338., -26.), (BRIDGE, -116., 188.)):
+    for event, x, z in ((RING, 20., -173.), (BEACH, 338., -26.), (BRIDGE, -116., 188.)):
         tx, _, tz = PASSAGES[event][0]
         dx, dz = tx - x, tz - z
         # The lake arrival is just before this sign, between two wide arches.
@@ -515,7 +834,7 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
               math.atan2(-dz, dx), [1.15] * 3, .11)
 
     for event, (pos, size, target) in PASSAGES.items():
-        scene, (used, srts) = (dunes, dune_ids) if event == BEACH else (shore, sea_ids)
+        scene, (used, srts) = (dunes, dune_ids) if event in PROVINCE_ROUTES else (shore, sea_ids)
         sensor = place(scene, 'Area', event + '/Approach', pos, [0.] * 3, size, used, srts, api)
         scene['Actors'][-1].pop('Bakeable')
         request = place(scene, 'EventRequestActor', event + '/Crossing', pos, [0.] * 3, [1.] * 3, used, srts, api)
@@ -524,8 +843,43 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
         add_presence(scene, LOGIC[event], [('Approach', sensor), ('Crossing', request)], used, maps, resource, api)
         crossings[event] = dict(triggers={"Approach": sensor}, request=request, run_to=target, logic=LOGIC[event])
     plant_banks(stand, ground, level)
+    # A few tufts tucked up against the hull, fading to singles on the
+    # dry lip of the cove. Leave both bird landing circles undisturbed.
+    skiff_grass = partial(grass_patch, stand, ground, level, random.Random(401), RING)
+    for x, z, size, count in (
+            (16.9, -143.3, .56, 3), (18.8, -146.65, .42, 1), (15.7, -148.7, .72, 2),
+            (13.25, -151.6, .48, 1), (10.4, -150.3, .64, 3), (3.7, -153.8, .43, 1),
+            (-4.2, -148.7, .52, 2), (-10.65, -146.6, .34, 1)):
+        skiff_grass(x, z, size, count)
+    plumes = reef_grass(config['reef'], shore, sea_ids, ground, level, models[TUFT], api)
+    trail_rocks(rocks, put, ground, api)
+    # The player arrives facing -X, with -Z to their right. Keep the
+    # skyline separate from the shrinking landmarks on the return trail.
+    # Beyond both playable limits, looking back through the gap at the
+    # pass. Use the original distant wall model at its native scene scale.
+    fortress = place(dunes, FORTRESS, FORTRESS, [-449., 107., -494.],
+                     [0., math.radians(36.), 0.], [3.] * 3, *dune_ids, api)
+    shelf = fortress_shelf(dunes, fortress, dune_ids, api)
+    horizon = [place(dunes, MESA, f'{MESA}/{i}', rock['position'], rock_rotation(rock, api), rock['scale'],
+                     *dune_ids, api) for i, rock in enumerate(rocks['desert_horizon'])]
+    # The lake mesh has one inlet. Screen the two distant water edges
+    # with low, overlapping crests outside the sea, clear of the miniature.
+    wings = [place(shore, MESA, f'MirageSea/Horizon/{i}', rock['position'], rock_rotation(rock, api),
+                   rock['scale'], *sea_ids, api) for i, rock in enumerate(rocks['sea_horizon'])]
+    # Follow the east horizon down to the lake forest. Leave the west
+    # horizon beyond the boat village open to sea.
+    # Hyrule Field's middle-distance hills show their -Z side to the player.
+    mountains = [place(shore, MOUNTAIN, f'{MOUNTAIN}/{i}', rock['position'], rock_rotation(rock, api),
+                       rock['scale'], *sea_ids, api) for i, rock in enumerate(config['field_mountains'])]
     legs = hook_route(shore, sea_ids, ground, level, api)
+    village_grass, islet_grass = scattered_grass(config['village_grass_xz'], legs, shore, sea_ids,
+                                                 ground, models[TUFT], api)
     for path, scene in zip(dry_paths, (dunes, dunes_dynamic)):
         maps[path] = api.byml.dumps(scene)
-    return dict(passages=crossings, landmarks=pieces, guards=guards, sources=sources,
-                palms=palms, hook_route=legs, ridge_start=arrival, lake_entry=lake_entry, flocks=flocks)
+    report = dict(passages=crossings, wasteland_starts=arrivals, carpets=carpets, landmarks=pieces, reef_grass=plumes,
+                  village_grass=village_grass, islet_grass=islet_grass,
+                  fortress=fortress, fortress_shelf=shelf, desert_horizon=horizon, sea_horizon=wings,
+                  field_mountains=mountains,
+                  guards=guards, sources=sources,
+                  palms=palms, hook_route=legs, ridge_start=arrival, lake_entry=lake_entry, flocks=flocks)
+    return report

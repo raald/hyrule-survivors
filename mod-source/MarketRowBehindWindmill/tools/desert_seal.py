@@ -140,13 +140,23 @@ def compile_visibility(romfs, destination):
     # and physical support by age without clearing adult progress.
     _, adult = logic.gate(logic.flag(ERA))
     struck = logic.flag(heroes_call.STRUCK)
+    epilogue, free_play = logic.gate(logic.flag(heroes_call.EPILOGUE))
     for flag, names in (
         (heroes_call.RISING, [f'Stone{i}' for i in range(PIECES)]),
         (heroes_call.IN_COLOR, ['Prisoner']),
         (heroes_call.INVOKING, [f'Ray{i}' for i in range(len(SAGES))]),
     ):
         pending = logic.flag(flag)
-        show, hide = logic.gate(struck, logic.gate(pending, pending)[1], adult)
+        ready = logic.gate(pending)[1]
+        show, hide = logic.gate(struck, ready, adult)
+        if flag != heroes_call.INVOKING:
+            # Switch the entire stage under the existing credits blackout.
+            # The six beams share the centre and do not need a second set.
+            visible = show
+            show, hide = logic.gate(visible, epilogue)
+            permanent = logic.gate(visible, free_play)
+            for name in names:
+                logic.controller('Final' + name, *permanent)
         for name in names:
             logic.controller(name, show, hide)
     # The great emblem is also present on peaceful and child visits.
@@ -322,6 +332,7 @@ def sequence(event, completed):
         pos = [a + (b - a) * t ** 1.65 for a, b in zip(LAUNCH, END, strict=True)]
         pos[1] += .2 * math.sin(t * math.pi)
         following = lift(f'Throw{i}', FLYING, pos, -90., wait(event, f'Flight{i}', 1, following))
+    following = finale.cast(event, 'CryOnRelease', FLYING, '', finale.story.FINAL_CRY, following)
     # The king and masonry share a clock. Cut to the side and cue
     # Zelda's thrust during the last part of the push, never parking
     # him in midair between the rise and the original 18-frame throw.
@@ -364,6 +375,23 @@ def masonry(dais):
         yield gate['collision']
 
 
+def permanent_throne(stone, captive, spawn, api):
+    """Face the paired gates on the one wall reached by the sand crest."""
+    # The wall's outward normal is local -X. The captive faces local +Z.
+    facing = terrace.EAST - math.pi / 2
+    delta = facing - captive['rotation'][1]
+    pivot = captive['position']
+    pieces = []
+    for i, part in enumerate(stone):
+        source = dict(Translate=part['position'], Rotate=part['rotation'])
+        position, rotation = api.transformed(source, pivot, pivot, delta)
+        name = f'FinalStone{i}'
+        copy = spawn(part['actor'], name, position, rotation, part['scale'], control=name)
+        pieces.append(dict(copy, source_hash=part['source_hash']))
+    prisoner = spawn(CAPTIVE, 'FinalPrisoner', pivot, [0., facing, 0.], control='FinalPrisoner')
+    return dict(captive=prisoner, masonry=pieces)
+
+
 def performers(maps, tables, resource, raw, api):
     from ainb import AINB
     import character_idle
@@ -381,7 +409,7 @@ def performers(maps, tables, resource, raw, api):
                                collision_bounds={'min': [-.9, 0., -.48], 'max': [.9, BARRIER_HEIGHT, .48]},
                                model_name=STONE, radii=RADII)
     phantom.prepare_pose_actor(FLYING, POSE, animation, 0., maps, tables, resource, raw, api,
-                               performer=True, radii=RADII)
+                               voiced=True, radii=RADII)
     moving_parts(maps, tables, resource, raw, api)
     for actor, original, (model, _, idle) in zip(SAGES, garden.ACTORS, garden.STOCK_ACTORS, strict=True):
         command = garden.idle_command(original, idle)
@@ -518,6 +546,7 @@ def add(lake, shared, resource, raw, scene_path, api):
                              lamps=lamps))
     effect = seal_rainbow.install(span, rise, maps, tables, resource, raw, api, RADII)
 
+    permanent = permanent_throne(stone, captive, spawn, api)
     dynamic.setdefault('AiGroups', []).append(dict(Hash=api.windmill_elevator.fresh_id(TAG + '/Curtain', used),
                                                    Logic=work_path(VISIBILITY), References=references))
     maps[VISIBILITY] = (finale.talk.ASSETS / Path(VISIBILITY).name).read_bytes()
@@ -538,4 +567,5 @@ def add(lake, shared, resource, raw, scene_path, api):
         shared[path] = api.byml.dumps(sorted(data, key=lambda a: a['__RowId']) if isinstance(data, list) else data)
         resource.need(path, resource.get(path) + max(0, len(shared[path]) - len(before)) + 8192)
     province['seal'] = dict(flag=heroes_call.STRUCK, start=start, feet=feet, captive=captive, bindings=bindings,
-                            effect=effect, lanterns=lanterns, masonry=stone, source_scene=scene_path(castle['area'], 'Static'))
+                            effect=effect, lanterns=lanterns, masonry=stone, permanent=permanent,
+                            source_scene=scene_path(castle['area'], 'Static'))

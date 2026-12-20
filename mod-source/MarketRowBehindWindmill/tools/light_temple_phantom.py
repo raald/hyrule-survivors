@@ -793,8 +793,18 @@ def prepare_cutscene_poses(maps, tables, resource, raw, api):
         prepare_pose_actor(name, STANDING_AS, standing, 0., maps, tables, resource, raw, api)
 
 
+def attach_voice(components, files, row, resource, raw, api):
+    """Use the same native voice bank for the narrator and the posed king."""
+    components.update(SLinkRef='?' + VOICE_PARAM, VoiceRef='?' + VOICE_TYPE, XLinkRef='?' + XLINK_PARAM)
+    voice = api.zstool.Sarc(raw(f'Pack/Actor/{VOICE_SOURCE}.pack.zs'))
+    for entry in (VOICE_PARAM, VOICE_TYPE, XLINK_PARAM):
+        files[entry] = voice.read(entry)
+        resource.need(entry, len(files[entry]) + 8192)
+    row['SLinkUserName'] = VOICE_SOURCE
+
+
 def prepare_pose_actor(name, as_path, animations, play_rate, maps, tables, resource, raw, api, *, talk_root=None, collision_bounds=None, tight_talk=False,
-                       talk_radius_scale=1., talk_offset=None, radii=None, performer=False, model_name=None):
+                       talk_radius_scale=1., talk_offset=None, radii=None, voiced=False, model_name=None):
     from ainb import AINB
     from light_temple import EVENT_NPC, SAGES
 
@@ -815,7 +825,10 @@ def prepare_pose_actor(name, as_path, animations, play_rate, maps, tables, resou
     ai_root = f'AI/{name}.root.ainb'
     actor = api.byml.loads(files[actor_path])
     actor['Components'].update(ASRef='?' + as_path, AnimationRef='?' + anim_path, AIInfoRef='?' + ai_info)
-    if name == DIALOGUE_ACTOR or performer:
+    row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == name)
+    if voiced:
+        attach_voice(actor['Components'], files, row, resource, raw, api)
+    if name == DIALOGUE_ACTOR or voiced:
         performer = api.zstool.Sarc(raw(f'Pack/Actor/{SAGES[0][1]}.pack.zs'))
         files[EVENT_NPC] = performer.read(EVENT_NPC)
         actor['Components']['EventPerformerRef'] = '?' + EVENT_NPC
@@ -835,7 +848,6 @@ def prepare_pose_actor(name, as_path, animations, play_rate, maps, tables, resou
     files[ai_root] = talk_root
     for entry in (actor_path, anim_path, ai_info, ai_root):
         resource.need(entry, len(files[entry]) + 8192)
-    row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == name)
     row['AnimationResources'] = animations
     if model_name:
         model_path = actor['Components']['ModelInfoRef'][1:]
@@ -859,17 +871,13 @@ def prepare_opening_voice(maps, tables, resource, raw, api):
     actor = api.byml.loads(files[actor_path])
     components = actor['Components']
     files.pop(components.pop('ModelInfoRef').removeprefix('?'))
-    components.update(EventPerformerRef='?' + EVENT_NPC, SLinkRef='?' + VOICE_PARAM,
-                      VoiceRef='?' + VOICE_TYPE, XLinkRef='?' + XLINK_PARAM)
+    components['EventPerformerRef'] = '?' + EVENT_NPC
+    row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == OPENING_VOICE)
+    attach_voice(components, files, row, resource, raw, api)
     files[actor_path] = api.byml.dumps(actor)
-    voice = api.zstool.Sarc(raw(f'Pack/Actor/{VOICE_SOURCE}.pack.zs'))
-    for entry in (VOICE_PARAM, VOICE_TYPE, XLINK_PARAM):
-        files[entry] = voice.read(entry)
     performer = api.zstool.Sarc(raw(f'Pack/Actor/{SAGES[0][1]}.pack.zs'))
     files[EVENT_NPC] = performer.read(EVENT_NPC)
-    for member in (actor_path, EVENT_NPC, VOICE_PARAM, VOICE_TYPE, XLINK_PARAM):
+    for member in (actor_path, EVENT_NPC):
         resource.need(member, len(files[member]) + 8192)
-    row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == OPENING_VOICE)
-    row['SLinkUserName'] = VOICE_SOURCE
     maps[path] = api.zsmod.sarc_pack(files, like=data)
     resource.need(path, len(maps[path]) + 65536)

@@ -15,6 +15,8 @@ PYTHON_VERSION = '3.13.16'
 PYTHON_ABI = 'cp313'
 PYTHON_SHA256 = '97dae5274cc54867065e8d5a3226e48c35017ed332a0fdb0e27d5b5821961297'
 WHEEL_SHA256 = {
+    'archspec-0.2.9-py3-none-any.whl': '67351c3a1284f965d3c610ba0c1f793718c207ecb9b071779090372eb2884c6c',
+    'astc_encoder_py-0.1.12-cp37-abi3-win_amd64.whl': 'a45d375fc6b0ff2cd3d772aab3eef19a6b7f3e067306e11fab37820ea9576121',
     'evfl-1.3.0-py3-none-any.whl': 'bcf1d7b86f7c2bbf23e06e2cccc3482fce5a714786e6e7ee416c8cc2f53e9097',
     'mmh3-5.3.1-cp313-cp313-win_amd64.whl': '6759c43a90729a963ab5503779e07cd000c372ebd2d80196f78da2bf2d4101f1',
     'zstandard-0.25.0-cp313-cp313-win_amd64.whl': '1f830a0dac88719af0ae43b8b2d6aef487d437036468ef3c2ea59c51f9d55fd5',

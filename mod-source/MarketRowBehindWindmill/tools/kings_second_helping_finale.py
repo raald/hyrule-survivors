@@ -220,7 +220,12 @@ def cast_spell(event, cards, following):
     zelda = battle.warp_player(event, 'ZeldaInTheAisle', list(SPELL_ZELDA),
                                math.degrees(facing(SPELL_ZELDA, HEART)), frame)
     fall = q.set_flag(event, 'TakenIll', heroes_call.SPELL, wait(event, 'ExchangePoses', 12, zelda))
-    return cinema.fade(event, 'TheSpoonFalls', 'Out', fall)
+    # The seated actor is still present until the blackout swaps him for the floor pose.
+    cinema.bind_nearest(event, q.layout.DINNER_POSE)
+    black = cinema.fade(event, 'TheSpoonFalls', 'Out', fall)
+    cry = battle.cast(event, 'GanondorfCriesAtDinner', q.layout.DINNER_POSE, '', cinema.LIGHT_CRY,
+                      wait(event, 'BeforeTheSpoonFalls', 30, black))
+    return wait(event, 'BothAtTheTable', 60, cry)
 
 
 def configure(chart, role, *, passage=False):
@@ -310,7 +315,7 @@ def configure(chart, role, *, passage=False):
         q.pond_round.choice(cards['Return1'], event, {0: close}, labels=(101,), name='ConfirmReturn')
         complete = wait(event, 'BeforePlanComplete', 150, cards['Return1'])
         spell = cast_spell(event, cards, complete)
-        end = camera(LAST_WIDE, wait(event, 'BothAtTheTable', 90, spell))
+        end = camera(LAST_WIDE, spell)
         continuation = wait(event, 'StayWithZelda', 98, end)
         q.link(cards['After1'])
         for i in reversed(spoken[1:]):

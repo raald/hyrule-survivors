@@ -6,8 +6,9 @@ from lake_details import make_runtime_actor, place
 RAMPART = 'HountedWasteland_Nowhere_Rampart'
 RIGHT = RAMPART + '_Right'
 STONE = 'HountedWasteland_Nowhere_Paving'
-FASCIA = STONE + '_Edge'
 DOCK = 'MirageSea_Shelter_Paving'
+SHADOW = 'MirageSea_ShadowPlinth'
+SHADOW_SOURCE = ('ShadowTemple', 'Dynamic', 15559234777379318068, 'Land_ShadowTemple_Floor_C_02')
 SCREEN = 'HountedWasteland_Province_Panel'
 CREST = 'HountedWasteland_Nowhere_Triforce'
 TORCH = 'Land_DesertColossus_Torch_A_01'
@@ -99,25 +100,23 @@ def paving(config, rampart, scene, used, srts, maps, tables, resource, raw, scen
     assets, _ = api.static_props.make(DOCK, donor['Gyaml'], 'Obj_WaterTemple_FloatBlock_A_02_Top',
                                            tables, resource, raw, api, radii=RADII, instance_headroom=131072)
     maps.update(assets)
-    # Keep the luminous Water Temple model on the vertical panels and
-    # on the separate shelter island only.
-    model, = (row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == donor['Gyaml'])
+    # Keep the luminous model on the upper colonnade and shelter only.
     assets, panels = api.static_props.make(SCREEN, donor['Gyaml'], donor['Gyaml'] + '__Physical',
                                            tables, resource, raw, api, radii=RADII, instance_headroom=131072)
     maps.update(assets)
     panels.update(source_scene=path, source_hash=donor['Hash'])
 
-    from pond_playarea import FLOOR_SOURCE, FLOOR_HASH
-    path = scene_path('ShadowTemple', 'Dynamic')
+    from castle_corridors import GANON_FLOOR
+    floor_source, path, floor_hash = GANON_FLOOR
     donor, = (a for a in api.byml.loads(raw(path))['Actors']
-              if a['Hash'] == FLOOR_HASH and a['Gyaml'] == FLOOR_SOURCE)
-    floor, = (row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == FLOOR_SOURCE)
+              if a['Hash'] == floor_hash and a['Gyaml'] == floor_source)
+    floor, = (row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == floor_source)
     slab = {label: [floor['ModelAabb' + label.title()][k] for k in 'XYZ'] for label in ('min', 'max')}
     dx, dy, dz = [b - a for a, b in zip(slab['min'], slab['max'])]
-    assets, shape, _ = make_runtime_actor(STONE, FLOOR_SOURCE, None, tables, resource, raw, api,
+    assets, shape, _ = make_runtime_actor(STONE, floor_source, None, tables, resource, raw, api,
                                           RADII, slab_bounds=slab, instance_headroom=131072)
     maps.update(assets)
-    report = dict(actor=STONE, source_actor=FLOOR_SOURCE, physical=True, collision_shape=shape)
+    report = dict(actor=STONE, source_actor=floor_source, physical=True, collision_shape=shape)
     radius = config['inradius_m']
     level = rampart['top_y']
     courses = config['floor_courses']
@@ -126,19 +125,23 @@ def paving(config, rampart, scene, used, srts, maps, tables, resource, raw, scen
     pitch = 2 * math.sqrt(3) * run / 3
     tiles = []
 
-    def tile(along, width, depth, parity):
+    def tile(along, width, depth, parity, *, pillar=False, full=False):
         center = point(config['center_xz'], yaw, outer - depth / 2, along)
         # One small step inward per course. Break ties between the three
         # faces and between immediate neighbours on the same face as well.
         y = level + .018 * course + .006 * side + .003 * (parity % 2)
-        # This slab has its pivot at a corner. Keep the centre and top
-        # of every old walkable rectangle, including the wedge tips.
+        # The upside-down stone has finished sides. Grow it down from
+        # the walking surface, keeping the collision on the same transform.
+        if pillar:
+            y += 1.5
+        thickness = y - config['wall_bottom_y'] if pillar else 3.
         size = [1.02 * depth, 1.02 * width]
-        scale = [size[0] / dx, 1., size[1] / dz]
-        turn = [0., yaw, 0.]
-        pos = api.static_props.fit(floor, center, y - dy, turn, scale, api)
+        scale = [size[0] / dx, thickness / dy, size[1] / dz]
+        turn = [math.pi, yaw, 0.]
+        pos = api.static_props.fit(floor, center, y - thickness, turn, scale, api)
         item = place(scene, STONE, f'{STONE}/Roof/{len(tiles)}', pos, turn, scale, used, srts, api)
-        tiles.append(dict(item, side=side, course=course, center_xz=center, size_xz=size))
+        tiles.append(dict(item, side=side, course=course, center_xz=center, size_xz=size, surface_y=y,
+                          pillar=pillar, rim=full and course == 0))
 
     # Each course is three trapezoids. Full stones fit the shorter,
     # inner edge. Fill the wedge at each end with progressively shallower
@@ -148,42 +151,38 @@ def paving(config, rampart, scene, used, srts, maps, tables, resource, raw, scen
         count = 3 * (courses - course - 1)
         for side, yaw in enumerate(SIDES):
             for i in range(count):
-                tile((i + .5 - count / 2) * pitch, pitch, run, i)
+                tile((i + .5 - count / 2) * pitch, pitch, run, i, full=True)
             for sign in (-1, 1):
                 along = count * pitch / 2
                 for j, (a, b) in enumerate(((0., .4), (.4, .7), (.7, .9), (.9, 1.))):
                     width = math.sqrt(3) * run * (b - a)
                     tile(sign * (along + width / 2), width, (1 - a) * run,
-                         count + j if sign > 0 else j + 1)
+                         count + j if sign > 0 else j + 1, pillar=course == 0 and j >= 2)
                     along += width
 
-    # Give the thin rim an outward-facing lip. The roof and rampart
-    # already own collision, so this must not add a ledge or block a jump.
-    assets, fascia = api.static_props.make(FASCIA, FLOOR_SOURCE, None, tables, resource, raw, api,
-                                           radii=RADII, instance_headroom=131072)
-    maps.update(assets)
-    # The tips extend to the vertices of the roof, not the shorter wall.
-    height = 3.
-    span = 2 * math.sqrt(3) * edge + .04
-    fascia['placements'] = []
-    for side, yaw in enumerate(SIDES):
-        # Local +Y (the textured top) points out, +Z runs down the wall.
-        turn = [math.pi / 2, yaw - math.pi / 2, 0.]
-        center = point(config['center_xz'], yaw, edge - dy / 2, 0.)
-        scale = [span / dx, 1., height / dz]
-        top = min(t['position'][1] for t in tiles if t['side'] == side and not t['course']) - .001
-        pos = api.static_props.fit(floor, center, top - height, turn, scale, api)
-        fascia['placements'].append(place(scene, FASCIA, f'{FASCIA}/{side}', pos, turn, scale, used, srts, api))
+    shadow, = (row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == SHADOW_SOURCE[3])
+    screens = backing(config, rampart, shadow, scene, used, srts, api)
+    return dict(report, source_scene=path, source_hash=donor['Hash'], level_y=level, tiles=tiles,
+                panels=panels, screens=screens)
 
-    # Leave the eastern sand crest exposed through the level paving.
+
+def backing(config, rampart, model, scene, used, srts, api):
+    # Reuse the dry, model-only Shadow Temple plinth from the sea crossing.
+    # The rampart supplies the collision. Keep the screen inside each tip.
+    width, thickness, depth = [model['ModelAabbMax'][k] - model['ModelAabbMin'][k] for k in 'XYZ']
+    span = rampart['side_m'] - 2 * 1.5
+    bottom = config['wall_bottom_y'] - .05
+    height = rampart['top_y'] - .05 - bottom
+    scale = [span / width, 1.65 / thickness, height / depth]
     screens = []
     for side, yaw in enumerate(SIDES):
-        center = point(config['center_xz'], yaw, radius - 3., 0.)
-        bottom = config['wall_bottom_y']
-        screens.append(panel(scene, model, f'Backing/{side}', center, bottom - .05, rampart['side_m'],
-                             level - bottom, yaw + math.pi / 2, used, srts, api))
-    return dict(report, source_scene=path, source_hash=donor['Hash'], level_y=level, tiles=tiles,
-                fascia=fascia, panels=panels, screens=screens)
+        # The textured top (+Y) faces out. The model pivot is at a corner.
+        turn = [math.pi / 2, yaw - math.pi / 2, 0.]
+        center = point(config['center_xz'], yaw, config['inradius_m'] - 3., 0.)
+        pos = api.static_props.fit(model, center, bottom, turn, scale, api)
+        item = place(scene, SHADOW, f'{SHADOW}/Backing/{side}', pos, turn, scale, used, srts, api)
+        screens.append(dict(item, actor=SHADOW, side=side))
+    return screens
 
 
 def floor_mist(config, floor, scene, used, srts, maps, resource, raw, scene_path, api):
@@ -230,44 +229,51 @@ def torch_source(raw, scene_path, api):
     return dict(actor=TORCH, source_scene=path, source_hash=donor['Hash'], collision_shape=TORCH + '__Physical')
 
 
-def sea_torch(scene, label, position, size, ids, api):
+def sea_torch(scene, label, position, size, ids, api, *, barrier_height=None):
     """Keep the live flame and fit a solid stone core inside its stand."""
     import castle_floor
 
     torch = place(scene, TORCH, label, position, [0.] * 3, [size] * 3, *ids, api)
     # The donor is a bake caster. Its original collision stays in the
-    # Colossus map. Fit the narrower pedestal up to the lip of the bowl.
+    # Colossus map. Normally end at the lip of the bowl. At the three
+    # plateau tips the same core extends above Cucci's reach.
     x, y, z = position
-    half, height = .32 * size, 1.79 * size
+    half, height = .32 * size, barrier_height or 1.79 * size
     torch['support'] = castle_floor.slab(scene, label, (x - half, x + half), (z - half, z + half),
                                          y + height, *ids, api, thickness=height)
     return torch
 
 
+def surface_y(floor, x, z):
+    """Top of the highest overlapping slab, independent of the model pivot."""
+    def beneath(tile):
+        u, v = tile['center_xz']
+        yaw = tile['rotation'][1]
+        c, s = math.cos(yaw), math.sin(yaw)
+        dx, dz = x - u, z - v
+        return (abs(dx * c - dz * s) <= tile['size_xz'][0] / 2 and
+                abs(dx * s + dz * c) <= tile['size_xz'][1] / 2)
+
+    return max(t['surface_y'] for t in floor['tiles'] if beneath(t))
+
+
 def torches(config, floor, scene, used, srts, raw, scene_path, api):
     source = torch_source(raw, scene_path, api)
     placements = []
+    sink = .50
 
     def stand(row, xz):
         x, z = xz
-        # Seat the stand on the highest of the overlapping walkable faces.
-        def beneath(tile):
-            u, v = tile['center_xz']
-            yaw = tile['rotation'][1]
-            c, s = math.cos(yaw), math.sin(yaw)
-            dx, dz = x - u, z - v
-            return (abs(dx * c - dz * s) <= tile['size_xz'][0] / 2 and
-                    abs(dx * s + dz * c) <= tile['size_xz'][1] / 2)
-
-        y = max(t['position'][1] for t in floor['tiles'] if beneath(t))
+        y = surface_y(floor, x, z) - sink
         item = place(scene, TORCH, f'{STONE}/Torch/{len(placements)}', [x, y, z], [0.] * 3,
                      [1.] * 3, used, srts, api)
         placements.append(dict(item, row=row))
 
     center = config['center_xz']
+    for tile in floor['tiles']:
+        if tile['rim']:
+            stand('rim', tile['center_xz'])
     for yaw in SIDES:
-        for i in range(-6, 6):
-            stand('rim', point(center, yaw, config['inradius_m'] - 8., (i + .5) * 20.))
         # Frame the paired doors, leaving the gate axes and carpet approach clear.
         for sign in (-1, 1):
             stand('gate', point(center, yaw, 63., sign * 13.))
@@ -277,7 +283,20 @@ def torches(config, floor, scene, used, srts, raw, scene_path, api):
     for yaw in SIDES:
         for degrees in (14, 23, 33, 44, 55, 65, 76, 87, 97, 106):
             stand('inner', point(center, yaw + math.radians(degrees), INNER_TORCH_RADIUS, 0.))
-    return dict(source, placements=placements)
+
+    # The adjacent walls' two sets of end stones meet at one pillar.
+    # Double both the regular stand and its buried base at the three tips.
+    size = 2.
+    corners = []
+    for side, yaw in enumerate(SIDES):
+        tip = point(center, yaw + math.pi / 3, 2 * config['inradius_m'], 0.)
+        pair = sorted((t for t in floor['tiles'] if t['pillar']),
+                      key=lambda t: math.dist(tip, t['center_xz']))[2:4]
+        x, z = [(a + b) / 2 for a, b in zip(*(t['center_xz'] for t in pair))]
+        y = surface_y(floor, x, z) - size * sink
+        corners.append(sea_torch(scene, f'{STONE}/Corner/{side}', [x, y, z], size,
+                                 (used, srts), api, barrier_height=60.))
+    return dict(source, placements=placements, corners=dict(source, placements=corners))
 
 
 def approach(config, rampart, carpet, scene, used, srts, api):
@@ -451,7 +470,7 @@ def masonry(config, floor, scene, used, srts, maps, tables, resource, raw, scene
                     # never a chord through either half of a gate.
                     infill.append(panel(scene, tile_model, f'Inner/{len(infill)}',
                                         [(x + u) / 2, (z + v) / 2], level + clearance, span,
-                                        height - clearance,
+                                        height - clearance - .50,
                                         -math.atan2(v - z, u - x), used, srts, api, quarter_turn=True))
 
     return dict(sources=sources, sections=sections, caps=caps, height_m=height, infill=infill)

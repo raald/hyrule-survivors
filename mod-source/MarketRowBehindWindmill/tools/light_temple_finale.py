@@ -160,7 +160,7 @@ ENDING = {
 CLOSING = {
     'Thanks': 'Thank you so much for playing The Light Between Ages. I hope you enjoyed it.',
     'Hyraald': 'Let me know what you think\nand share your experience with others.\n- Hyraald.',
-    'Home': 'Return to Kakariko?',
+    'Congratulations': 'Congratulations, you finished the quest!',
 }
 
 
@@ -183,8 +183,7 @@ def messages(language):
             'Triforce': 'Link, quickly! Shoot the Triforce with a Light Arrow before he escapes!',
             'Target': 'Not the portal. The monster itself.',
         }),
-        RESOLVE: {**heroes_call.lines(ENDING | CLOSING), 'Hyraald': CLOSING['Hyraald'],
-                  '0001': 'Yes.', '0002': 'Stay here.'},
+        RESOLVE: {**heroes_call.lines(ENDING | CLOSING), 'Hyraald': CLOSING['Hyraald'], '0001': 'Thanks.'},
         RETRY: {'Retry': retry, '0001': yes, '0002': no},
     }
 
@@ -534,6 +533,8 @@ def zeldas_push(event, layout, following):
     track = story.shot(event, 'FollowZeldasPush', [seal[0] - 2.4, seal[1] + 4.3, seal[2] + 5.3],
                        world_point(layout, 'portal', 1.25), 75, 49., pull, wait_end=False)
     swap = set_flag(event, 'DrawHimIntoTheTriforce', BOSS_PRESENT, False, track)
+    # Keep both cries on the portal's voice actor through the boss swaps.
+    swap = cast(event, 'CryAtZeldasGrasp', HEDGE_WAVE, '', story.LIGHT_CRY, swap)
     launch = cast(event, 'ZeldasSpellHits', BOSS, phantom.IMPACT_EFFECT, '', swap)
     magic = event.action('ZeldaOpensTheSeal', ZELDA, 'EventTriggerPlayAS',
                          {'ASName': 'Act_Magic_St', 'SlotIdx': 0, 'IsIgnoreSame': False},
@@ -567,6 +568,7 @@ def configure_banish(chart, layout):
     remove = set_flag(event, 'ExchangeBossForCaptive', BOSS_PRESENT, False, held)
     remove = set_flag(event, 'DiscardPreviousArrow', PORTAL_HIT, False, remove)
     move = story.magic_sound(event, 'HearTheLight', remove)
+    move = cast(event, 'CryAboveThePortal', HEDGE_WAVE, '', story.LIGHT_CRY, move)
     origin = world_point(layout, 'boss', .03)
     for step in range(12, -1, -1):
         t = step / 12.
@@ -671,7 +673,7 @@ def configure_resolve(chart, layout):
 
 def configure_reveal(chart):
     import desert_seal
-    import mansion_garden
+    import nowhere_terrace as terrace
     from inside_hyrule_castle import FEAST_CUE
     from light_temple import set_flag
     from carpenter_mission import COMPLETE
@@ -680,18 +682,22 @@ def configure_reveal(chart):
     from shelter_replay import ensure_flags
 
     pond_round.system_speaker(chart)
-    *lines, thanks, signed, home = chart.events
+    *lines, thanks, signed, congratulations = chart.events
     talk.name_dialogue(chart, ZELDA_SOURCE, cards=lines)
     event = EventGraph(chart)
-    def exit_scene(name, target):
-        release = ensure_flags(event, name + 'Epilogue', {heroes_call.EPILOGUE: False},
-                               resume(event, name, wait(event, name + 'Settle', 20, target)))
-        return stop_sound(event, name + 'EndPrelude', PRELUDE_ACTOR, PRELUDE_CUE, release)
-
-    leave = exit_scene('Leave', mansion_garden.return_to_kakariko(event, fade_out=False))
-    remain = exit_scene('Stay', story.fade(event, 'StayOnThePlateau', 'In', None))
-    pond_round.choice(home, event, {0: leave, 1: remain}, name='GoHome')
-    story.after(signed, home)
+    # The permanent throne turns toward the sand gate under black. Put Link
+    # on the center tile of the approach before restoring the player camera.
+    x, z = terrace.point(desert_seal.END[::2], terrace.EAST, 24.7, 0.)
+    mark = [x, heroes_call.battle_layout()['floor_y'] + .15, z]
+    reveal = story.fade(event, 'StayOnThePlateau', 'In', None)
+    camera = resume(event, 'Stay', wait(event, 'StaySettle', 20, reveal))
+    place = warp_player(event, 'FaceTheSealedKing', mark, math.degrees(facing(mark, desert_seal.END)), camera)
+    release = ensure_flags(event, 'StayEpilogue', {heroes_call.EPILOGUE: False}, place)
+    end = stop_sound(event, 'StayEndPrelude', PRELUDE_ACTOR, PRELUDE_CUE, release)
+    close = event.action('CloseCongratulations', 'GameSystemActor', 'EventCloseMessageDialog',
+                         {'IsWaitEnd': True}, end)
+    pond_round.choice(congratulations, event, {0: close}, labels=(1,), name='AcknowledgeQuest')
+    story.after(signed, congratulations)
     story.after(thanks, signed)
     story.bind_nearest(event, PRELUDE_ACTOR)
     prelude = cast(event, 'PlayZeldasPreludeOfLight', PRELUDE_ACTOR, '', PRELUDE_CUE, thanks)

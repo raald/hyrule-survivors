@@ -51,7 +51,8 @@ RIDE_PAGES = {
     'Ride': 'Please enjoy a free ride!\nJust step on and look in the\ndirection you want to go.',
     'Return': 'No need to return it,\nit will grow back.',
 }
-CHECK_SIGNS = (RIDE_SIGN, *sea_crossings.SIGNS.values())
+CHECK_SIGNS = (RIDE_SIGN, *sea_crossings.SIGNS.values(), *sea_crossings.CARPETS, sky_course.SIGN,
+               lake_cliff_bridge.SIGN)
 FLOWS = (ARRIVE, *CROSSINGS, *CHECK_SIGNS)
 WATER = 'Obj_LakeHrl_WaterPlane_A_05'
 WATER_HASH = 2888466904342939283
@@ -82,7 +83,7 @@ ZORA_COLORS = {'Green': 'Green', 'Red': 'Red', 'Diver': 'Red', 'Keeper': 'Green'
 ZORAS = {role: LEGACY_AREA + '_Zora' + role for role in ZORA_COLORS}
 # The red mesas and their infill cliffs stream in visibly over the sea.
 # Keep the three small rocks as offshore scenery and the submerged masonry.
-SHORE_ROCK = 'Land_DesertColossus_Rock_A_01'
+SHORE_ROCK = sea_crossings.SHORE_ROCK
 SCENERY = (SHORE_ROCK, 'Land_Desert_RuinBrick_')
 EXCLUSION = 'ForbidAutoPlacementAreaBox'
 EXCLUSION_HASH = 12030189241358814555
@@ -248,18 +249,20 @@ def messages(language):
         conversations[ZORAS[role]].update({'Talk_03': reply, '0001': ask, '0002': FAREWELL.get(language, FAREWELL['en'])})
     lake = {'de': 'Hylia-See', 'es': 'Lago Hylia', 'it': 'Lago Hylia', 'fr': 'Lac Hylia'}
     signs = sea_crossings.SIGNS
+    sea_name = DESTINATIONS.get(language, DESTINATIONS['en'])[1]
     return {**sky_course.messages(language), ARRIVE: menu, RIDE_SIGN: RIDE_PAGES,
+            **sea_crossings.carpet_messages(language, yes, no),
             signs[sea_crossings.RING]: {'Destination': nowhere_title(language)},
             signs[sea_crossings.BRIDGE]: {'Destination': lake.get(language, 'Lake Hylia')},
-            signs[sea_crossings.BEACH]: {'Destination': DESTINATIONS.get(language, DESTINATIONS['en'])[1]},
+            signs[sea_crossings.BEACH]: {'Destination': sea_name},
+            lake_cliff_bridge.SIGN: {'Destination': sea_name},
             **conversations}
 
 
 def morning_trip(graph, prefix, area, start):
     load = pond_round.change_scene(graph, prefix, area, start, boot=talk.event_name(ARRIVE), fade_out=False)
-    hour, minute, name = (19, 30, 'Dusk') if area == NOWHERE else (9, 0, 'SunnyMorning')
-    return graph.action(prefix + name, 'EventWorldManagerController', 'EventTrigger_SetTime',
-                        {'TimeHour': hour, 'TimeMin': minute}, load)
+    return graph.action(prefix + 'SunnyMorning', 'EventWorldManagerController', 'EventTrigger_SetTime',
+                        {'TimeHour': 9, 'TimeMin': 0}, load)
 
 
 def zora_donor(role):
@@ -281,7 +284,10 @@ def compile_assets(destination):
     talk.compile_assets(crossing, destination, talk.message_file(crossing), ('Unused',),
                         configure=partial(valley_bean.departure, start=sea_crossings.FROM_LAKE))
     for sign in CHECK_SIGNS:
-        cucco.compile_check(sign, sign, tuple(messages('en')[sign]), cucco.anonymous, destination)
+        if sign in sea_crossings.CARPETS:
+            cucco.compile_check(sign, sign, ('Travel',), partial(sea_crossings.carpet_trip, event=sign), destination)
+        else:
+            cucco.compile_check(sign, sign, tuple(messages('en')[sign]), cucco.anonymous, destination)
     for role, actor in ZORAS.items():
         command = zora_donor(role)[-1]
         cards = tuple(label for label in messages('en')[actor] if not label.isnumeric())
@@ -312,6 +318,13 @@ WEST_COMPOUNDS = {
     f'{PHYSICS}/{STOCK}_X3_Z4.Nin_Ounce_NVN2.bphsc.zs': (1, 0),
 }
 SHELTER_TILE = f'{PHYSICS}/{STOCK}_X4_Z3.Nin_Ounce_NVN2.bphsc.zs'
+# Only these four tiles have baked object instances. In the province
+# the terrace walls enclose the old cellar and quicksand openings.
+PROVINCE_COMPOUNDS = {
+    **WEST_COMPOUNDS,
+    SHELTER_TILE: (4, 3),
+    f'{PHYSICS}/{STOCK}_X4_Z4.Nin_Ounce_NVN2.bphsc.zs': (4, 3),
+}
 
 
 def clear_shelter(data):
@@ -351,8 +364,8 @@ def clear_shelter(data):
     return data
 
 
-def western_terrain(data, counts):
-    """Use the native terrain-only layout for the two western sea tiles."""
+def terrain_only(data, counts):
+    """Keep the original dune surface and discard the baked object layer."""
     # Six placement/lookup sections precede four terrain sections. The
     # individual compound blocks follow, then the terrain transform and
     # mesh. The offsets within that final mesh are relative to its start.
@@ -365,10 +378,10 @@ def western_terrain(data, counts):
             or sizes[6:10] != (80, 8388608, 2097152, 192) or sizes[-2] != 48
             or any(data[p + 4:p + 8] != b'TAG0' for p in offsets[10:-3])
             or data[offsets[-2]:offsets[-2] + 8] != b'Phive\x00\x01\x00'):
-        raise ValueError('Unexpected western Mirage Sea collision layout')
+        raise ValueError('Unexpected Wasteland collision layout')
 
     # Match the unused six-byte slots and zero counts of the adjacent
-    # X2 tiles. Preserve this tile's own name, position and ground data.
+    # X2 and X5 tiles. Preserve this tile's own name, position and ground data.
     result = bytearray(data[:offsets[0]])
     for start, n in zip((0x510, 0x6510), counts):
         result[start:start + 6 * n] = bytes.fromhex('000000ffff00') * n
@@ -395,8 +408,10 @@ def collision_tile(area, source, target, raw):
     if data[:8] != b'Phive\x00\x02\x02' or data[start:end] != original.ljust(end - start, b'\0'):
         raise ValueError(f'Unexpected Wasteland collision tile: {source}')
     data[start:end] = label.ljust(end - start, b'\0')
+    if area == NOWHERE and source in PROVINCE_COMPOUNDS:
+        return terrain_only(data, PROVINCE_COMPOUNDS[source])
     if area == AREA and source in WEST_COMPOUNDS:
-        return western_terrain(data, WEST_COMPOUNDS[source])
+        return terrain_only(data, WEST_COMPOUNDS[source])
     if area == AREA and source == SHELTER_TILE:
         return clear_shelter(data)
     return data
@@ -691,14 +706,14 @@ def forbid_enemies(static, source, bounds, used, srts, api, area=AREA):
     return dict(barrier, actor=EXCLUSION, source_scene=STOCK, source_hash=EXCLUSION_HASH, collision_shape=EXCLUSION)
 
 
-def scenery(source, offshore):
+def scenery(source, config):
     actors = [dict(a, Bakeable=False) for a in source['Actors'] if a['Gyaml'].startswith(SCENERY)]
-    # These rocks have no solid surface after the western cliff cleanup.
-    # Retain their original waterlines and tilts beyond the player barriers.
+    # Keep the three native offshore actors and their original orientations
+    # independent of the tiny replicas alongside the trail.
     for actor in actors:
         if actor['Gyaml'] == SHORE_ROCK:
-            x, z = offshore[str(actor['Hash'])]
-            actor['Translate'] = [x, actor['Translate'][1], z]
+            x, z = config['offshore_rocks_xz'][str(actor['Hash'])]
+            actor['Translate'] = [x, actor['Translate'][1] - config['offshore_rock_drop_m'], z]
     return dict(Actors=actors, FilePath=WORK)
 
 
@@ -1008,13 +1023,15 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
     for area in (travel.ADULT, travel.CHILD):
         paths = [scene_path(area, layer) for layer in layers]
         fixed, moving = (byml.loads(maps[path]) for path in paths)
+        lake_cliff_bridge.clear_path(area, fixed, moving, lake['report'], api)
         lake_starts[area] = place_start(starts[area], sea_crossings.LAKE_START, area + '/FromMirageSea',
                                         fixed, moving, spawn, facing, api)
-        maps[paths[1]] = byml.dumps(moving)
-        if paths[1] in village['maps']:
-            village['maps'][paths[1]] = maps[paths[1]]
+        for path, scene in zip(paths, (fixed, moving)):
+            maps[path] = byml.dumps(scene)
+            if path in village['maps']:
+                village['maps'][path] = maps[path]
     source = [byml.loads(raw(scene_path(STOCK, layer))) for layer in layers]
-    static, dynamic = (scenery(layer, config['offshore_rocks_xz']) for layer in source)
+    static, dynamic = (scenery(layer, config) for layer in source)
     marker, = (actor for actor in source[0]['Actors'] if actor['Gyaml'] == 'LocationArea')
     static['Actors'].append(dict(marker))
     # Both courses still use the merchant's carpet as a donor.
@@ -1058,23 +1075,26 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
                 source_hash=leaf['Hash'], collision_shape=hull, deck_y=y - bean_ride.LAND_DROP,
                 cruise_y=y + bean_ride.LIFT_M, water_deck_y=config['water_center'][1] + bean_ride.WATER_CLEARANCE,
                 speed_mps=2 * bean_ride.RUN_MPS)
-    # A separate Check event keeps the rental and its quest flags at Lake Hylia.
-    donor = lake['report']['cucco_companion']['sign']
-    maps[f'Pack/Actor/{RIDE_SIGN}.pack.zs'], sign_info, sign_shape = cucco.check_prop(
-        RIDE_SIGN, cucco.SIGN_MODEL, donor['source_scene'], donor['source_hash'], 1.8,
-        tables, resource, raw, api, shape_name=cucco.SIGN_SHAPE)
-    model = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == RIDE_SIGN)
-    sx, sy, sz = config['bean_sign']
-    foot = min(model['ModelAabbMin']['Y'], sign_shape['Min']['Y'])
-    sign = place(dynamic, RIDE_SIGN, RIDE_SIGN, [sx, sy - foot, sz], [0., math.atan2(x - sx, z - sz), 0.],
-                 [1.] * 3, used, srts, api)
-    ride['sign'] = dict(sign_info, **sign, ground_y=sy)
+    # Each board has its own Check event, independent of the Lake Hylia rental.
+    def board(name, position, facing):
+        donor = lake['report']['cucco_companion']['sign']
+        maps[f'Pack/Actor/{name}.pack.zs'], info, shape = cucco.check_prop(
+            name, cucco.SIGN_MODEL, donor['source_scene'], donor['source_hash'], 1.8,
+            tables, resource, raw, api, shape_name=cucco.SIGN_SHAPE)
+        model = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == name)
+        sx, sy, sz = position
+        foot = min(model['ModelAabbMin']['Y'], shape['Min']['Y'])
+        yaw = math.atan2(facing[0] - sx, facing[2] - sz)
+        sign = place(dynamic, name, name, [sx, sy - foot, sz], [0., yaw, 0.], [1.] * 3, used, srts, api)
+        return dict(info, **sign, ground_y=sy)
+
+    ride['sign'] = board(RIDE_SIGN, config['bean_sign'], config['landing'])
     plants = add_reef(dynamic, config, tables, used, srts, raw, scene_path, api)
     ground = sea_crossings.sand_height(raw)
     visitors = add_zoras(dynamic, config, ground, used, srts, maps, tables, resource, raw, api)
     # A single full-lake surface carries its own water collision heightfield.
-    # Turn the northern notch along the ridge separating the dry miniature
-    # from the inlet beside the arches. Mesh and swim mask move together.
+    # Wrap the northern notch around both hollows on the desert trail.
+    # The ridge west of the Keeper's basin hides the mesh and swim edge.
     donor, = (a for a in field_dynamic['Actors'] + field_static['Actors'] if a['Hash'] == WATER_HASH)
     if donor['Gyaml'] != WATER:
         raise ValueError('Unexpected Lake Hylia water donor')
@@ -1103,6 +1123,10 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
     starts[AREA][''] = dict(starts[AREA][START])
     race = sky_course.add(config['lantern_run'], static, dynamic, starts[AREA], west, bird, carpet,
                           used, srts, maps, tables, resource, raw, scene_path, api, water_y=config['water_center'][1])
+    # Stand behind the east-facing host, clear of the bird and the jump to carpet one.
+    sx, _, sz = race['host']['position']
+    sx -= config['lantern_run']['sign_west_m']
+    race['sign'] = board(sky_course.SIGN, (sx, ground(sx, sz), sz), config['lantern_run']['cucci'])
     bind_zora_model(sky_course.HOST, 'Green', maps, tables, resource, api)
     race['host'].update(color='Green', model_path=zora_model_path(ZORAS['Green']))
     bookmarks = sea_markers.install(config['lantern_run']['colors'], maps, tables, resource, raw, api)
@@ -1127,7 +1151,12 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
         registry=registry, starts=starts, start_template=west, portal=garden['portal'],
         maps=maps, tables=tables, resource=resource, raw=raw, api=api, scene_path=scene_path, banc_path=banc_path)
     guays = sea_guay.add(config['white_guays'], static, dynamic, maps, tables, resource, raw, scene_path, api)
-    crossings = sea_crossings.add(static, dynamic, starts, west, maps, tables, resource, raw, scene_path, api, ground)
+    crossings = sea_crossings.add(static, dynamic, starts, west, maps, tables, resource, raw,
+                                 scene_path, api, ground, config, lake['report']['nowhere']['roof'])
+    province_settings = byml.loads(maps[banc_path(NOWHERE)])
+    crossings['fortress_light'] = sea_crossings.fortress_light(
+        crossings['fortress'], province_settings, maps, resource, raw, api)
+    maps[banc_path(NOWHERE)] = byml.dumps(province_settings)
     village_site = sea_village.add(config, visitors['Drummer'], static, dynamic, ground,
                                    maps, tables, resource, raw, scene_path, api)
     crossings['lake_starts'] = lake_starts

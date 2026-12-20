@@ -1,4 +1,4 @@
-"""The Lantern Run on Mirage Sea. Only the timer belongs to the global minigame system."""
+"""Rug'n'Soar on Mirage Sea. Only the timer belongs to the global minigame system."""
 import math
 from pathlib import Path
 
@@ -12,6 +12,16 @@ import sea_markers as marks
 import sea_shelter as shelter
 import waystone_travel as travel
 
+TITLE = "Rug'n'Soar"
+SIGN = 'MirageSea_RugSign'
+SIGN_TEXT = {
+    'en': 'Talk to us. We will explain.',
+    'de': 'Sprich uns an. Wir erklären es dir.',
+    'es': 'Habla con nosotros. Te lo explicamos.',
+    'fr': 'Parle-nous. On t’expliquera.',
+    'it': 'Parlaci. Ti spiegheremo tutto.',
+}
+# The original prefix also identifies the saved race state.
 PREFIX = 'MirageSea_LanternRun'
 CHIME = PREFIX + 'Chime'
 CHIME_USER = 'UI_PickUp_00'
@@ -24,6 +34,7 @@ HOST = PREFIX + 'Host'
 FINISH = PREFIX + 'Finish'
 MODULE = f'Logic/{PREFIX}.logic.module.ainb'
 ACTIVE = PREFIX + 'Active'
+# Retain the old failure bit in the save layout. No sensor sets or reads it.
 EXPIRED = PREFIX + 'Expired'
 RETURN = 'LanternBeach'
 IDLE = 'Act_Normal_Wait'
@@ -42,7 +53,7 @@ STOCK = 'EventRequestActor'
 HOST_CARDS = ('Invite', 'Offer', 'Instructions', 'Short', 'Busy', 'Retire')
 RESULT_CARDS = ('Won', 'Lost')
 TEXT = {
-    'en': ('Welcome to Mirage Sea, Hylian.\nA king? I’d have to let him win!\nFancy a Lantern Run?',
+    'en': (f'Welcome to Mirage Sea, Hylian.\nA king? I’d have to let him win!\nFancy a round of {TITLE}?',
            'Catch all 18 lights in a minute\nor less. Entry is 10 rupees.\nWin 50 rupees!',
            'Pick up Cucci and jump for the\nlights! From carpet seven, glide\nover to the next set.',
            'Come back with 10 rupees.', 'Finish your other timed game first.',
@@ -50,7 +61,7 @@ TEXT = {
            "Let's soar!", 'Leave.', 'Stop.', 'Keep going.',
            "All 18! You earned 50 rupees!\nI'll come pick you up!",
            'All 18! You took over a minute,\nthough. Try again!'),
-    'de': ('Willkommen am Meer der Trugbilder,\nHylianer! Einen König müsste ich\ngewinnen lassen. Lust auf ein Rennen?',
+    'de': (f'Willkommen am Meer der Trugbilder,\nHylianer! Einen König müsste ich\ngewinnen lassen. Lust auf {TITLE}?',
            'Fang alle 18 Lichter in höchstens\neiner Minute. Einsatz 10 Rubine,\nGewinn 50 Rubine!',
            'Nimm Cucci mit. Gleite vom\nsiebten Teppich zur nächsten\nGruppe von Lichtern!',
            'Du brauchst 10 Rubine.', 'Beende erst dein anderes Zeitspiel.',
@@ -58,7 +69,7 @@ TEXT = {
            'Ab in die Luft!', 'Gehen.', 'Aufgeben.', 'Weitermachen.',
            'Alle 18! Du gewinnst 50 Rubine!\nIch hole dich ab!',
            'Alle 18! Aber über eine Minute.\nVersuch es noch mal!'),
-    'es': ('¡Te doy la bienvenida al Mar de los\nEspejismos, hyliano! A un rey tendría\nque dejarlo ganar. ¿Corremos?',
+    'es': (f'¡Te doy la bienvenida al Mar de los\nEspejismos, hyliano! A un rey tendría\nque dejarlo ganar. ¿Jugamos a {TITLE}?',
            'Atrapa las 18 luces en un minuto\no menos. ¡Paga 10 rupias\ny gana 50!',
            'Recoge a Cucci en la playa.\nDesde la séptima alfombra, planea\nhasta el siguiente grupo de luces.',
            'Necesitas 10 rupias.', 'Termina primero el otro desafío.',
@@ -66,7 +77,7 @@ TEXT = {
            '¡A volar!', 'Salir.', 'Abandonar.', 'Seguir.',
            '¡Las 18! ¡Has ganado 50 rupias!\n¡Voy a buscarte!',
            '¡Las 18! Pero tardaste más de\nun minuto. ¡Prueba otra vez!'),
-    'fr': ('Bienvenue en mer des Mirages,\nHylien ! Un roi, il faudrait le\nlaisser gagner. On fait la course ?',
+    'fr': (f'Bienvenue en mer des Mirages,\nHylien ! Un roi, il faudrait le\nlaisser gagner. On joue à {TITLE} ?',
            'Attrape les 18 feux en une minute\nou moins. Mise 10 rubis pour\nen gagner 50 !',
            'Prends Cucci sur la plage.\nDu septième tapis, plane vers\nle groupe de feux suivant !',
            'Il te faut 10 rubis.', 'Finis ton autre défi chronométré.',
@@ -74,7 +85,7 @@ TEXT = {
            'Envolons-nous !', 'Partir.', 'Abandonner.', 'Continuer.',
            'Les 18 ! Tu gagnes 50 rubis !\nJe viens te chercher !',
            'Les 18 ! Mais tu as dépassé\nune minute. Réessaie !'),
-    'it': ('Benvenuto nel Mare dei Miraggi,\nHyliano! Un re dovrei farlo vincere.\nTi va una corsa alle lanterne?',
+    'it': (f'Benvenuto nel Mare dei Miraggi,\nHyliano! Un re dovrei farlo vincere.\nTi va una partita a {TITLE}?',
            'Prendi le 18 luci in un minuto\no meno. Paga 10 rupie per\nvincerne 50!',
            'Prendi Cucci sulla spiaggia.\nDal settimo tappeto plana verso\nil prossimo gruppo di luci!',
            'Ti servono 10 rupie.', 'Prima finisci l’altra sfida a tempo.',
@@ -91,7 +102,8 @@ def messages(language):
     label = rounds.TEXT.get(language, rounds.TEXT['en'])[1]
     time = rounds.time_text(label, rounds.TIMER_RESULTS)
     results = {card: time + b'\n' + line.encode() for card, line in zip(RESULT_CARDS, text[-2:], strict=True)}
-    return {HOST: dict(zip(keys, text[:-2], strict=True)), FINISH: results}
+    sign = TITLE + '\n' + SIGN_TEXT.get(language, SIGN_TEXT['en'])
+    return {HOST: dict(zip(keys, text[:-2], strict=True)), FINISH: results, SIGN: {'Notice': sign}}
 
 
 def flag(event, name, key, value, following=None):
@@ -134,7 +146,7 @@ def configure_host(chart):
     reveal = flag(event, 'OpenCourse', ACTIVE, True)
     instructions.data.nxt = make_index(rounds.start_round(event, reveal))
     ready = instructions
-    for i, key in enumerate((*PICKUPS, *FLIGHT_FLAGS, cucco.RACE_JOINED)):
+    for i, key in enumerate((*PICKUPS, *FLIGHT_FLAGS, cucco.RACE_JOINED, EXPIRED)):
         ready = flag(event, f'Reset{i}', key, False, ready)
     funds = event.switch('EntryFee', 'PouchSystemActor', 'EventQueryHasRuppe',
                          {0: wallet(event, -FEE, ready), 1: short}, {'Value': FEE})
@@ -211,6 +223,8 @@ def compile_assets(romfs, destination):
         logic.controller(lamp, visible, hidden)
     groups = [logic.gate(*receipts[i:i + 6])[0] for i in range(0, len(receipts), 6)]
     request = logic.node('ActorLogicEventRequestActor', REQUEST)
+    # Only the last light can request a finish. Leaving the map cancels
+    # the round in the departure flow without sending the player back here.
     fortress_visit.bind_bool(request, 'EventRequestTrigger', logic.gate(active, *groups)[0])
     logic.write(destination / Path(MODULE).name)
 
@@ -350,8 +364,6 @@ def add(config, static, dynamic, starts, start_template, original_bird, carpet, 
                              [radius, height, radius], used, srts, api)
         static['Actors'][-1].pop('Bakeable', None)
         item['sensor'] = refs[sensor]
-    # Keep the finish requester within range even if the last pickup
-    # is collected back on the first flight.
     middle = [(a + b) / 2 for a, b in zip(decks[GLIDE_AFTER - 1], decks[GLIDE_AFTER], strict=True)]
     refs['Audio'] = place(static, CHIME, PREFIX + '/Audio', middle, [0.] * 3, [1.] * 3, used, srts, api)
     static['Actors'][-1].pop('Bakeable', None)
@@ -363,7 +375,8 @@ def add(config, static, dynamic, starts, start_template, original_bird, carpet, 
     arrival = place_start(starts, RETURN, PREFIX + '/Beach', static, dynamic, config['landing'],
                           [0., -math.pi / 2, 0.], api, template=start_template)
     return dict(host=host, bird=bird, arrival=arrival, return_position=config['landing'], logic=MODULE,
-                judge=refs[REQUEST], entry_rupees=FEE, reward_rupees=PRIZE, limit_frames=LIMIT,
+                judge=refs[REQUEST],
+                entry_rupees=FEE, reward_rupees=PRIZE, limit_frames=LIMIT,
                 audio=refs['Audio'], chime_user=CHIME_USER, chime_cue=CHIME_CUE, glide_after=GLIDE_AFTER,
                 carpet_actor=carpet['Gyaml'], carpet_source_hash=carpet['Hash'],
                 resting=dict(actor=RESTING, collision_shape=shape, sensors=[refs[name + 'Near'] for name in CARPETS],

@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-param([string]$LongshotBuilder, [string]$OutputFolder, [switch]$OpenOutput)
+param([string]$LongshotBuilder, [string]$OutputFolder, [switch]$OpenOutput, [switch]$Emulator)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -118,7 +118,7 @@ try {
     }
     $outputItem = if ($OutputFolder) { Get-Item -LiteralPath $OutputFolder -ErrorAction SilentlyContinue }
     if (!$outputItem -or !$outputItem.PSIsContainer -or $outputItem.PSProvider.Name -ne 'FileSystem') {
-        throw 'Open PowerShell in the folder where you want the mod, or double-click Install for Longshot.cmd.'
+        throw 'Extract the ZIP to an existing folder and double-click the installer for your platform.'
     }
     $output = $outputItem.FullName
     foreach ($file in @('install.py', 'longshot-setup-ui.ps1', 'requirements.txt', 'third-party/AINB/ainb/__init__.py')) {
@@ -132,13 +132,22 @@ try {
         $installerRoot = Split-Path -Parent $installerRoot
     }
 
-    Write-SetupSection 'Hyrule Survivors | Longshot 4 Setup'
-    Write-Host 'Close the game and Longshot Launcher before installing.'
+    if ($Emulator) {
+        Write-SetupSection 'Hyrule Survivors | Emulator Setup'
+        Write-Host 'Close the game before installing.'
+    } else {
+        Write-SetupSection 'Hyrule Survivors | Longshot 4 Setup'
+        Write-Host 'Close the game and Longshot Launcher before installing.'
+        Write-SetupDetail 'RomFS extraction' "If needed, allow approx. $script:SetupExtractionMinutes extra minutes and 25 GB of temporary free space."
+    }
     Write-SetupDetail 'Mod build' "Approx. $script:SetupBuildMinutes minutes to build the mod"
-    Write-SetupDetail 'RomFS extraction' "If needed, allow approx. $script:SetupExtractionMinutes extra minutes and 25 GB of temporary free space."
     Write-Host 'Times vary by drive speed. First-time Python setup may take additional time.'
     $automatic = $null
-    while ($true) {
+    if ($Emulator) {
+        $sourceArgs = @(Read-EmulatorSource -Start $output)
+        if (!$sourceArgs.Count) { Write-Host 'Setup cancelled. No files were built.'; exit 0 }
+    }
+    while (!$Emulator) {
         $installMode = Read-InstallMode
         if (!$installMode) { Write-Host 'Setup cancelled. No files were built.'; exit 0 }
         if ($installMode -eq 'manual') {
@@ -164,7 +173,7 @@ try {
         break
     }
 
-    $modName = if ($automatic) { 'HyruleSurvivors' } else { 'HyruleSurvivors-mod' }
+    $modName = if ($Emulator) { 'HylianSurvivors' } elseif ($automatic) { 'HyruleSurvivors' } else { 'HyruleSurvivors-mod' }
     $mod = Join-Path $output $modName
     Write-SetupSection 'Build summary'
     Write-SetupDetail 'Game source' $sourceArgs[1]
@@ -209,7 +218,10 @@ try {
     Write-SetupSection 'Setup complete'
     Write-SetupDetail 'Mod folder' $mod
     Write-SetupDetail 'Elapsed time' (Format-SetupTime ([int]$setupClock.Elapsed.TotalSeconds))
-    if ($automatic) {
+    if ($Emulator) {
+        Write-Host "Open the game's mod folder in your emulator and copy the entire $modName folder into it." -ForegroundColor Green
+        Write-Host 'Enable the mod in the game settings if needed.'
+    } elseif ($automatic) {
         Write-Host 'The mod is enabled. Open Longshot Launcher and play with the selected profile.' -ForegroundColor Green
     } else {
         Write-Host "In Longshot Launcher, choose Mods > Add mods > Add a folder and select $modName."

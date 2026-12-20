@@ -297,7 +297,9 @@ def add(package, stock, model=None):
                    + 2 * 1024 * 1024)
     duel_bounds = (tuple(x - .12 for x in low), tuple(x + .12 for x in high))
 
-    for variant, data in sheik_textures.outfits(output[MODEL_PATH], duel):
+    suits = sheik_textures.install(output[MODEL_PATH], stock_model, output, resources)
+    suits.update(sheik_textures.install(duel, stock_model, output, resources, dress=True))
+    for variant, data in suits.items():
         path = f'Model/{variant}.{variant}.bfres.zs'
         output[path] = data
         resources.need(path, max(resources.get(DUEL_PATH if variant in sheik_textures.DRESSES else MODEL_PATH), len(output[path]) + 2 * 1024 * 1024))
