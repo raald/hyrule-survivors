@@ -41,6 +41,9 @@ TRAILS = {
             (400., -35.), (407., -39.), (413., -43.), (418., -47.)),
 }
 GATE_SIZES = (1.5, 1.32, 1.13, .96, .81, .67, .54, .41, .29, .24, .20, .17, .14)
+# Show both faces of the asymmetric stonework in a fixed, irregular order.
+# Indices start at the nearest arch on each approach.
+REVERSED_ARCHES = {RING: {1, 2, 5, 8, 9, 11}, BEACH: {0, 3, 4, 7}, BRIDGE: {0, 3}}
 GUARD_RADIUS = {RING: 17.5, BRIDGE: 28.}
 GROVE_LENGTH = 52.
 LOGIC = {event: f'Logic/{event}.logic.module.ainb' for event in PASSAGES}
@@ -97,6 +100,7 @@ LAKE_TREE = 'MirageSea_LakeTree'
 FIELD_TREE = 'MirageSea_FieldTree'
 ROCK = 'MirageSea_BankRock'
 GRASS = 'MirageSea_BankGrass'
+FOLIAGE_RADII = dict(calc=70., display=120., load=155.)
 # Use only the models at this distance. In particular the grass should
 # have no cutting, item drops or collision outside the playable boundary.
 BANK = {
@@ -339,7 +343,28 @@ def hook_route(shore, ids, ground, level, api):
     return legs
 
 
-def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, scene_path, api):
+def sand_height(raw):
+    """Return the height sampler shared by both crossings and the sea village."""
+    import flooded_wasteland as sea
+
+    grid = sea.collision_grid(sea.STOCK)
+
+    @lru_cache(maxsize=3)
+    def tile(index):
+        data = raw(grid[index])
+        return data, struct.unpack_from('<I', data, 0x2c)[0]
+
+    def ground(x, z):
+        # Both maps retain the stock 8 x 8 grid of 250 m sand tiles.
+        data, offset = tile((math.floor(x / 250) + 4) * 8 + math.floor(z / 250) + 4)
+        ix, iz = (math.floor((q % 250) * 1024 / 250) for q in (x, z))
+        sample, = struct.unpack_from('<h', data, offset + 8 * (1024 * iz + ix))
+        return sample * 800 / 65536
+
+    return ground
+
+
+def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, scene_path, api, ground):
     import flooded_wasteland as sea
     from farore_well import identity, place_start
     from fortress_visit import clone_placement
@@ -375,25 +400,14 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
         if actor in SCENERY:
             assets, info = distant_model(actor, name, tables, resource, raw, api)
         else:
-            assets, info = api.static_props.make(actor, name, None, tables, resource, raw, api,
-                                                radii=terrace.RADII, instance_headroom=131072)
+            # Keep the skyline at long range. Only the ground cover needs local updates.
+            assets, info = api.static_props.make(
+                actor, name, None, tables, resource, raw, api,
+                radii=FOLIAGE_RADII if actor == GRASS else terrace.RADII,
+                instance_headroom=65536 if actor == GRASS else 131072)
         maps.update(assets)
         sources[actor] = dict(info, source_scene=path, source_hash=key)
     models = {row['__RowId']: row for row in tables[api.fmt.ACTORINFO]}
-    grid = sea.collision_grid(sea.STOCK)
-
-    @lru_cache(maxsize=3)
-    def tile(index):
-        data = raw(grid[index])
-        return data, struct.unpack_from('<I', data, 0x2c)[0]
-
-    def ground(x, z):
-        # Both maps retain the stock 8 x 8 grid of 250 m sand tiles.
-        data, offset = tile((math.floor(x / 250) + 4) * 8 + math.floor(z / 250) + 4)
-        ix, iz = (math.floor((q % 250) * 1024 / 250) for q in (x, z))
-        sample, = struct.unpack_from('<h', data, offset + 8 * (1024 * iz + ix))
-        return sample * 800 / 65536
-
     # Return under the first gate, looking down the slope toward the sea.
     ax, az = TRAILS[RING][0]
     start = [ax, ground(ax, az) + .09, az]
@@ -425,8 +439,10 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
     # Aim each row of arches along the run, with both feet in the sand
     # even where the dune slopes sideways. The walk-through gate stays
     # well inside the playable region, separate from the distant model.
-    def arch(event, x, z, scale, dx, dz):
+    def arch(event, index, x, z, scale, dx, dz):
         yaw = math.atan2(dx, dz) % math.pi
+        if index in REVERSED_ARCHES[event]:
+            yaw -= math.pi
         side = 2.85 * scale[0]
         foot = min(ground(x + d * math.cos(yaw), z - d * math.sin(yaw)) for d in (-side, side))
         stand(event, terrace.ARCH, x, z, yaw, scale, ground(x, z) - foot + min(.32, .26 * scale[1]))
@@ -436,15 +452,18 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
             # Use the local tangent so the next opening is visible on the bend.
             px, pz = path[max(i - 1, 0)]
             nx, nz = path[min(i + 1, len(path) - 1)]
-            arch(event, x, z, [size, .92 * size, .88 * size], nx - px, nz - pz)
+            arch(event, i, x, z, [size, .92 * size, .88 * size], nx - px, nz - pz)
             if i == len(path) - 1:
                 break
             # One pair per gap. Sample each foot independently on the slope.
             dx, dz = nx - x, nz - z
             offset = 2.5 * size / math.hypot(dx, dz)
+            # Scale the extra drop with the shrinking arches so even the
+            # smallest flame stays clear of the sand.
+            depth = (.07 + terrace.TORCH_SINK) * size
             for side in (-offset, offset):
                 tx, tz = (x + nx) / 2 + side * dz, (z + nz) / 2 - side * dx
-                put(event, terrace.TORCH, [tx, ground(tx, tz) - .07 * size, tz], [0.] * 3, [size] * 3)
+                put(event, terrace.TORCH, [tx, ground(tx, tz) - depth, tz], [0.] * 3, [size] * 3)
 
     palms = sea.add_palms(dunes, [[357., ground(357., z), z] for z in (-33., -19.)],
                           *dune_ids, raw, scene_path, api, area=sea.NOWHERE)
@@ -471,7 +490,7 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
 
     # The bean is at the wide opening, the lake arrival at the second.
     for i, width in enumerate((3.75, 2.5, 1.95, 1.48, 1.12)):
-        arch(BRIDGE, *LAKE_ARCHES[i], [width, 1.84 - .24 * i, 1.4 - .13 * i], 1.2, 12.)
+        arch(BRIDGE, i, *LAKE_ARCHES[i], [width, 1.84 - .24 * i, 1.4 - .13 * i], 1.2, 12.)
 
     guards = {}
     for event, (x, z) in VISTAS.items():

@@ -6,6 +6,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -45,6 +46,19 @@ internal static class SetupRunner
         return null;
     }
 
+    internal static void VerifyBundle(Stream bundle, Stream digest)
+    {
+        if (bundle == null || digest == null)
+            throw new InvalidDataException("This executable is missing setup files or their checksum.");
+        using (var sha256 = SHA256.Create())
+        using (var reader = new BinaryReader(digest, Encoding.UTF8, true))
+        {
+            if (digest.Length != 32 || !sha256.ComputeHash(bundle).SequenceEqual(reader.ReadBytes(32)))
+                throw new InvalidDataException("The setup files failed their integrity check. Installation stopped.");
+        }
+        bundle.Position = 0;
+    }
+
     internal static SetupResult Run(BuildPlan plan, IProgress<SetupUpdate> progress)
     {
         string work = Path.Combine(Path.GetTempPath(), "HyruleSurvivors-" + Guid.NewGuid().ToString("N"));
@@ -54,9 +68,11 @@ internal static class SetupRunner
         {
             progress.Report(new SetupUpdate { Text = "Preparing the build tools" });
             string archive = Path.Combine(work, "setup.zip");
-            using (Stream bundle = Assembly.GetExecutingAssembly().GetManifestResourceStream("HylianSurvivors.zip"))
+            var launcher = Assembly.GetExecutingAssembly();
+            using (Stream bundle = launcher.GetManifestResourceStream("HylianSurvivors.zip"))
+            using (Stream digest = launcher.GetManifestResourceStream("HylianSurvivors.zip.sha256"))
             {
-                if (bundle == null) throw new InvalidDataException("This executable does not contain its setup files.");
+                VerifyBundle(bundle, digest);
                 using (FileStream file = File.Create(archive)) bundle.CopyTo(file);
             }
             ZipFile.ExtractToDirectory(archive, work);

@@ -41,6 +41,17 @@ Terminal=false
 '''
 
 
+def runtime_member(member, destination):
+    # The offline installer ships its dependencies and runs Python directly.
+    # Skip development tools and their Windows launchers in the Linux runtime.
+    path = Path(member.name)
+    if path.suffix == '.bat' or {'venv', 'idlelib', 'ensurepip'}.intersection(path.parts):
+        return None
+    if path.as_posix().startswith(('python/bin/pip', 'python/bin/idle', 'python/lib/python3.13/site-packages/pip')):
+        return None
+    return tarfile.data_filter(member, destination)
+
+
 def stage_app(app, work):
     app.mkdir()
     stage_source(app)
@@ -57,10 +68,8 @@ def stage_app(app, work):
     url = f'https://github.com/astral-sh/python-build-standalone/releases/download/{PYTHON_RELEASE}/{name}'
     data = verified_download(url, PYTHON_SHA256)
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
-        archive.extractall(app, filter='data')
+        archive.extractall(app, filter=runtime_member)
     library = app / 'python' / 'lib' / 'python3.13'
-    # Setup runs its bundled interpreter directly and never activates a virtual environment.
-    (library / 'venv/scripts/common/Activate.ps1').unlink(missing_ok=True)
     install_wheels(app / 'requirements.txt', library / 'site-packages', abi='cp313',
                    platforms=('manylinux_2_17_x86_64', 'manylinux_2_28_x86_64'))
     subprocess.run([

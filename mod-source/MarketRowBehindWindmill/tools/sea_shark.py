@@ -13,6 +13,10 @@ CAP_OVERHANG = .58
 CAP_DROP = .22
 CAP_HEIGHT_FACTOR = 1.15
 JAR = 'ApothecaryBulkJar'
+# The far shore can be 456.5 m from the patrol centre, plus the 68 m
+# orbit and the tail. Keep all three controllers active even if the
+# engine scales the smaller fish's distances by its 0.6 placement scale.
+PATROL_RADII = dict(calc=1000., display=330., load=1100.)
 
 
 def belly(span, maps, resource, api):
@@ -69,7 +73,7 @@ def add(config, water_y, static, used, srts, maps, tables, resource, raw, api):
     # would bring back the tank pose. No scare AI, trailing fish or stern.
     shape = 'Npc_Animal_Base_Physical'
     assets, info = api.static_props.make(NAME, SOURCE, shape, tables, resource, raw, api,
-                                         body_layer='Character', radii=dict(calc=510., display=330., load=560.))
+                                         body_layer='Character', radii=PATROL_RADII)
     path, = assets
     pack = api.zstool.Sarc(assets[path])
     files = {key: pack.read(key) for key in pack.names()}
@@ -103,7 +107,7 @@ def add(config, water_y, static, used, srts, maps, tables, resource, raw, api):
     # animal controller as both fish, with no pottery or castle physics.
     source = belly(span, maps, resource, api)
     assets, rig = api.static_props.make(CAP, SOURCE, shape, tables, resource, raw, api,
-                                       body_layer='Character', radii=dict(calc=510., display=330., load=560.))
+                                       body_layer='Character', radii=PATROL_RADII)
     path, = assets
     pack = api.zstool.Sarc(assets[path])
     files = {k: pack.read(k) for k in pack.names()}

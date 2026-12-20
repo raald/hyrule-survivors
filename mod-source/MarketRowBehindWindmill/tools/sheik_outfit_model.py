@@ -78,12 +78,13 @@ class ShapeVertices:
     def indices(self, vertex):
         return tuple(index for name in self.index_names for index in self.get(name, vertex))
 
-    def write_indices(self, vertex, values):
+    def write_channels(self, names, vertex, values):
         start = 0
-        for name in self.index_names:
-            width = len(self.get(name, vertex))
-            self.set(name, vertex, values[start:start + width])
-            start += width
+        for name in names:
+            original = self.get(name, vertex)
+            part = values[start:start + len(original)]
+            self.set(name, vertex, part + original[len(part):])
+            start += len(original)
 
     def weights(self, vertex, count):
         if count == 1:
@@ -200,7 +201,43 @@ def zelda_skin_plan(zelda, link, zelda_frames, link_frames):
     return target_bones, bakes
 
 
-def fit_shape(shape, vertices, model, mapped, bakes, original_frames, target_frames, inverses, matrices):
+def adult_dress_weights(link):
+    """Share some of the long dress and the legs' motion with the waist."""
+    waist = next(i for i, bone in enumerate(link.bones) if bone.name == 'Waist')
+    share = {}
+    for i, bone in enumerate(link.bones):
+        if bone.name.startswith('Ph_SkirtAdult_'):
+            # The last short tunic ring drives almost the whole hem. Ease
+            # into the same restraint on the satin, trim and petticoat.
+            ring = int(bone.name.split('_')[2])
+            share[i] = (0., .12, .30, .45)[ring - 1]
+        elif bone.name.startswith(('Leg_', 'Ankle_', 'Toe_', 'Ph_Ankle_', 'Ph_Calf_', 'Ph_Knee_')):
+            # Keep the shoes, buckles and calves together on a high kick.
+            share[i] = .46
+
+    @lru_cache(maxsize=4096)
+    def adjust(bones, weights):
+        if not any(w and share.get(b) for b, w in zip(bones, weights)):
+            return bones, weights
+        # Several of Zelda's original rings can map to the same matrix.
+        # Merge those first. Reserve one slot for the waist even on the
+        # four-weight shin mesh, folding any tiny excess into that slot.
+        merged = {}
+        for bone, weight in zip(bones, weights):
+            if weight and bone != waist:
+                merged[bone] = merged.get(bone, 0) + weight
+        kept = [(b, round(w * (1. - share.get(b, 0.)))) for b, w in merged.items()]
+        kept.sort(key=lambda pair: pair[1], reverse=True)
+        kept = kept[:len(weights) - 1]
+        kept.append((waist, 255 - sum(w for _, w in kept)))
+        kept.extend([(waist, 0)] * (len(weights) - len(kept)))
+        return tuple(zip(*kept))
+
+    return adjust
+
+
+def fit_shape(shape, vertices, model, mapped, bakes, original_frames, target_frames, inverses, matrices,
+              smooth_slots, adjust):
     @lru_cache(maxsize=4096)
     def transforms(bones, weights):
         if shape.weights == 1:
@@ -229,7 +266,16 @@ def fit_shape(shape, vertices, model, mapped, bakes, original_frames, target_fra
         transform_direction(vertices, '_n0', i, normal)
         if '_t0' in vertices.attrs:
             transform_direction(vertices, '_t0', i, transform.r)
-        vertices.write_indices(i, tuple(matrices[index] for index in active) + indices[shape.weights:])
+        # Bake the original rest pose first. Only the fitted costume's
+        # skin weights change, never the player bones or their animation.
+        slots = tuple(matrices[index] for index in active)
+        if adjust and shape.weights > 1:
+            adjusted = adjust(remapped, weights)
+            if adjusted != (remapped, weights):
+                remapped, weights = adjusted
+                slots = tuple(smooth_slots[bone] for bone in remapped)
+                vertices.write_channels(vertices.weight_names, i, weights)
+        vertices.write_channels(vertices.index_names, i, slots)
         palette.update(bone for bone, weight in zip(remapped, weights) if weight)
         positions.append(target_frames[remapped[0]].point(local) if shape.weights == 1 else local)
         influences.append(remapped)
@@ -337,7 +383,7 @@ def write_skeleton(model, link, mapped, inverses):
     inverse_at = fres.alloc(bind_matrices, align=16)
     struct.pack_into('<4Q', data, model.skl + 8, dictionary_at, arr, m2b, inverse_at)
     struct.pack_into('<3H', data, model.skl + 0x38, len(bones), len(smooth), len(rigid))
-    return remap
+    return remap, matrix_slots
 
 
 def model_from(raw, expected):
@@ -460,12 +506,13 @@ def build(sheik, link, *, name=NAME, plan=skin_plan):
     source_frames, target_frames = rest_frames(sheik), rest_frames(link)
     inverses = [inverse(frame) for frame in target_frames]
     mapped, bakes = plan(sheik, link, source_frames, target_frames)
-    matrices = write_skeleton(sheik, link, mapped, inverses)
+    matrices, smooth_slots = write_skeleton(sheik, link, mapped, inverses)
+    adjust = adult_dress_weights(link) if sheik.name == ADULT_ZELDA else None
     shape_bounds = []
     for shape in sheik.shapes:
         vertices = ShapeVertices(sheik, shape)
-        world, palette, influences, weights = fit_shape(shape, vertices, sheik, mapped, bakes,
-                                                        source_frames, target_frames, inverses, matrices)
+        world, palette, influences, weights = fit_shape(shape, vertices, sheik, mapped, bakes, source_frames,
+                                                        target_frames, inverses, matrices, smooth_slots, adjust)
         if len(palette) > shape.skin_count:
             raise ValueError(f'{shape.name}: remapped palette does not fit its stock storage')
         write_shape_bounds(sheik, shape, world, palette, influences, weights, inverses)

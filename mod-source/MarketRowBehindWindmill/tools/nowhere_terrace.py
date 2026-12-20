@@ -11,6 +11,8 @@ DOCK = 'MirageSea_Shelter_Paving'
 SCREEN = 'HountedWasteland_Province_Panel'
 CREST = 'HountedWasteland_Nowhere_Triforce'
 TORCH = 'Land_DesertColossus_Torch_A_01'
+# Extra burial at unit scale to hide the Gerudo emblem at the tent and gates.
+TORCH_SINK = .90
 MIST = 'DesertProvince_PlateauMist'
 MIST_PATH = f'System/GameGraphics/VolumeFogAreaParam/{MIST}.game__gfx__VolumeFogAreaParam.bgyml'
 MIST_SOURCE = MIST_PATH.replace(MIST, 'KokiriForest_WetArea_01')
@@ -221,10 +223,29 @@ def floor_mist(config, floor, scene, used, srts, maps, resource, raw, scene_path
 INNER_TORCH_RADIUS = 34.5
 
 
-def torches(config, floor, scene, used, srts, raw, scene_path, api):
+def torch_source(raw, scene_path, api):
     path = scene_path('DesertColossus_Adult', 'Dynamic')
     donor, = (a for a in api.byml.loads(raw(path))['Actors']
               if a['Hash'] == 10824315533992102426 and a['Gyaml'] == TORCH)
+    return dict(actor=TORCH, source_scene=path, source_hash=donor['Hash'], collision_shape=TORCH + '__Physical')
+
+
+def sea_torch(scene, label, position, size, ids, api):
+    """Keep the live flame and fit a solid stone core inside its stand."""
+    import castle_floor
+
+    torch = place(scene, TORCH, label, position, [0.] * 3, [size] * 3, *ids, api)
+    # The donor is a bake caster. Its original collision stays in the
+    # Colossus map. Fit the narrower pedestal up to the lip of the bowl.
+    x, y, z = position
+    half, height = .32 * size, 1.79 * size
+    torch['support'] = castle_floor.slab(scene, label, (x - half, x + half), (z - half, z + half),
+                                         y + height, *ids, api, thickness=height)
+    return torch
+
+
+def torches(config, floor, scene, used, srts, raw, scene_path, api):
+    source = torch_source(raw, scene_path, api)
     placements = []
 
     def stand(row, xz):
@@ -256,8 +277,7 @@ def torches(config, floor, scene, used, srts, raw, scene_path, api):
     for yaw in SIDES:
         for degrees in (14, 23, 33, 44, 55, 65, 76, 87, 97, 106):
             stand('inner', point(center, yaw + math.radians(degrees), INNER_TORCH_RADIUS, 0.))
-    return dict(actor=TORCH, source_scene=path, source_hash=donor['Hash'],
-                collision_shape=TORCH + '__Physical', placements=placements)
+    return dict(source, placements=placements)
 
 
 def approach(config, rampart, carpet, scene, used, srts, api):

@@ -25,6 +25,8 @@ SHADE_ACTOR = 'EnvPaletteTimeTableChangeArea'
 SHADE_MODULE = f'Logic/{TAG}Shade.logic.module.ainb'
 SHADE_TABLE = f'WorldMgr/ResEnvPaletteTimeTable/{TAG}.game__wm__ResEnvPaletteTimeTable.bgyml'
 SHADE_BINDING = 'EnvPaletteTimeTableChangeArea_6705'
+SHADE_INNER = 4.2
+SHADE_OUTER = 4.6
 SHADE_SOURCE = 'Logic/HountedWasteland_Common_c69a.logic.module.ainb'
 TIME_BLOCK = TAG + '_TimeBlock'
 PORCH = (18.926424, 106.209564, -81.517063)  # Tent entrance shared by the outdoor speakers.
@@ -45,7 +47,7 @@ def compile_shade(romfs, destination):
     graph['Blackboard ID'] = zlib.crc32(graph['Filename'].encode())
     inputs = node['Parameters']['Inputs']
     inputs['String'][0]['Default Value'] = 'Work/' + SHADE_TABLE.removesuffix('.bgyml') + '.gyml'
-    inputs['Float'][0]['Default Value'] = 8.
+    inputs['Float'][0]['Default Value'] = SHADE_INNER
     binary = AINB.from_dict(graph).to_binary()
     if AINB.from_binary(binary).to_binary() != binary:
         raise ValueError('Shelter lighting failed to round-trip')
@@ -82,7 +84,9 @@ def add_shade(center, static, ids, maps, resource, api):
     maps[SHADE_MODULE] = (talk.ASSETS / Path(SHADE_MODULE).name).read_bytes()
     resource.need(SHADE_MODULE, len(maps[SHADE_MODULE]) + 65536)
     x, y, z = center
-    area = place(static, SHADE_ACTOR, TAG + '/Shade', [x, y + 1.55, z + .8], [0.] * 3, [11.] * 3, *ids, api)
+    # Between the bed and castle return, with the entire fade inside
+    # the side walls (4.65 m) and the two ends of the tent (5.64 m).
+    area = place(static, SHADE_ACTOR, TAG + '/Shade', [x, y + .85, z - .32], [0.] * 3, [SHADE_OUTER] * 3, *ids, api)
     ref = dict(Id=SHADE_BINDING, Path=SHADE_BINDING, Reference=api.byml.U64(area['hash']))
     group = api.windmill_elevator.fresh_id(TAG + '/ShadeGroup', ids[0])
     static.setdefault('AiGroups', []).append(dict(Hash=group, Logic=work_path(SHADE_MODULE), References=[ref]))
@@ -165,7 +169,10 @@ def platform(config, desert, static, ids, maps, tables, resource, raw, scene_pat
               [width / BLOCK_SIDE] * 3, *ids, api),
         stone('Walk/2', [x, level, end - side / 2], width, side, .15),
     ]
-    return dict(front=[x, y, front], deck=deck, steps=treads, causeway=path, time_block=block,
+    # The terrain mesh has an actual hole under the deck where the ladder
+    # used to be. Cover only that opening, flush with the 100.07–100.10 m rim.
+    cover = stone('CellarCover', [16.25, 100.08, -85.65], 6.4, 5.4, .3)
+    return dict(front=[x, y, front], deck=deck, steps=treads, causeway=path, time_block=block, cellar_cover=cover,
                 floor_hash=floor['Hash'], stairs_hash=stair['Hash'], source_scene='HountedWasteland_Adult_Dynamic',
                 source_actor=terrace.DOCK, collision_shape='Obj_WaterTemple_FloatBlock_A_02_Top')
 
@@ -278,8 +285,9 @@ def courtyard(config, pot, landing, desert, static, dynamic, ids, maps, tables, 
     top = dais['Translate'][1] + models[dais['Gyaml']]['ModelAabbMax']['Y']
     chest = bridges.place_chest(bridges.KEY_CHEST, [x, top, -85.18, 0.], static, ids, maps, tables,
                                  resource, raw, api)
-    torches = [place(static, terrace.TORCH, TAG + '/Torch' + str(sign), [x + sign * 4.12, y, front - 1.32],
-                     [0.] * 3, [1.] * 3, *ids, api) for sign in (-1, 1)]
+    torches = [terrace.sea_torch(static, TAG + '/Torch' + str(sign),
+                                 [x + sign * 4.12, y - terrace.TORCH_SINK, front - 1.32], 1., ids, api)
+               for sign in (-1, 1)]
     # Use the same private Check actor previously prepared by the garden.
     turn, scale = [0.] * 3, [pot['scale']] * 3
     pos = api.static_props.fit(models[pot['source_actor']], config['reset_pot_xz'], y, turn, scale, api)

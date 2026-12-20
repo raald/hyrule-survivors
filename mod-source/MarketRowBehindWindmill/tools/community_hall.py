@@ -42,9 +42,9 @@ EVENT_DONORS = {talk.event_name(EXIT): 'ShadowTemple_Gimmick_Departure',
 INNER_AIRWALL = 'Land_HrlCastle_Airwall_Inner_Placed_A_01'
 CAMERA_WALL = 'FldObj_AirWall_CameraSightAndCameraBody'
 CAMERA_BARRIER = LEGACY_AREA + 'CameraBarrier'
-# A stationary, invisible box has no visible model or AI to justify the generic
-# 2 MiB cushion. The castle reuses this body more than a hundred times.
-CAMERA_BARRIER_HEADROOM = 512 * 1024
+# Both walls are fixed boxes with no AI. Mirage Sea pairs them along the
+# entire coast, so even a small per-box reserve adds up on arrival.
+BARRIER_HEADROOM = 128 * 1024
 PLAYER_WALL = 'FldObj_AirWall_Player'
 PLAYER_WALL_SHAPE = 'FldObj_AirWall_Base_Body_0'
 PLAYER_WALL_HASH = 9060983233839893363
@@ -258,7 +258,7 @@ def overlay_mask_pair(scene, label, door, previous, model, used, srts, api):
 
 def runtime_air_wall(actor, source, shape, tables, resource, raw, api, *, hit_mask=None):
     # The stock air walls rely on the original scene's baked physics.
-    budget = {'instance_headroom': CAMERA_BARRIER_HEADROOM} if actor == CAMERA_BARRIER else {}
+    budget = {'instance_headroom': BARRIER_HEADROOM} if actor in (CAMERA_BARRIER, PLAYER_BARRIER) else {}
     files, _ = api.static_props.make(actor, source, shape, tables, resource, raw, api,
                                      body_layer='GroundHighRes', body_hit_mask=hit_mask, **budget)
     path, = files

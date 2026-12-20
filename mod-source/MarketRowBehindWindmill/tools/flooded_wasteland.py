@@ -1,5 +1,6 @@
 """A flooded desert reached from Lake Hylia or by the Song of Time."""
 from functools import partial
+from itertools import accumulate
 import math
 from pathlib import Path
 import struct
@@ -9,6 +10,7 @@ import valley_bean
 import sea_markers
 import sea_crossings
 import sea_wreck
+import sea_village
 import sea_shark
 import sea_shelter as shelter
 import sea_guay
@@ -72,13 +74,16 @@ INTRO_TABLE = SKY_TABLE.replace(AREA, DUEL_INTRO)
 PHANTOM_SKY = 'WorldMgr/ResEnvPalette/ForestTemple_Boss.game__wm__ResEnvPalette.bgyml'
 ZORA_MODEL = 'Npc_Zora_ZN_001'
 SWIMMER = ('ZoraDomain_Child', 'Npc_Zora_006', 13919157098235691478, 'Npc_Zora_ZN_cct_Swimming', 'Swim_Wait')
+SEATED = {'Roofer', 'Gardener'}
 ZORA_SOURCE = f'Model/{ZORA_MODEL}.{ZORA_MODEL}.bfres.zs'
 TINTS = {'Green': (.32, .78, .48), 'Red': (1., .045, .12)}
-ZORA_COLORS = {'Green': 'Green', 'Red': 'Red', 'Diver': 'Red', 'Keeper': 'Green', 'Singer': 'Red'}
+ZORA_COLORS = {'Green': 'Green', 'Red': 'Red', 'Diver': 'Red', 'Keeper': 'Green', 'Singer': 'Red',
+               'Drummer': 'Green', 'Roofer': 'Red', 'Gardener': 'Green'}
 ZORAS = {role: LEGACY_AREA + '_Zora' + role for role in ZORA_COLORS}
 # The red mesas and their infill cliffs stream in visibly over the sea.
-# Keep the sand grid, small shore rocks and submerged masonry.
-SCENERY = ('Land_DesertColossus_Rock_A_01', 'Land_Desert_RuinBrick_')
+# Keep the three small rocks as offshore scenery and the submerged masonry.
+SHORE_ROCK = 'Land_DesertColossus_Rock_A_01'
+SCENERY = (SHORE_ROCK, 'Land_Desert_RuinBrick_')
 EXCLUSION = 'ForbidAutoPlacementAreaBox'
 EXCLUSION_HASH = 12030189241358814555
 PALM = 'Obj_Gerudo_PalmTree_A_01'
@@ -96,66 +101,128 @@ DESTINATIONS = {
 
 DIALOGUE = {
     'en': {
-        'Green': ("Welcome to Mirage Sea, Hylian.\nI sleep till the tide tickles\nmy nose.",
-                  "Imagine getting up at dawn to\nbow to a king. At dawn I’m still\nhalfway through a lovely dream!"),
-        'Red': ("Welcome to Mirage Sea, Hylian.\nMy river cousins still bow to\ntheir king. I tried it once.",
-                "Did a somersault. Loved it!\nNow I do six a day, whenever\nI like, and nobody gets a bow."),
-        'Diver': ("Welcome to Mirage Sea, Hylian.\nFound a crown on the seabed!\nFits me like a glove.",
-                  "So I gave it to a crab. He walks\nsideways, I swim backwards,\nand neither of us takes orders."),
-        'Keeper': ("Welcome to Mirage Sea, Hylian.\nI make up a new law every morning.\nToday, everyone gets a nap.",
-                   "A king would make it stick.\nI write mine in the sand.\nHere comes the tide!"),
-        'Singer': ("Welcome to Mirage Sea, Hylian.\nAt court I’d have to sing\n‘Long live the King’ in tune.",
-                   "Out here I sing whatever I like.\nLast night I hit a note so low\na whale asked me to dinner."),
+        'Green': ("Welcome to Mirage Sea, Hylian.\nEver made the long jump down\nto Lake Hylia?",
+                  "I go every summer. Takes me\nabout a year to forget\nthe climb back up."),
+        'Red': ("My cousins bow to their king.\nI tried it once and went\nright over.",
+                "I can do six somersaults in a row\nnow. The kid says he’s done seven."),
+        'Diver': ("Seven? I said I could do seven.",
+                  "Was he watching just now?"),
+        'Keeper': ("My neighbor’s older than any\nof us. He swims before dawn.\nSays he likes the quiet.",
+                   "I beat him here this morning.\nHe swam right past me."),
+        'Singer': ("On calm evenings I can hear\nthe drums all the way out here.\nSometimes I sing along.",
+                   "When I’m short of breath,\nthe beat slows down a little."),
+        'Drummer': ("I used to play a lot faster.\nYou could hear it from the\nother end of the village.",
+                    "Shh. Hear that singing?\nHere comes the long verse."),
+        'Roofer': ("Took us three days to fix\nthat boat.",
+                   "Stays down now."),
+        'Gardener': ("See that gap in the ferns?\nMy neighbor cut it so we could\ntalk without getting up.",
+                     "Best idea he’s had in years."),
     },
     'de': {
-        'Green': ("Willkommen am Meer der Trugbilder,\nHylianer! Ich schlafe, bis mir\ndie Flut die Nase kitzelt.",
-                  "Früh raus, um vor einem König\nzu buckeln? Da bin ich doch\nerst mitten im schönsten Traum!"),
-        'Red': ("Willkommen am Meer der Trugbilder,\nHylianer! Meine Flussvettern\nverbeugen sich vor ihrem König.",
-                "Ich hab’s versucht. Ein Salto!\nJetzt schlage ich sechs am Tag,\nwann ich will. Ganz ohne König."),
-        'Diver': ("Willkommen am Meer der Trugbilder,\nHylianer! Ich fand eine Krone.\nSie passte wie angegossen.",
-                  "Jetzt trägt sie eine Krabbe.\nSie geht seitwärts, ich schwimme\nrückwärts. Keiner kommandiert!"),
-        'Keeper': ("Willkommen am Meer der Trugbilder,\nHylianer! Mein Gesetz für heute\nist ein Nickerchen für alle.",
-                   "Ein König würde darauf bestehen.\nIch schreibe Gesetze in den Sand.\nDa kommt die Flut!"),
-        'Singer': ("Willkommen am Meer der Trugbilder,\nHylianer! Bei „Hoch lebe der König“\nmüsste ich jeden Ton treffen.",
-                   "Hier singe ich, wie ich will.\nGestern sang ich so tief, dass mich\nein Wal zum Essen einlud."),
+        'Green': ("Willkommen am Meer der Trugbilder!\nBist du schon mal von hier\nzum Hylia-See gesprungen?",
+                  "Ich mach das jeden Sommer.\nSo lange dauert’s, bis ich den\nAufstieg wieder vergessen hab."),
+        'Red': ("Meine Vettern verbeugen sich\nvor ihrem König. Beim ersten\nVersuch hab ich mich überschlagen.",
+                "Heute schaff ich sechs Saltos\nam Stück. Der Kleine sagt,\ner hat schon sieben geschafft."),
+        'Diver': ("Sieben? Ich hab gesagt, ich\nkönnte sieben schaffen.",
+                  "Hat er gerade zugeschaut?"),
+        'Keeper': ("Mein Nachbar ist älter als wir\nalle. Er kommt vor Sonnenaufgang.\nWegen der Ruhe, sagt er.",
+                   "Heute war ich vor ihm da.\nEr ist einfach an mir\nvorbeigeschwommen."),
+        'Singer': ("An stillen Abenden hör ich die\nTrommeln bis hierher. Manchmal\nsing ich mit.",
+                   "Wenn mir die Puste ausgeht,\nwird der Takt etwas langsamer."),
+        'Drummer': ("Früher hab ich viel schneller\ngespielt. Das hat man bis ans\nandere Ende des Dorfes gehört.",
+                    "Psst. Hörst du den Gesang?\nJetzt kommt die lange Strophe."),
+        'Roofer': ("Drei Tage haben wir gebraucht,\num das Boot zu reparieren.",
+                   "Jetzt bleibt’s unten."),
+        'Gardener': ("Siehst du die Lücke im Farn?\nDie hat mein Nachbar geschnitten.\nSo können wir im Sitzen plaudern.",
+                     "Seine beste Idee seit Jahren."),
     },
     'fr': {
-        'Green': ("Bienvenue en mer des Mirages,\nHylien ! Je dors jusqu’à ce que\nla marée me chatouille le nez.",
-                  "Debout à l’aube pour saluer un roi ?\nÀ cette heure-là, j’en suis au\nmeilleur moment de mon rêve !"),
-        'Red': ("Bienvenue en mer des Mirages,\nHylien ! Mes cousins de rivière\ns’inclinent devant leur roi.",
-                "J’ai essayé. Hop, un salto !\nJ’en fais six par jour, quand\nje veux. Pas besoin de roi !"),
-        'Diver': ("Bienvenue en mer des Mirages,\nHylien ! J’ai trouvé une couronne.\nElle m’allait à merveille !",
-                  "Je l’ai donnée à un crabe. Il va\nde travers, je nage à reculons.\nPersonne ne donne d’ordres !"),
-        'Keeper': ("Bienvenue en mer des Mirages,\nHylien ! J’invente une loi par jour.\nAujourd’hui, sieste pour tous !",
-                   "Un roi voudrait qu’on obéisse.\nMoi, j’écris mes lois sur le sable.\nVoilà la marée !"),
-        'Singer': ("Bienvenue en mer des Mirages,\nHylien ! À la cour, il faudrait\nchanter « Vive le roi » juste.",
-                   "Ici, je chante comme je veux.\nHier, j’ai chanté si grave qu’une\nbaleine m’a invité à dîner !"),
+        'Green': ("Bienvenue en mer des Mirages !\nTu as déjà fait le grand saut\nd’ici jusqu’au lac Hylia ?",
+                  "J’y vais tous les étés. Il me\nfaut bien un an pour oublier\nla remontée."),
+        'Red': ("Mes cousins s’inclinent devant\nleur roi. La première fois que\nj’ai essayé, j’ai fait un salto.",
+                "Maintenant, j’en fais six de\nsuite. Le petit dit qu’il\nen a fait sept."),
+        'Diver': ("Sept ? J’ai dit que je pourrais\nen faire sept.",
+                  "Il regardait, là ?"),
+        'Keeper': ("Mon voisin est le plus âgé du\nvillage. Il nage avant l’aube.\nPour le calme, à ce qu’il dit.",
+                   "Ce matin, je l’ai devancé.\nIl est passé devant moi\nsans s’arrêter."),
+        'Singer': ("Les soirs de calme, j’entends\nles tambours jusqu’ici. Parfois,\nje chante en rythme.",
+                   "Quand je manque de souffle,\nle rythme ralentit un peu."),
+        'Drummer': ("Avant, je jouais bien plus vite.\nOn m’entendait à l’autre bout\ndu village.",
+                    "Chut. Tu entends cette voix ?\nVoilà le long couplet."),
+        'Roofer': ("On a mis trois jours\nà réparer cette barque.",
+                   "Elle reste au fond, maintenant."),
+        'Gardener': ("Tu vois ce trou dans les fougères ?\nMon voisin l’a fait pour qu’on\npuisse parler sans se lever.",
+                     "Sa meilleure idée depuis des années."),
     },
     'es': {
-        'Green': ("¡Te doy la bienvenida al Mar de los\nEspejismos, hyliano! Duermo hasta\nque la marea me roza la nariz.",
-                  "¿Madrugar para saludar a un rey?\n¡A esa hora estoy en lo mejor\ndel sueño!"),
-        'Red': ("¡Te doy la bienvenida al Mar de los\nEspejismos, hyliano! Mis primos del\nrío se inclinan ante su rey.",
-                "Lo intenté. ¡Di una voltereta!\nAhora doy seis al día, cuando\nme apetece. ¡Y sin rey!"),
-        'Diver': ("¡Te doy la bienvenida al Mar de los\nEspejismos, hyliano! Encontré una\ncorona. ¡Me quedaba de maravilla!",
-                  "Se la di a un cangrejo. Él anda\nde lado, yo nado de espaldas\ny nadie nos da órdenes."),
-        'Keeper': ("¡Te doy la bienvenida al Mar de los\nEspejismos, hyliano! Invento una\nley al día. ¡Hoy, siesta para todos!",
-                   "Un rey exigiría obediencia.\nYo escribo mis leyes en la arena.\n¡Ahí viene la marea!"),
-        'Singer': ("¡Te doy la bienvenida al Mar de los\nEspejismos, hyliano! En la corte\nhay que afinar al cantar al rey.",
-                   "Aquí canto como quiero. Ayer di\nuna nota tan grave que una ballena\nme invitó a cenar."),
+        'Green': ("¡Te doy la bienvenida al\nMar de los Espejismos! ¿Has saltado\ndesde aquí hasta el lago Hylia?",
+                  "Voy cada verano. Tardo un año\nen olvidarme de lo que cuesta\nvolver a subir."),
+        'Red': ("Mis primos se inclinan ante\nsu rey. La primera vez que lo\nintenté, di una voltereta.",
+                "Ya me salen seis seguidas.\nEl chico dice que ha hecho siete."),
+        'Diver': ("¿Siete? Dije que podría\nhacer siete.",
+                  "¿Estaba mirando hace un momento?"),
+        'Keeper': ("Mi vecino es el de más edad.\nViene antes del amanecer.\nDice que le gusta la calma.",
+                   "Hoy llegué antes que él.\nPasó de largo sin mirarme."),
+        'Singer': ("En las noches tranquilas oigo\nlos tambores desde aquí. A veces\nlos acompaño cantando.",
+                   "Cuando me falta el aire,\nel ritmo se vuelve más lento."),
+        'Drummer': ("Antes tocaba mucho más rápido.\nSe me oía desde la otra punta\ndel pueblo.",
+                    "Chis. ¿Oyes esa voz?\nAhora viene la estrofa larga."),
+        'Roofer': ("Tardamos tres días\nen arreglar esa barca.",
+                   "Ahora se queda en el fondo."),
+        'Gardener': ("¿Ves ese hueco entre los helechos?\nLo hizo mi vecino para poder\ncharlar sin levantarnos.",
+                     "Su mejor idea en años."),
     },
     'it': {
-        'Green': ("Benvenuto nel Mare dei Miraggi,\nHyliano! Dormo finché la marea\nnon mi fa il solletico al naso.",
-                  "Alzarmi all’alba per salutare un re?\nA quell’ora sono sul più bello\ndel sogno!"),
-        'Red': ("Benvenuto nel Mare dei Miraggi,\nHyliano! I miei cugini di fiume\nsi inchinano davanti al loro re.",
-                "Ci ho provato. Una capriola!\nOra ne faccio sei al giorno,\nquando voglio. E senza re!"),
-        'Diver': ("Benvenuto nel Mare dei Miraggi,\nHyliano! Ho trovato una corona.\nMi stava a pennello!",
-                  "L’ho data a un granchio. Lui va\ndi lato, io nuoto all’indietro\ne nessuno ci dà ordini."),
-        'Keeper': ("Benvenuto nel Mare dei Miraggi,\nHyliano! Invento una legge al giorno.\nOggi, pisolino per tutti!",
-                   "Un re vorrebbe farsi obbedire.\nIo scrivo le leggi sulla sabbia.\nEcco la marea!"),
-        'Singer': ("Benvenuto nel Mare dei Miraggi,\nHyliano! A corte dovrei cantare\n«Viva il re» senza stonare.",
-                   "Qui canto come voglio. Ieri ho\npreso una nota così bassa che una\nbalena mi ha invitato a cena!"),
+        'Green': ("Benvenuto nel Mare dei Miraggi!\nHai mai fatto il gran salto\nda qui al lago Hylia?",
+                  "Ci vado ogni estate. Mi ci vuole\nun anno per dimenticare la fatica\ndi risalire."),
+        'Red': ("I miei cugini si inchinano al re.\nLa prima volta che ci ho provato\nho fatto una capriola.",
+                "Ora ne faccio sei di fila.\nIl ragazzino dice di averne\nfatte sette."),
+        'Diver': ("Sette? Ho detto che potrei\nfarne sette.",
+                  "Stava guardando poco fa?"),
+        'Keeper': ("Il mio vicino ha più anni di\ntutti. Viene prima dell’alba.\nDice che gli piace la quiete.",
+                   "Stamattina l’ho battuto sul tempo.\nMi è passato accanto senza fermarsi."),
+        'Singer': ("Le sere in cui il mare è calmo\nsento i tamburi fin qui. A volte\ncanto a tempo.",
+                   "Quando mi manca il fiato,\nil ritmo rallenta un po’."),
+        'Drummer': ("Una volta suonavo molto più\nin fretta. Mi sentivano fino\nin fondo al villaggio.",
+                    "Ssh. Senti quella voce?\nArriva la strofa lunga."),
+        'Roofer': ("Ci sono voluti tre giorni\nper riparare quella barca.",
+                   "Ora resta sul fondo."),
+        'Gardener': ("Vedi quel varco tra le felci?\nL’ha aperto il mio vicino per\nparlare senza doverci alzare.",
+                     "La sua idea migliore da anni."),
     },
 }
+
+
+# Only these conversations offer an optional third card. The last
+# button and Cancel both end the chat without changing any flags.
+FOLLOW_UPS = {
+    'en': {
+        'Diver': ("How many, then?", "Six. I scraped my nose on\nthe bottom trying for seven."),
+        'Keeper': ("Is that so?", "He came back later to ask\nwhat time I’d got here.\nJust curious, he said."),
+        'Gardener': ("What do you talk about?", "Mostly whose turn it is\nto trim the ferns."),
+    },
+    'de': {
+        'Diver': ("Wie viele waren’s?", "Sechs. Beim siebten hab ich\nmir am Grund die Nase\naufgeschürft."),
+        'Keeper': ("Ach ja?", "Später kam er zurück und fragte,\nwann ich hier war.\nNur so aus Neugier, meinte er."),
+        'Gardener': ("Worüber denn?", "Meistens darüber, wer mit dem\nFarnschneiden dran ist."),
+    },
+    'fr': {
+        'Diver': ("Combien, alors ?", "Six. Au septième, je me suis\nécorché le nez sur le fond."),
+        'Keeper': ("Ah bon ?", "Il est revenu me demander\nà quelle heure j’étais arrivé.\nPar curiosité, paraît-il."),
+        'Gardener': ("Vous parlez de quoi ?", "Surtout de qui doit tailler\nles fougères cette fois-ci."),
+    },
+    'es': {
+        'Diver': ("¿Cuántas, entonces?", "Seis. Al intentar la séptima\nme raspé la nariz contra el fondo."),
+        'Keeper': ("¿Ah, sí?", "Luego volvió para preguntarme\na qué hora había llegado.\nPor curiosidad, según él."),
+        'Gardener': ("¿De qué habláis?", "Casi siempre de a quién le toca\nrecortar los helechos."),
+    },
+    'it': {
+        'Diver': ("Quante, allora?", "Sei. Alla settima mi sono\ngraffiato il naso sul fondo."),
+        'Keeper': ("Ah sì?", "Poi è tornato a chiedermi\na che ora fossi arrivato.\nPer curiosità, ha detto."),
+        'Gardener': ("Di cosa parlate?", "Di solito di chi è di turno\nper potare le felci."),
+    },
+}
+FAREWELL = {'en': 'See you.', 'de': 'Bis dann.', 'fr': 'À bientôt.', 'es': 'Hasta luego.', 'it': 'A presto.'}
 
 
 SEA_TRAVEL = {
@@ -176,13 +243,16 @@ def messages(language):
     menu = {'Destinations': prompt, f'{travel.YES:04d}': talk.choice_period(yes),
             f'{travel.NO:04d}': talk.choice_period(no)}
     lines = DIALOGUE.get(language, DIALOGUE['en'])
+    conversations = {actor: talk.pages_table(lines[role]) for role, actor in ZORAS.items()}
+    for role, (ask, reply) in FOLLOW_UPS.get(language, FOLLOW_UPS['en']).items():
+        conversations[ZORAS[role]].update({'Talk_03': reply, '0001': ask, '0002': FAREWELL.get(language, FAREWELL['en'])})
     lake = {'de': 'Hylia-See', 'es': 'Lago Hylia', 'it': 'Lago Hylia', 'fr': 'Lac Hylia'}
     signs = sea_crossings.SIGNS
     return {**sky_course.messages(language), ARRIVE: menu, RIDE_SIGN: RIDE_PAGES,
             signs[sea_crossings.RING]: {'Destination': nowhere_title(language)},
             signs[sea_crossings.BRIDGE]: {'Destination': lake.get(language, 'Lake Hylia')},
             signs[sea_crossings.BEACH]: {'Destination': DESTINATIONS.get(language, DESTINATIONS['en'])[1]},
-            **{actor: talk.pages_table(lines[role]) for role, actor in ZORAS.items()}}
+            **conversations}
 
 
 def morning_trip(graph, prefix, area, start):
@@ -190,6 +260,18 @@ def morning_trip(graph, prefix, area, start):
     hour, minute, name = (19, 30, 'Dusk') if area == NOWHERE else (9, 0, 'SunnyMorning')
     return graph.action(prefix + name, 'EventWorldManagerController', 'EventTrigger_SetTime',
                         {'TimeHour': hour, 'TimeMin': minute}, load)
+
+
+def zora_donor(role):
+    from housing_residents import LAB_SEATED_DONOR
+    return LAB_SEATED_DONOR if role in SEATED else SWIMMER
+
+
+def zora_conversation(chart, command):
+    talk.keep_dialogue_pose(chart, command)
+    if len(chart.events) == 3:
+        _, offer, answer = chart.events
+        pond_round.choice(offer, travel.EventGraph(chart), {0: answer})
 
 
 def compile_assets(destination):
@@ -200,10 +282,12 @@ def compile_assets(destination):
                         configure=partial(valley_bean.departure, start=sea_crossings.FROM_LAKE))
     for sign in CHECK_SIGNS:
         cucco.compile_check(sign, sign, tuple(messages('en')[sign]), cucco.anonymous, destination)
-    for actor in ZORAS.values():
-        talk.compile_assets(actor, destination, talk.message_file(actor), tuple(messages('en')[actor]),
-                            interaction=talk.interaction_graph(actor, actor, command=SWIMMER[-1]),
-                            configure=partial(talk.keep_dialogue_pose, command=SWIMMER[-1]))
+    for role, actor in ZORAS.items():
+        command = zora_donor(role)[-1]
+        cards = tuple(label for label in messages('en')[actor] if not label.isnumeric())
+        talk.compile_assets(actor, destination, talk.message_file(actor), cards,
+                            interaction=talk.interaction_graph(actor, actor, command=command),
+                            configure=partial(zora_conversation, command=command))
     talk.compile_assets(ARRIVE, destination, talk.message_file(ARRIVE), ('Unused',),
                         configure=partial(organ.configure_arrival, reveal_name='RevealShore'))
 
@@ -220,24 +304,111 @@ def write_collision(package, raw, dictionaries, resource, api):
             for path, info in write_grid(area, package, raw, dictionaries, resource, api).items()}
 
 
+# The removed Colossus cliffs in X3/Z3 extend into the next row and
+# column. X3/Z4 holds the large missing rock (5144955530647382442).
+# The values count the two kinds of compound blocks in the v2.2 files.
+WEST_COMPOUNDS = {
+    f'{PHYSICS}/{STOCK}_X3_Z3.Nin_Ounce_NVN2.bphsc.zs': (4, 2),
+    f'{PHYSICS}/{STOCK}_X3_Z4.Nin_Ounce_NVN2.bphsc.zs': (1, 0),
+}
+SHELTER_TILE = f'{PHYSICS}/{STOCK}_X4_Z3.Nin_Ounce_NVN2.bphsc.zs'
+
+
+def clear_shelter(data):
+    """Retire only the old ruin and basement from the mixed X4/Z3 compounds."""
+    import zlib
+
+    # The v2.2 placement and shape tables identify each instance by the
+    # slot stored after its scale. Guard that mapping before using the IDs.
+    offsets = struct.unpack_from('<20I', data, 0x10)
+    if (struct.unpack_from('<8I', data, 0xc510) != (63, 27, 4, 3, 128, 90, 55, 55)
+            or zlib.crc32(data[offsets[0]:offsets[6]]) != 0xf48d7733):
+        raise ValueError('Unexpected desert shelter placement table')
+
+    # Keep 55–57, the physical top, slope and treads of the visible
+    # tabletStepFloor (2706870077164187371) under the Lakeside chest.
+    # 26 is the cellar camera zone. 0 and 87–89 cover the chest and tablet.
+    # Seven of the flags stand around the ruin. Keep the distant ones.
+    targets = {0, *range(26, 55), *range(58, 75), 76, 77, 79, 82, 83, 86, 87, 88, 89}
+    for start, count in zip(offsets[10:17], (38, 5, 5, 15, 1, 25, 1), strict=True):
+        if (data[start + 4:start + 8] != b'TAG0' or data[start + 28:start + 32] != b'DATA'
+                or struct.unpack_from('<QI', data, start + 32 + 56) != (136, count)):
+            raise ValueError('Unexpected shelter compound array')
+        # A shape instance is a quaternion, translation, scale and shape
+        # reference. Keep shared shapes and indices intact. Only sink the
+        # obsolete instances below the map, leaving the other actors alone.
+        for i in range(count):
+            instance = start + 32 + 56 + 136 + 64 * i
+            slot, = struct.unpack_from('<H', data, instance + 44)
+            if slot in targets:
+                x, y, z = struct.unpack_from('<3f', data, instance + 16)
+                if not (0 < x < 32 and 85 < y < 108 and -101 < z < -71):
+                    raise ValueError(f'Unexpected shelter collision position for {slot}')
+                struct.pack_into('<f', data, instance + 20, y - 256.)
+                targets.remove(slot)
+    if targets:
+        raise ValueError(f'Missing shelter collision instances {sorted(targets)}')
+    return data
+
+
+def western_terrain(data, counts):
+    """Use the native terrain-only layout for the two western sea tiles."""
+    # Six placement/lookup sections precede four terrain sections. The
+    # individual compound blocks follow, then the terrain transform and
+    # mesh. The offsets within that final mesh are relative to its start.
+    count = 12 + sum(counts)
+    offsets = struct.unpack_from(f'<{count + 1}I', data, 0x10)
+    sizes = struct.unpack_from(f'<{count}I', data, 0x290)
+    if (offsets[0] != 0xcfc0 or offsets[-1] != len(data)
+            or any(b - a != size for a, b, size in zip(offsets, offsets[1:], sizes))
+            or struct.unpack_from('<2I', data, 0xc518) != counts
+            or sizes[6:10] != (80, 8388608, 2097152, 192) or sizes[-2] != 48
+            or any(data[p + 4:p + 8] != b'TAG0' for p in offsets[10:-3])
+            or data[offsets[-2]:offsets[-2] + 8] != b'Phive\x00\x01\x00'):
+        raise ValueError('Unexpected western Mirage Sea collision layout')
+
+    # Match the unused six-byte slots and zero counts of the adjacent
+    # X2 tiles. Preserve this tile's own name, position and ground data.
+    result = bytearray(data[:offsets[0]])
+    for start, n in zip((0x510, 0x6510), counts):
+        result[start:start + 6 * n] = bytes.fromhex('000000ffff00') * n
+    result[0xc510:0xc530] = bytes(32)
+    new_sizes = (0,) * 6 + sizes[6:10] + sizes[-2:]
+    # Offsets include a final end pointer. Clear the slots vacated by
+    # the removed sections in both directory tables.
+    new_offsets = tuple(accumulate(new_sizes, initial=len(result)))
+    empty = (0,) * sum(counts)
+    struct.pack_into(f'<{count + 1}I', result, 0x10, *new_offsets, *empty)
+    struct.pack_into(f'<{count}I', result, 0x290, *new_sizes, *empty)
+    result.extend(data[offsets[6]:offsets[10]])
+    result.extend(data[offsets[-3]:])
+    return result
+
+
+def collision_tile(area, source, target, raw):
+    data = bytearray(raw(source))
+    original = Path(source).name.split('.')[0].encode()
+    label = Path(target).name.split('.')[0].encode()
+    # Check the padding of the fixed name field before extending it.
+    start = 0xcf30
+    end = start + max(len(original), len(label)) + 1
+    if data[:8] != b'Phive\x00\x02\x02' or data[start:end] != original.ljust(end - start, b'\0'):
+        raise ValueError(f'Unexpected Wasteland collision tile: {source}')
+    data[start:end] = label.ljust(end - start, b'\0')
+    if area == AREA and source in WEST_COMPOUNDS:
+        return western_terrain(data, WEST_COMPOUNDS[source])
+    if area == AREA and source == SHELTER_TILE:
+        return clear_shelter(data)
+    return data
+
+
 def write_grid(area, package, raw, dictionaries, resource, api):
-    # The scene's static compound is separate from the visible terrain.
     # Stream tiles individually to avoid holding the entire grid in memory.
     output = {}
     folder = package / 'romfs'
     (folder / collision_grid(area)[0]).parent.mkdir(parents=True, exist_ok=True)
     for source, target in zip(collision_grid(STOCK), collision_grid(area)):
-        data = bytearray(raw(source))
-        original = Path(source).name.split('.')[0].encode()
-        label = Path(target).name.split('.')[0].encode()
-        # The fixed name field starts at 0xcf30 in the v2.2 compound header.
-        # Check its padding before extending the name. Never move a shape,
-        # change a placement ID or change a Havok section offset.
-        start = 0xcf30
-        end = start + max(len(original), len(label)) + 1
-        if data[:8] != b'Phive\x00\x02\x02' or data[start:end] != original.ljust(end - start, b'\0'):
-            raise ValueError(f'Unexpected Wasteland collision tile: {source}')
-        data[start:end] = label.ljust(end - start, b'\0')
+        data = collision_tile(area, source, target, raw)
         (folder / target).write_bytes(api.zsmod.zs(data, 1, dictionaries, level=9))
         resource.need(target, max(resource.get(source), len(data) + 65536))
         output[target] = {'uncompressed_bytes': len(data)}
@@ -377,12 +548,11 @@ def tint_albedo(part, color, maps, resource, raw):
     return path
 
 
-def add_zoras(dynamic, specs, water_y, used, srts, maps, tables, resource, raw, api):
+def add_zoras(dynamic, config, ground, used, srts, maps, tables, resource, raw, api):
     import bfres
     import lake_talk
     from lake_details import place
 
-    scene, donor, source_hash, shape, command = SWIMMER
     try:
         stock = raw(ZORA_SOURCE)
     except FileNotFoundError:
@@ -415,20 +585,28 @@ def add_zoras(dynamic, specs, water_y, used, srts, maps, tables, resource, raw, 
     models = {color: make_model(color) for color in TINTS}
     result = {}
     for role, actor in ZORAS.items():
-        spec = specs[role]
+        spec = config['sea_zoras'][role]
+        scene, donor, source_hash, shape, command = zora_donor(role)
         color = ZORA_COLORS[role]
         path, textures = models[color]
         paths = (talk.flow_path(actor), f'AI/{actor}.root.ainb')
         compiled = {key: (talk.ASSETS / Path(key).name).read_bytes() for key in paths}
-        # A fixed speaker has no NPC schedule to set the InWater switch.
-        # Point its private command straight at the swimming loop.
+        # Match the seated lab neighbor through both conversation cards.
+        # Fixed swimmers have no schedule to set their InWater switch.
+        pose = (dict(ground_seat=lake_talk.TREE_SEAT) if role in SEATED else
+                dict(ambient_clip=dict(node=1990, name='Swiming_Wait')))
         maps.update(lake_talk.make_speaker(actor, donor, shape, command, compiled, tables, resource, raw, api,
-                                           ambient_clip=dict(node=1990, name='Swiming_Wait')))
+                                           **pose))
 
         bind_zora_model(actor, color, maps, tables, resource, api)
-        # The two swimmers in the Domain start one metre below their plane.
-        x, z = spec['xz']
-        item = place(dynamic, actor, f'{AREA}/{role}', [x, water_y - 1., z],
+        # The drummer hovers while the seated pair rest directly on the sand.
+        if 'village_offset_xz' in spec:
+            x, z = (p + d for p, d in zip(config['boat_village_xz'], spec['village_offset_xz'], strict=True))
+            y = ground(x, z) + spec['above_sand']
+        else:
+            x, z = spec['xz']
+            y = config['water_center'][1] - 1.2
+        item = place(dynamic, actor, f'{AREA}/{role}', [x, y, z],
                      [0., math.radians(spec['yaw_degrees']), 0.], [1.] * 3, used, srts, api)
         result[role] = dict(item, actor=actor, color=color, source_scene=scene, source_actor=donor, source_hash=source_hash,
                              collision_shape=shape, animation_command=command, model_path=path, textures=textures, tint=TINTS[color])
@@ -452,6 +630,10 @@ def bind_zora_model(actor, color, maps, tables, resource, api):
     resource.need(pack_path, len(maps[pack_path]) + 65536)
     row, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == actor)
     row['FmdbName'] = ZORAS[color]
+    # From LakeArch every resident was outside the default 150 m update
+    # radius. Include even the farthest swimmer (447 m) on the first frame,
+    # as well as the race host. Leave their draw distance alone.
+    row.update(CalcRadius=500., LoadRadius=550.)
     row.pop('ModelVariationFmabName', None)
     row.pop('ModelVariationFmabFrame', None)
 
@@ -509,8 +691,14 @@ def forbid_enemies(static, source, bounds, used, srts, api, area=AREA):
     return dict(barrier, actor=EXCLUSION, source_scene=STOCK, source_hash=EXCLUSION_HASH, collision_shape=EXCLUSION)
 
 
-def scenery(source):
+def scenery(source, offshore):
     actors = [dict(a, Bakeable=False) for a in source['Actors'] if a['Gyaml'].startswith(SCENERY)]
+    # These rocks have no solid surface after the western cliff cleanup.
+    # Retain their original waterlines and tilts beyond the player barriers.
+    for actor in actors:
+        if actor['Gyaml'] == SHORE_ROCK:
+            x, z = offshore[str(actor['Hash'])]
+            actor['Translate'] = [x, actor['Translate'][1], z]
     return dict(Actors=actors, FilePath=WORK)
 
 
@@ -566,7 +754,7 @@ def add_reef(dynamic, config, tables, used, srts, raw, scene_path, api):
     return reef
 
 
-def light_reef(reef, indices, tent, settings, maps, resource, raw, api):
+def light_reef(reef, indices, tent, settings, maps, resource, raw, api, village_lights):
     from lake_details import place_points, point_template
     from mansion_garden import outdoor_light_base
 
@@ -581,7 +769,7 @@ def light_reef(reef, indices, tent, settings, maps, resource, raw, api):
         plant = reef[index]
         x, _, z = plant['position']
         lights.append(dict(name=f'{AREA}/Amber/{index}', position=[x, plant['sand_y'] + .78, z]))
-    group = dict(setting=REEF_LIGHT, lights=lights)
+    group = dict(setting=REEF_LIGHT, lights=lights + village_lights)
     tent['fill'] = shelter.fill_lights(tent['center'], maps, resource, api)
     place_points(scene, [group, tent['fill']], point_template(raw, api), raw, api)
     maps[path] = api.byml.dumps(scene)
@@ -598,7 +786,8 @@ def pave_creek(static, profile, used, srts, maps, tables, resource, raw, api):
     # Water Temple's floating-platform behaviour. The box top is local Y=0.
     assets, report = api.static_props.make(
         TILE, 'Obj_WaterTemple_FloatFloor_A_02', 'Obj_WaterTemple_FloatBlock_A_02_Top',
-        tables, resource, raw, api, radii={'calc': 220., 'display': 400., 'load': 480.})
+        tables, resource, raw, api, radii={'calc': 220., 'display': 400., 'load': 480.},
+        instance_headroom=128 * 1024)
     maps.update(assets)
     slabs = []
 
@@ -786,6 +975,15 @@ def add_nowhere(config, source, marker, west, starts, registry, reference, maps,
                 enemy_exclusion=quiet)
 
 
+def prioritize_residents(static, dynamic, camp):
+    # Keep the original hashes, group references and order within each cast.
+    # Put speakers before the hundreds of individual props in each layer.
+    speakers = {*camp['speakers'], *camp['tent']['story']}
+    swimmers = {*ZORAS.values(), sky_course.HOST}
+    static['Actors'].sort(key=lambda actor: actor.get('Name') not in speakers)
+    dynamic['Actors'].sort(key=lambda actor: actor['Gyaml'] not in swimmers)
+
+
 def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path, api):
     from farore_well import START_POSITIONS, identity, place_start
     from lake_details import place
@@ -816,7 +1014,7 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
         if paths[1] in village['maps']:
             village['maps'][paths[1]] = maps[paths[1]]
     source = [byml.loads(raw(scene_path(STOCK, layer))) for layer in layers]
-    static, dynamic = map(scenery, source)
+    static, dynamic = (scenery(layer, config['offshore_rocks_xz']) for layer in source)
     marker, = (actor for actor in source[0]['Actors'] if actor['Gyaml'] == 'LocationArea')
     static['Actors'].append(dict(marker))
     # Both courses still use the merchant's carpet as a donor.
@@ -872,7 +1070,8 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
                  [1.] * 3, used, srts, api)
     ride['sign'] = dict(sign_info, **sign, ground_y=sy)
     plants = add_reef(dynamic, config, tables, used, srts, raw, scene_path, api)
-    visitors = add_zoras(dynamic, config['sea_zoras'], config['water_center'][1], used, srts, maps, tables, resource, raw, api)
+    ground = sea_crossings.sand_height(raw)
+    visitors = add_zoras(dynamic, config, ground, used, srts, maps, tables, resource, raw, api)
     # A single full-lake surface carries its own water collision heightfield.
     # Turn the northern notch along the ridge separating the dry miniature
     # from the inlet beside the arches. Mesh and swim mask move together.
@@ -928,7 +1127,9 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
         registry=registry, starts=starts, start_template=west, portal=garden['portal'],
         maps=maps, tables=tables, resource=resource, raw=raw, api=api, scene_path=scene_path, banc_path=banc_path)
     guays = sea_guay.add(config['white_guays'], static, dynamic, maps, tables, resource, raw, scene_path, api)
-    crossings = sea_crossings.add(static, dynamic, starts, west, maps, tables, resource, raw, scene_path, api)
+    crossings = sea_crossings.add(static, dynamic, starts, west, maps, tables, resource, raw, scene_path, api, ground)
+    village_site = sea_village.add(config, visitors['Drummer'], static, dynamic, ground,
+                                   maps, tables, resource, raw, scene_path, api)
     crossings['lake_starts'] = lake_starts
     for path, data in ((START_POSITIONS, starts), (hall.BANC_INFO, registry), *tables.items()):
         if isinstance(data, list):
@@ -947,9 +1148,10 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
                          for a, b in zip(points, points[1:] + points[:1])):
         raise ValueError('Mirage Sea needs boundary lights outside the forest crossing')
     indices = config['reef_light_indices'] + list(range(split, len(plants)))
-    lights = light_reef(plants, indices, camp['tent'], settings, maps, resource, raw, api)
+    lights = light_reef(plants, indices, camp['tent'], settings, maps, resource, raw, api, village_site['lights'])
     sunny_weather(settings, maps, resource, api)
     maps[banc_path(AREA)] = byml.dumps(settings)
+    prioritize_residents(static, dynamic, camp)
     for layer, scene in zip(layers, (static, dynamic)):
         maps[scene_path(AREA, layer)] = byml.dumps(scene)
     lake['report']['flooded_wasteland'] = dict(
@@ -958,7 +1160,7 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
         location=location, creek=creek, crossings=crossings, wreck=wreck, shark=shark,
         reef=plants[:split], reef_lights=lights, bookmarks=bookmarks,
         palms=palms, bean=ride, legacy_valley_starts=valley_starts, cucci=bird, enemy_exclusion=quiet,
-        weather=WORLD, sea_zoras=visitors,
+        weather=WORLD, sea_zoras=visitors, boat_village=village_site,
         water=dict(water, actor=WATER, source_scene=travel.ADULT, source_hash=WATER_HASH,
                    collision_shape=f'Phive/ModelHeightField/{WATER}.bphhf'),
         boundary=dict(boundary, bounds_xz=bounds, plants=markers), enemy_pairs=enemies)

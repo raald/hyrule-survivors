@@ -42,7 +42,7 @@ def pinned_requirements(path):
             yield package, version
 
 
-def install_wheels(requirements, destination, *, abi, platforms):
+def install_wheels(requirements, destination, *, abi, platforms, wheel_hashes=None):
     supported_platforms = set(platforms)
     for name, version in pinned_requirements(requirements):
         print(f'Fetching {name} {version} for bundled Python.', flush=True)
@@ -62,7 +62,10 @@ def install_wheels(requirements, destination, *, abi, platforms):
         if len(candidates) != 1:
             raise ValueError(f'Expected one {name} {version} wheel for {abi} on {", ".join(platforms)}.')
         wheel, = candidates
-        unpack(wheel['url'], wheel['digests']['sha256'], destination)
+        digest = wheel['digests']['sha256']
+        if wheel_hashes is not None and wheel_hashes.get(wheel['filename']) != digest:
+            raise ValueError(f"Unrecognized wheel or SHA-256 mismatch: {wheel['filename']}")
+        unpack(wheel['url'], digest, destination)
 
 
 def stage_source(payload):

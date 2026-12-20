@@ -111,7 +111,9 @@ def asset_palette(keys, shared, existing, resource, raw, scene_path, api, lake_r
             asset = dict(actor=name, source_actor=source, collision_shape=api.paths(name)['shape'],
                          collision_bounds=collision, native_mesh_dependencies=meshes, physical=True)
         else:
-            files, asset = api.static_props.make(name, source, shape, tables, resource, raw, api)
+            # The boat village repeats these decorative vines on every roof.
+            budget = {'instance_headroom': 128 * 1024} if key in ('Wisteria', 'IvyClimbCorner') else {}
+            files, asset = api.static_props.make(name, source, shape, tables, resource, raw, api, **budget)
             packs.update(files)
         palette[key] = dict(asset, source_scene=path, source_hash=source_hash)
     for path, rows in tables.items():

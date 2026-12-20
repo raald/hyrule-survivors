@@ -38,6 +38,14 @@ If RomFS extraction from a `.nup` is needed, allow about 5 extra minutes and
 
 For older tools, select **Other programs (not Longshot)** in the EXE.
 
+The Windows builder checks the downloaded wheels against pinned SHA-256
+hashes. The EXE also checks its embedded ZIP for corruption before extraction.
+The default build is unsigned. To sign a release with a code-signing certificate
+in the current user's Windows certificate store, supply both `--signtool` with
+the full path to the Windows SDK's `signtool.exe` and `--sign-cert` with the
+certificate thumbprint. The builder verifies the signature before replacing
+the previous EXE.
+
 ## Python and native installers
 
 The ZIP uses the user's installed Python and contains no Windows launcher.
