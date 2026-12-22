@@ -28,6 +28,7 @@ FERRY_GRAPH = 'Logic/ShadowTemple_Level_Room_B3FB4F_J_Prefab_0d87.logic.module.a
 RACE = 'BGM_MiniGame'
 CLOCK = 'ChallengeSystemActor'
 HAMMER = 'Item_Hammer'
+FIRE_MEDALLION = 'IsGet.Item_Medal_Fire'
 BRICK_BOTTOM = 'Obj_FireTemple_HammerSlipPillar_A_02'
 BRICK_TOP = 'Obj_FireTemple_HammerSlipPillar_A_01'
 SWITCH = 'Obj_HammerSwitch_A_01'
@@ -150,6 +151,14 @@ def choice(card, event, cases, *, labels=(1, 2), default=0, name='Answer'):
     card.data.nxt = make_index(event.switch(name, 'GameSystemActor', f'EventQueryTalkChoice{max(2, count)}', cases))
 
 
+def check_admission(event, allow, deny):
+    # Use the same stock flag as the lake's Goron, without the lab housing
+    # conditions. A temple clear can bypass the item query on both maps.
+    hammer = event.switch('HasHammer', 'GameDataActor', 'EventQueryCheckIsGet',
+                          {0: allow, 1: deny}, {'ActorName': HAMMER})
+    return pond_prize.check_flag(event, 'HasFireMedallion', FIRE_MEDALLION, allow, hammer)
+
+
 def configure_start(chart, *, field, porch):
     from evfl.util import make_index
 
@@ -163,10 +172,9 @@ def configure_start(chart, *, field, porch):
     leave = change_scene(event, 'ReturnToPorch', field, porch)
     for warning in (need_hammer, already_timed):
         warning.data.nxt = make_index(leave)
-    hammer = event.switch('HasHammer', 'GameDataActor', 'EventQueryCheckIsGet',
-                          {0: rules, 1: need_hammer}, {'ActorName': HAMMER})
+    admitted = check_admission(event, rules, need_hammer)
     ready = event.switch('TimerIsCounting', CLOCK, 'EventQueryMiniGameTimerIsCounting',
-                         {0: already_timed, 1: hammer})
+                         {0: already_timed, 1: admitted})
     fade = event.action('FadeIn', 'UISystemActor', 'EventEventFadeIn',
                         {'Color': 0, 'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Length': 1}, ready)
     reset = fade

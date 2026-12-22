@@ -90,10 +90,14 @@ def stage_source(payload):
 
     assets = json.loads((SOURCE / 'build-assets.json').read_text(encoding='utf-8'))
     row = 'mod-source/MarketRowBehindWindmill/tools'
-    allowed = {f'{row}/BFRES-LICENSE.txt', *(f'{row}/princess_plan_text/{lang}.json'
-                                          for lang in ('de', 'es', 'fr', 'it'))}
+    allowed = {
+        f'{row}/BFRES-LICENSE.txt',
+        *(f'{row}/princess_plan_text/{lang}.json' for lang in ('de', 'es', 'fr', 'it')),
+        *(f'{row}/sail_art/{name}.rgb.z' for name in ('Diego', 'Majora', 'Twilight')),
+        *(f'{row}/sail_art/{name}.rgba.z' for name in ('Hall', 'Harbor')),
+    }
     if set(assets) != allowed:
-        raise ValueError('Only the format license and four translations may be bundled as build assets.')
+        raise ValueError('Expected the format license, four translations and five sail and sign build assets.')
     for name in assets:
         target = payload / name
         target.parent.mkdir(parents=True, exist_ok=True)

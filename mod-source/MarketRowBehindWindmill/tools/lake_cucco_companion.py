@@ -750,10 +750,10 @@ def add(edition, village, config, field, kakariko, shared, resource, raw, scene_
     maps[BARREL_PACK], barrel_report, shape = check_prop(
         BARREL, barrel_model, scene_path(*location), barrel_hash, config['check_radius_m'],
         tables, resource, raw, api)
+    import harbor_signs
     sign_config = config['sign']
-    maps[SIGN_PACK], sign_report, sign_shape = check_prop(
-        SIGN, SIGN_MODEL, sign_config['source_scene'], sign_config['source_hash'],
-        sign_config['check_radius_m'], tables, resource, raw, api, shape_name=SIGN_SHAPE)
+    sign_report, sign_shape = harbor_signs.make(
+        SIGN, harbor_signs.FLIGHT, sign_config['check_radius_m'], maps, tables, resource, raw, api)
     for path, rows in tables.items():
         original = shared[path]
         base, = [row for row in rows if row['__RowId'] == CUCCO]
@@ -789,12 +789,11 @@ def add(edition, village, config, field, kakariko, shared, resource, raw, scene_
     sign_model, = [row for row in tables[fmt.ACTORINFO] if row['__RowId'] == SIGN]
     model_min = sign_model['ModelAabbMin']['Y']
     shape_min = sign_shape['Min']['Y']
-    # The ground datum is the sign's foot, not its actor pivot. Account for
-    # both the visible stake and its native solid mesh before translating.
-    sign_position[1] -= sign_scale[1] * min(model_min, shape_min)
+    sign_position[1] += sign_scale[1] * harbor_signs.RISE
     sign = place(dynamic, SIGN, SIGN, sign_position, [0., math.radians(sign_config['yaw_degrees']), 0.],
                  sign_scale, used, srts, api)
     dynamic['Actors'][-1]['Presence'] = presence
+    harbor_signs.add_posts(SIGN, sign, dynamic, (used, srts), tables, api, presence=presence)
     top = barrel_position[1] + scale * shape['Max']['Y']
     position = [x, top + .025, z]
     anchor = place(static, 'AnchorAction1', ACTOR + '/Home', position, rotation, [1.] * 3, used, srts, api)
@@ -814,7 +813,7 @@ def add(edition, village, config, field, kakariko, shared, resource, raw, scene_
     maps[static_path] = byml.dumps(static)
     maps[dynamic_path] = byml.dumps(dynamic)
     next(scene for scene in report['scenes'][field] if scene['path'] == static_path)['added'] += 2
-    next(scene for scene in report['scenes'][field] if scene['path'] == dynamic_path)['added'] += 2
+    next(scene for scene in report['scenes'][field] if scene['path'] == dynamic_path)['added'] += 2 + len(sign['posts'])
     travel = {}
     for area in (*kakariko, pedestal_quest.ADULT_VALLEY):
         # Place the bird and its pickup logic in Static, like the Super

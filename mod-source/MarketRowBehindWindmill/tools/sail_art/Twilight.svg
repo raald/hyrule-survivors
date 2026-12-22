@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 360 360">
+ <defs>
+  <linearGradient id="thread" x1="0" y1=".9" x2=".95" y2=".15">
+   <stop stop-color="#ee80ba"/><stop offset=".3" stop-color="#ffe4ea"/><stop offset=".48" stop-color="#fff7c0"/><stop offset=".72" stop-color="#8ef0d2"/><stop offset="1" stop-color="#809eee"/>
+  </linearGradient>
+  <radialGradient id="ink" cx=".43" cy=".55"><stop stop-color="#6e3658"/><stop offset=".47" stop-color="#132338"/><stop offset="1" stop-color="#0d0e18"/></radialGradient>
+  <g id="glyph" fill="none" stroke-width="4">
+   <path d="M-8 -70L-7 -61H7L8 -70M0 -61V-50M0 -77L14 -75"/>
+   <path d="M-21 -87L-15 -94H15L21 -87 15 -82H-15Z"/>
+   <path d="M-24 -98L-14 -104H14L24 -98M0 -113V-118M-8 -121L0 -130 8 -121 0 -114Z"/>
+  </g>
+  <g id="arc"><use xlink:href="#glyph"/><use xlink:href="#glyph" transform="rotate(30)"/><use xlink:href="#glyph" transform="rotate(60)"/></g>
+  <g id="halo">
+   <use xlink:href="#arc"/><use xlink:href="#arc" transform="rotate(90)"/><use xlink:href="#arc" transform="rotate(180)"/><use xlink:href="#arc" transform="rotate(270)"/>
+   <g fill="none"><circle r="109" stroke-width="3"/><circle r="78" stroke-width="3"/><circle r="53" stroke-width="6" stroke-dasharray="4 5"/><circle r="45" stroke-width="4"/><circle r="36" stroke-width="4"/></g>
+  </g>
+  <mask id="mirror" maskUnits="userSpaceOnUse" x="-172" y="-172" width="344" height="344"><use xlink:href="#halo" stroke="white"/></mask>
+  <path id="fringe" d="M0 0V15L-6 28H6L0 15M-3 8H3" stroke-width="3" stroke="#9aadbc" fill="#fce8c4"/>
+  <g id="row"><use xlink:href="#fringe"/><use xlink:href="#fringe" x="28"/><use xlink:href="#fringe" x="56"/></g>
+ </defs>
+ <path fill="url(#ink)" d="M0 0H360V360H0Z"/>
+ <path d="M4 54L81 132 147 75 223 124 279 68M20 209L148 326 307 180M34 59V87L57 109M260 89V139L287 166V230L254 263V282" fill="none" stroke="#406972" stroke-width="4"/>
+ <g transform="translate(150 188)">
+  <rect x="-140" y="-140" width="280" height="280" fill="url(#thread)" mask="url(#mirror)"/>
+  <path d="M0 -28L-25 16H25ZM-13 -6H13L0 16Z" stroke="#fff0d9" stroke-width="5" fill="none"/>
+ </g>
+ <path d="M0 0L288 86.4 360 360H0Z" fill="none" stroke="#a58663" stroke-width="23"/>
+ <path d="M6 9L283 92 352 354H6Z" fill="none" stroke="#f8df98" stroke-width="4"/>
+ <path d="M15 23L275 99 336 344H15Z" fill="none" stroke="#86b2b1" stroke-width="3" stroke-dasharray="11 4 3 4"/>
+ <g transform="translate(38 309)"><use xlink:href="#row"/><use xlink:href="#row" x="84"/><use xlink:href="#row" x="168"/><use xlink:href="#fringe" x="252"/></g>
+</svg>

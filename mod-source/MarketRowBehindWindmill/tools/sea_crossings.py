@@ -40,8 +40,9 @@ PASSAGES = {
     # wall. A player approaching from either flank also meets the sensor.
     RING: ([11.5, 107., -182.], [6.5, 16., 7.], [9., 114., -181.]),
     BEACH: ([364., 92., -26.], [13.5, 12., 4.5], [361., 96.95, -26.]),
-    # Start the fade three metres earlier along the line of arches.
-    BRIDGE: ([-113.5, 108., 213.], [3.4, 13., 2.8], [-113.05, 111.88, 217.5]),
+    # Start the stride 4 m sooner, keep the far edge at the barrier
+    # and aim at the sand 2.3 m inside it, even if the fade runs late.
+    BRIDGE: ([-113.5, 108., 211.], [3.4, 13., 4.8], [-113.45, 114.0, 213.5]),
     # The gap between the two tall outcrops in the far corner. Overlap
     # both outer walls so there is no way around the trigger at the rim.
     PASS: ([-357., 86., -357.], [25., 27., 25.], [-373., 93.13, -373.]),
@@ -68,9 +69,10 @@ FINGERPOST = 'MirageSea_TrailSign'
 KEEL = 'MirageSea_Skiff'
 POST = 'MirageSea_HookPost'
 TARGET = 'MirageSea_HookTarget'
-# Draw the upper rocks 200 m farther out. Keep the same preloading
-# margin and leave the nearby physics and target ranges alone.
+# Give the upper rocks and posts longer sight lines. Keep the same
+# preloading margin and leave nearby physics and target ranges alone.
 HOOK_RADII = dict(calc=68., display=86., load=105.)
+POST_RADII = dict(HOOK_RADII, display=186., load=205.)
 ISLET_RADII = dict(HOOK_RADII, display=286., load=305.)
 ISLET = 'MirageSea_HookIslet'
 ISLET_BASE = 'MirageSea_HookIsletBase'
@@ -690,6 +692,8 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
             radii = HOOK_RADII if crossing else terrace.RADII
             if actor == ISLET:
                 radii = ISLET_RADII
+            elif actor == POST:
+                radii = POST_RADII
             assets, info = api.static_props.make(actor, name, shape, tables, resource, raw, api,
                                                 radii=radii, instance_headroom=131072)
             if actor in (ISLET, ISLET_BASE):
@@ -734,6 +738,11 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
                                     dunes, dunes_dynamic, roof)
     sea_ids = identity((shore, shore_dynamic))
     dune_ids = identity((dunes, dunes_dynamic))
+    # Add this after the finale has copied the terrace. Only the normal
+    # province should contain the chest or its saved-state controller.
+    x, z = config['nowhere']['center_xz']
+    center = (x, terrace.surface_y(roof, x, z), z, -90.)
+    sail_chest = sea.island.place_sail_chest(center, dunes, dune_ids, maps, tables, resource, raw, api)
     pieces, crossings = [], {}
 
     def put(event, actor, pos, rotation, scale):
@@ -875,7 +884,7 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
                                                  ground, models[TUFT], api)
     for path, scene in zip(dry_paths, (dunes, dunes_dynamic)):
         maps[path] = api.byml.dumps(scene)
-    report = dict(passages=crossings, wasteland_starts=arrivals, carpets=carpets, landmarks=pieces, reef_grass=plumes,
+    report = dict(sail_chest=sail_chest, passages=crossings, wasteland_starts=arrivals, carpets=carpets, landmarks=pieces, reef_grass=plumes,
                   village_grass=village_grass, islet_grass=islet_grass,
                   fortress=fortress, fortress_shelf=shelf, desert_horizon=horizon, sea_horizon=wings,
                   field_mountains=mountains,

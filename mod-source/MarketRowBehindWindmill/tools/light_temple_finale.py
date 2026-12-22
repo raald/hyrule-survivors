@@ -1292,7 +1292,7 @@ def add_scene(layout, static, dynamic, *, settings, registry, starts, start_temp
     from kings_second_helping_finale import STANDING_ROOT
     import light_temple_phantom as phantom
     bank = raw(garden_organ.BANK)
-    maps[garden_organ.BANK] = garden_organ.with_organ_gains(
+    maps[garden_organ.BANK] = garden_organ.with_cue_gains(
         bank, ORGAN_SLINK_SOURCE, ORGAN_SLINK_USER, {ORGAN_CUE: ORGAN_GAIN, RETURN_ORGAN_CUE: RETURN_ORGAN_GAIN})
     resource.need(garden_organ.BANK, len(maps[garden_organ.BANK])
                   + max(resource.get(garden_organ.BANK) - len(bank), 65536))

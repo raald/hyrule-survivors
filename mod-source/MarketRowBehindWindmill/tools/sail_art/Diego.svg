@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 360 360">
+ <defs>
+  <linearGradient id="ocean" x2="0" y2="1"><stop stop-color="#122942"/><stop offset="1" stop-color="#087e82"/></linearGradient>
+  <linearGradient id="fur" x2="0" y2="1"><stop stop-color="#957151"/><stop offset=".62" stop-color="#c59b6d"/><stop offset="1" stop-color="#6c5242"/></linearGradient>
+  <g id="tabby">
+   <path d="M5 -72L-41 -78Q-76 -120 -104 -124Q-119 -87 -97 -41L-110 -11 -102 -14 -117 19 -103 18 -114 44Q-79 74 5 88" stroke="#291d27" stroke-width="8" fill="url(#fur)"/>
+   <path d="M-95 -108Q-109 -82 -87 -53L-54 -76Z" fill="#593436"/>
+   <path d="M-92 -97L-82 -61 -63 -75Z" fill="#f2ad93"/>
+   <path fill="#392934" d="M-13 -76L-30 -77 -17 -28ZM-38 -78L-56 -66 -38 -39 -43 -58ZM-99 -35L-69 -20 -86 -44ZM-107 -5L-72 5 -103 9ZM-110 25L-71 20 -101 38Z"/>
+   <path d="M-17 1Q-34 -43 -78 -20Q-73 16 -17 1Z" stroke="#231c24" stroke-width="9" stroke-linejoin="round" fill="#a2d950"/>
+   <ellipse cx="-46" cy="-9" rx="12" ry="17" fill="#14192a"/><circle cx="-51" cy="-16" r="4.5" fill="#fff9cc"/>
+   <path d="M4 35Q-20 21 -49 36L-79 46 -66 54 -94 55Q-74 79 -22 91L4 105" fill="#fff3d4"/>
+   <path d="M-40 41L-129 25M-41 49L-132 53M-38 56L-119 77" stroke="#fff4dd" stroke-width="4"/>
+   <path d="M-1 48Q-12 69 -32 54" fill="none" stroke="#4d2925" stroke-width="5"/>
+  </g>
+  <g id="paw" fill="#86d4bc">
+   <path d="M-13 9Q-14 3 0 -7Q19 3 13 9Q10 14 0 10Q-12 14 -13 9"/>
+   <circle cx="-15" cy="-5" r="4"/><circle cx="-6" cy="-14" r="4.6"/><circle cx="6" cy="-14" r="4.6"/><circle cx="15" cy="-5" r="4"/>
+  </g>
+  <g id="fish"><path d="M-32 0Q-7 -26 18 -4L32 -13V13L18 4Q-7 26 -32 0" fill="#ffc146" stroke="#e37932" stroke-width="3"/><circle cx="-16" cy="-1" r="3.7" fill="#172642"/><path d="M-7 -9Q-2 0 -7 9" fill="none" stroke="#fff6c1" stroke-width="3"/></g>
+ </defs>
+ <path fill="url(#ocean)" d="M0 0H360V360H0Z"/>
+ <g fill="none" stroke-width="4" stroke="#319a9a">
+  <circle cx="152" cy="197" r="121"/><circle cx="152" cy="197" r="113" stroke-dasharray="6 7"/>
+ </g>
+ <g transform="translate(152 195) scale(.93)">
+  <use xlink:href="#tabby"/><use xlink:href="#tabby" transform="scale(-1 1)"/>
+  <path d="M-8 -72L0 -47 8 -72" fill="#332631"/>
+  <path d="M-2 50L-15 33Q-18 25 0 25T15 33L2 50Z" fill="#e89283" stroke="#43262e" stroke-width="6"/>
+ </g>
+ <use xlink:href="#paw" transform="translate(151 96) scale(.85)"/>
+ <use xlink:href="#paw" transform="translate(279 140) rotate(25) scale(.8)"/>
+ <use xlink:href="#paw" transform="translate(46 57) rotate(-25) scale(.78)"/>
+ <use xlink:href="#fish" transform="translate(153 297) scale(1.34)"/>
+ <use xlink:href="#fish" transform="translate(278 292) rotate(-27) scale(.73)"/>
+ <use xlink:href="#fish" transform="translate(56 291) rotate(23) scale(-.73 .73)"/>
+ <path d="M0 0L288 86.4 360 360H0Z" fill="none" stroke="#ffbf52" stroke-width="21"/>
+ <path d="M8 11L281 92 349 352H8Z" fill="none" stroke="#9e4025" stroke-width="6"/>
+ <path d="M12 17L277 96 343 347H12Z" fill="none" stroke="#ffe8b7" stroke-width="4" stroke-dasharray="8 6"/>
+</svg>

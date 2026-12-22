@@ -66,7 +66,8 @@ def light_sets(site, stock_path, combined, project_for, resource, raw, api, *, o
 
 
 def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=None, no_autosave=(),
-                  reset_flags=(), map_flags=(), clear_on_entry=None, course_active=None, copy_on_entry=()):
+                  reset_flags=(), map_flags=(), clear_on_entry=None, course_active=None, copy_on_entry=(),
+                  map_variants=(), arrival_flags=()):
     """Select project lighting and initialize the private dungeon arrivals."""
     import ainb
 
@@ -175,7 +176,7 @@ def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=No
                         write_flag('MiniGame_IsTimerCountDown', False), write_flag(course_active, False))
         before_presence['Plugs']['Child'].insert(0, {'Node Index': by_flag(course_active, stop, no_change), 'Name': ''})
 
-    if no_autosave or clear_on_entry or map_flags:
+    if no_autosave or clear_on_entry or map_flags or map_variants or arrival_flags:
         current = append('UserDefined', 'SeqQueryGetNonStructGameDataString64', inputs={
             'Bool': [dict(talk.input_value('IsDirect', False), Flags=['Uses Default', 'Is Output'])],
             'Int': [talk.input_value('GameDataIndex', -1)],
@@ -189,6 +190,31 @@ def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=No
     for area, flag in map_flags:
         route = by_string(current, {area: write_flag(flag, True)}, write_flag(flag, False))
         before_presence['Plugs']['Child'].insert(0, {'Node Index': route, 'Name': ''})
+
+    # Route a one-time placement by the same destination start as the
+    # dungeon room selector. Clear it on every other map and entrance.
+    for area, required, starts, flag in arrival_flags:
+        start = nodes[129]
+        if start['Properties']['String'][0]['Default Value'] != 'OverrideTraverseStartPosName':
+            raise ValueError('Unexpected map entry start selector')
+        off = write_flag(flag, False)
+        pick = by_string(start['Node Index'], dict.fromkeys(starts, write_flag(flag, True)), off)
+        route = by_string(current, {area: by_flag(required, pick, off)}, off)
+        before_presence['Plugs']['Child'].insert(0, {'Node Index': route, 'Name': ''})
+
+    # Resolve mutually exclusive placements before the Presence judge runs.
+    for areas, normal, variants in map_variants:
+        # Clear the last map's hulls first. Select just one even on a
+        # save with conflicting options, in the same order as the dock.
+        select = write_flag(normal, True)
+        for preference, placement, unlock in reversed(variants):
+            equip = write_flag(placement, True)
+            if unlock:
+                equip = by_flag(unlock, equip, select)
+            select = by_flag(preference, equip, select)
+        route = by_string(current, dict.fromkeys(areas, select), no_change)
+        clear = [write_flag(flag, False) for flag in (normal, *(v for _, v, _ in variants))]
+        before_presence['Plugs']['Child'].insert(0, {'Node Index': sequence(*clear, route), 'Name': ''})
 
     if clear_on_entry:
         routes = {area: write_flag(flag, False) for area, flag in clear_on_entry.items()}
@@ -248,12 +274,13 @@ def work(path):
 
 def compile_asset(romfs, destination, *, asset_name=Path(ON_LOAD).name, arrival_rooms=(), drain_repair=False,
                   hall_light=None, no_autosave=(), reset_flags=(), map_flags=(), clear_on_entry=None, course_active=None,
-                  copy_on_entry=()):
+                  copy_on_entry=(), map_variants=(), arrival_flags=()):
     import ainb
 
     graph = on_load_graph((romfs / ON_LOAD).read_bytes(), arrival_rooms=arrival_rooms, drain_repair=drain_repair,
                           hall_light=hall_light, no_autosave=no_autosave, reset_flags=reset_flags, map_flags=map_flags,
-                          clear_on_entry=clear_on_entry, course_active=course_active, copy_on_entry=copy_on_entry)
+                          clear_on_entry=clear_on_entry, course_active=course_active, copy_on_entry=copy_on_entry,
+                          map_variants=map_variants, arrival_flags=arrival_flags)
     # AINB 0x408 reserves a 0x38-byte blackboard header even when empty.
     # An explicit empty F32 group makes the writer emit that full header.
     serializable = dict(graph, Blackboard=graph['Blackboard'] or {'F32': []})

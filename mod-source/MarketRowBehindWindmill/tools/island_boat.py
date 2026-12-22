@@ -38,20 +38,44 @@ SWELL_STEPS = 12
 SWELL_FRAMES = 114  # 3.8 seconds at the native 30 Hz counter rate
 HULL_CLEARANCE = 2.35  # includes the bow corners during a turn
 MOORED_SWELL = .065
+MOORED_PERIOD = 5.4
 GUARD = 'RiderGuard'
 GUARD_HEIGHT = 3.
 RENTED = 'MirageSea_SkiffRented'
 RIDING = 'MirageSea_SkiffUnderWay'
 THROTTLE = 'MirageSea_SkiffThrottle'
 ON_MOORING = 'MirageSea_OnMooredDeck'
+ON_SECOND = 'MirageSea_OnSecondDeck'
+TIED = {'MirageSea_TiedBoat': ON_MOORING, 'MirageSea_SecondBoat': ON_SECOND}
+POWERED = 'MirageSea_SkiffPowered'
+CRUISE_CUE = 'SkiffCruise'
+FAST_CUE = 'SkiffDash'
+MIN_STROKE_FRAMES = 60  # protect the entire first two seconds at 30 Hz
+BEAN_BERTH = 'MirageSea_SkiffAtBean'
+TENT_BERTH = 'MirageSea_SkiffAtTent'
+BERTHS = {BEAN_BERTH: 'bean_berth', TENT_BERTH: 'tent_berth'}
+TRANSIENTS = (ON_SECOND, POWERED, *BERTHS)
 ON_SKIFF = 'MirageSea_OnSkiffDeck'
 FOOTSTEPS_MUTED = 'MutedBoatFootsteps'
 PLAYER_WALK = 'AI/Player.action.walk.module.ainb'
 LAUNCHED = 'MirageSea_SkiffLaunched'
+WIND = 'PalmIsland_WindSail'
+DEFAULT_OUT = 'MirageSea_SunsetSkiffOut'
+WIND_OUT = 'MirageSea_WindSkiffOut'
+# Keep the original flags and actor IDs so the Wind rig survives an upgrade.
+DEFAULT, WIND_RIG, TWILIGHT, MAJORA, DIEGO, BARE = 'Default', 'Wind', 'Twilight', 'Majora', 'Diego', 'Bare'
+LEFT = (WIND_RIG, TWILIGHT, MAJORA)
+RIGHT = (DEFAULT, DIEGO, BARE)
+EXTRAS = (TWILIGHT, MAJORA, DIEGO, BARE)
+UNLOCKS = {rig: f'PalmIsland_Found{rig}' for rig in (*LEFT, DIEGO)}
+ITEMS = {rig: f'PalmIsland_Cloth{rig}' for rig in UNLOCKS}
+PREFERENCES = {WIND_RIG: WIND, **{rig: f'PalmIsland_{rig}Sail' for rig in EXTRAS}}
+OUT = {DEFAULT: DEFAULT_OUT, WIND_RIG: WIND_OUT, **{rig: f'MirageSea_{rig}SkiffOut' for rig in EXTRAS}}
 LENT = 'MirageSea_ZoraLentSkiff'
 FEE = 5
 MIDSHIPS = [-2.49, -.36, 1.11]
 SPEED = 7.15 * 1.3  # full speed in m/s, cruise uses half
+STICK_THRESHOLD = .15
 ROAM_M = 850.
 
 
@@ -62,11 +86,48 @@ def publish_live(graph, flag, query):
     return publish
 
 
+def stick_active(graph, player_pack):
+    return graph.native('Player.action.grabpushpull.module', 'QueryPlayerCheckLeftStickLength',
+                        archive=player_pack, Threshold=STICK_THRESHOLD)
+
+
 def player_throttle(graph, player_pack):
     """Read the stick on its owning player, even while pushing against a wall."""
-    stick = graph.native('Player.action.grabpushpull.module', 'QueryPlayerCheckLeftStickLength',
-                         archive=player_pack, Threshold=.15)
+    stick = stick_active(graph, player_pack)
     return graph.select(graph.read(RIDING), publish_live(graph, THROTTLE, stick), graph.dummy())
+
+
+def helm_turn(graph, player_pack):
+    """Steer from the player's own eight-way input relative to their facing."""
+    direction = graph.native('Player.action.grabpushpull.module', 'QueryPlayerCalcActorRelativeDigitalInput',
+                             archive=player_pack)
+    index = direction['Node Index']
+
+    def yaw(degrees):
+        # Use the player's hookshot turn control alongside its speed control.
+        turn = graph.native('Player.action.hookshotshoot.module', 'ExecutePlayerUpdateAngularVelocity',
+                            archive=player_pack, AngularVelocity=(0., math.radians(degrees), 0.))
+        turn['Properties']['Bool'] = [talk.prop('IsRadianPerFrame', True)]
+        return turn
+
+    # As in grabpushpull, 7/0/1 are forward and 3/4/5 backward.
+    # Ease off in the two forward diagonals. Commit to one side for a
+    # straight reversal until the stick falls in a neighbouring sector.
+    straight = yaw(0.)
+    port, starboard = yaw(2.8), yaw(-2.8)
+    turns = (straight, yaw(1.6), port, port, port, starboard, starboard, yaw(-1.6))
+    select = graph.add('Element_S32Selector', queries=[index],
+                       inputs={'Int': [talk.input_value('Input', 0, index)]},
+                       props={'Int': [talk.prop('CalculateTiming', 0), talk.prop('InputValue', 0)],
+                              'Bool': [talk.prop('ChildFrameSync', False), talk.prop('IsNoSelectIfSameInstance', False),
+                                       talk.prop('IsNoSelectWhenChildBusy', False)]})
+    select['Plugs'] = {
+        'Int': [{'Node Index': index, 'Name': 'Input', 'Unknown': 0, 'Default Value': 0}],
+        'Child': [{'Node Index': turn['Node Index'], 'Name': '', 'Condition': sector}
+                  for sector, turn in enumerate(turns)]
+                 + [{'Node Index': straight['Node Index'], 'Name': '', 'Is Default': True}],
+    }
+    return graph.select(stick_active(graph, player_pack), select, straight)
 
 
 def steady_rider(player_pack, common):
@@ -82,14 +143,15 @@ def steady_rider(player_pack, common):
     move = graph.nodes[children[-1]['Node Index']]
     if root['Node Type'] != 'Element_Simultaneous' or move['Name'] != 'ExecutePlayerMove':
         raise ValueError('Unexpected player walk action')
-    # Apply the hookshot's forward-speed override after the native move.
-    # Leave angular velocity and the platform's own motion alone.
+    # Run the native standing action instead of competing with Move's
+    # animation every frame. Keep the deck's velocity separate from ours.
+    stand = graph.native('Player.action.wait.module', 'ExecutePlayerWait', archive=player_pack)
     steady = graph.native('Player.action.hookshotshoot.module', 'ExecutePlayerUpdateForwardSpeed',
                           archive=player_pack, SpeedMpf=0.)
+    helm = graph.parallel(stand, steady, helm_turn(graph, player_pack))
     steering = graph.native('Amos.brain.landbattle.module', 'QueryLogicalConjunction',
                             ValueA=graph.read(RIDING), ValueB=graph.read(ON_SKIFF))
-    gate = graph.select(steering, steady, graph.dummy())
-    children.append({'Name': '', 'Node Index': gate['Node Index']})
+    children[-1]['Node Index'] = graph.select(steering, helm, move)['Node Index']
     return graph.binary()
 
 
@@ -102,20 +164,118 @@ def player_footsteps(graph, muted, remember):
     idle = graph.dummy()
     board = graph.select(muted, idle, change(True))
     leave = graph.select(muted, change(False), idle)
-    # A recalled skiff can disappear before its last physics update.
-    skiff = graph.select(graph.read(LAUNCHED), graph.select(graph.read(ON_SKIFF), board, leave), leave)
-    return graph.select(graph.read(ON_MOORING), board, skiff)
+    # The sea skiff is visible before rental. Recall clears ON_SKIFF
+    # explicitly, so contact can mute footsteps even before cast-off.
+    skiff = graph.select(graph.read(ON_SKIFF), board, leave)
+    return graph.select(graph.read(ON_MOORING), board, graph.select(graph.read(ON_SECOND), board, skiff))
 
 
-def skiff_name(boat):
-    return boat + 'Free'
+def install_wake_sounds(maps, resource):
+    """Give each rider two gains for the surface stroke. Leave swimming untouched."""
+    from struct import pack, unpack_from
+    from combat_xlink import BankEdit
+    from garden_organ import BANK
+
+    original = data = maps[BANK]
+    for user in ('Player_Adult', 'Player_Child'):
+        bank = BankEdit(data, user, 34)
+        # SwimDash switches between underwater and surface sounds. Keep
+        # just the two surface samples and their native random weights.
+        surface = bank.keys.index(b'SwimDash_Water')
+        row = bank.records[surface]
+        offset, = unpack_from('<Q', row, 32)
+        kind, first, last = unpack_from('<Iii', data, bank.table_end + offset)
+        if kind != 2 or bank.keys[first:last+1] != [b'SwimDash_00', b'SwimDash_01']:
+            raise ValueError(f'Unexpected surface stroke group for {user}')
+        values = unpack_from(f'<{bank.num_direct}f', data, bank.direct_end - 4*bank.num_direct)
+        for cue, gain in ((CRUISE_CUE, .25), (FAST_CUE, .75)):
+            volume = values.index(gain)
+            ref = bank.user_triggers - bank.table_end + len(bank.new_containers)
+            parent = bank.add_call(row, cue, asset=-1, ref=ref)
+            bank.new_containers.extend(pack('<Iii4x', kind, parent+1, parent+2))
+            for i, leaf in enumerate(bank.records[first:last+1]):
+                params = bank.params(leaf)
+                if b'Volume' in params or unpack_from('<i', leaf, 16)[0] != surface:
+                    raise ValueError(f'Unexpected stroke gain or parent for {user}')
+                params[b'Volume'] = volume
+                asset, ref = bank.add_asset(params)
+                weight, = unpack_from('<Q', leaf, 40)
+                bank.add_call(leaf, f'{cue}_{i:02}', asset=asset, ref=ref, parent=parent, condition=weight)
+        data = bank.build()
+    maps[BANK] = data
+    resource.need(BANK, len(data) + max(resource.get(BANK) - len(original), 65536))
+
+
+def player_wake(graph):
+    """Choose the level at the start of each stroke and let its tail finish."""
+    def play(key):
+        return graph.native('Common.event.root', 'OneShotXLinkSearchAndEmit',
+                            ELinkCall=False, SLinkCall=True, XLinkKeyName=key)
+
+    # The opposite roll starts at frame 57 and lasts one swell step.
+    # Either catch its tail or sit it out. Choose once per fast stroke,
+    # so a skipped beat can't reroll every tick while the hull leans.
+    rest = graph.add('Element_RandomSelector',
+                     children=[graph.wait_frames(frames)['Node Index']
+                               for frames in (MIN_STROKE_FRAMES, SWELL_FRAMES * 3 // 4)],
+                     props={'Int': [talk.prop('JudgeTiming', 0), talk.prop('NumHistory', 0),
+                                    talk.prop('NumSharedHistory', 0)],
+                            'Bool': [talk.prop('ChildFrameSync', False),
+                                     talk.prop('IsNoSelectWhenChildBusy', True)]})
+    for branch, weight in zip(rest['Plugs']['Child'], (3., 2.), strict=True):
+        branch['Weight'] = weight
+    dash = graph.sequence(play(FAST_CUE), rest)
+    cruise = graph.sequence(play(CRUISE_CUE), graph.wait_frames(MIN_STROKE_FRAMES))
+    beat = graph.select(graph.read(THROTTLE), dash, cruise, hold=True)
+    moving = graph.select(graph.read(POWERED), beat, graph.wait_frames(1), hold=True)
+    return graph.select(graph.read(RIDING), graph.sequence(moving, loop=True), graph.dummy())
+
+
+def skiff_name(boat, rig=DEFAULT):
+    return boat + ('Free' if rig == DEFAULT else rig)
 
 
 def launch_site(config, level, home):
-    # The fishing boat remains at each dock. Launch beyond its bow.
+    # At home the stern faces straight down the short western pier.
     x, z = config['home_launch_xz' if home else 'launch_xz']
-    degrees = config['home_boat_yaw_degrees' if home else 'boat_yaw_degrees'] - 90.
+    degrees = config['home_launch_yaw_degrees'] if home else config['launch_yaw_degrees']
     return [x, level - DRAFT, z], degrees
+
+
+def arrival_flags():
+    import flooded_wasteland as sea
+    import palm_island
+    import sea_crossings as routes
+    import sea_shelter as tent
+    import sky_course
+
+    return ((sea.AREA, palm_island.OWNED, (routes.FROM_LAKE, sea.START), BEAN_BERTH),
+            (sea.AREA, palm_island.OWNED, (routes.RIDGE, tent.CASTLE_START, tent.START, tent.SONG_START,
+                                         'ReturnFromDreamWorld', sky_course.RETURN), TENT_BERTH))
+
+
+def owner_berths(config, level):
+    for flag, key in BERTHS.items():
+        x, z = config[key]['xz']
+        yield flag, (x, level-DRAFT, z), config[key]['yaw_degrees']
+
+
+def berth_on_entry(graph, config, level):
+    # Move the already selected rig once, before the arrival fade clears.
+    # The beach sign can still recall it at its original placement.
+    idle = graph.dummy()
+    choose = idle
+    for flag, position, yaw in owner_berths(config, level):
+        angle = math.radians(yaw)
+        heading = graph.native('Player.event.root', 'QueryMathCalcRotTowardTarget',
+                               FromPos=(0., 0., 0.), TargetPos=(math.sin(angle), 0., math.cos(angle)),
+                               UpVec=(0., 1., 0.))
+        warp = graph.native('Player.event.root', 'OneshotWarpToTargetPosAndRot',
+                            Position=position, Rotation=heading, UseRayCheck=False)
+        # Mark it afloat so Check boards at this spot, even on a first ride.
+        berth = graph.sequence(warp, graph.write(LAUNCHED, True), graph.write(flag, False))
+        choose = graph.select(graph.read(flag), berth, choose, hold=True)
+    return choose
 
 
 def island_outline(patch):
@@ -123,8 +283,14 @@ def island_outline(patch):
     return [[radius * math.sin(i * math.tau / 16), radius * math.cos(i * math.tau / 16)] for i in range(16)]
 
 
+def mooring_height(config, name, home):
+    if home:
+        return config['home_boat_height_m']
+    return config['second_boat_height_m' if TIED.get(name) == ON_SECOND else 'boat_height_m']
+
+
 def rocking_root(name, settings, common, *, home, launched):
-    """The mooring and the free skiff share the swell and the Check menu."""
+    """Only the home mooring and the free skiff carry a Check menu."""
     import bean_ride
     import build_row
     import elevator_ai
@@ -134,7 +300,7 @@ def rocking_root(name, settings, common, *, home, launched):
     level = settings['water_center'][1]
     outline = island_outline(patch) if home else settings['perimeter_xz']
     prefix = 'home_' if home else ''
-    rest = level + (-DRAFT if launched else patch[prefix + 'boat_height_m'])
+    rest = level + (-DRAFT if launched else mooring_height(patch, name, home))
     rotation = [0., math.radians(patch[prefix + 'boat_yaw_degrees']), 0.]
     ports = {}
 
@@ -169,7 +335,8 @@ def rocking_root(name, settings, common, *, home, launched):
             build_row.local_offset(zero, rotation, MIDSHIPS))
         deck = add(pivot, offset)
         reach = near(player, vector('ToVector', deck), (3.25 if launched else 3.45) + (0. if home else SEA_REACH_BONUS))
-        ports['check'] = combine('Disjunction', contact, reach)
+        if launched or home:
+            ports['check'] = combine('Disjunction', contact, reach)
         # A nearby Check prompt is not a footfall. Require top contact
         # with this deck, including when parked. Each hull owns its flag.
         ports['deck'] = combine('Conjunction', contact, reach)
@@ -227,10 +394,15 @@ def rocking_root(name, settings, common, *, home, launched):
                 end = patch['pier']['landing_z']
                 banks += [(0., 0., 16.)] + [(*p['center_xz'], 5.1) for p in patch['islets']]
                 banks += [(0., z, 2.65) for z in range(14, int(end), 2)] + [(0., end, 3.8)]
+                left, right = patch['pier']['side_x']
+                width = patch['pier']['side_width_m']
+                banks += [(left + (i+.5)*(right-left)/4, end, math.hypot(width/2, (right-left)/8))
+                          for i in range(4)]
             else:
                 import sea_crossings
                 import sea_shelter
 
+                banks.append((*patch['second_boat_xz'], 3.1))
                 banks += [(x, z, 2.4) for leg in sea_crossings.LONGSHOT_LEGS
                           for x, z, _ in sea_crossings.hook_landings(*leg)]
                 coords = query('MathVector3fGetElements', {'Vector3F': [vector('Vector', probe)]},
@@ -258,7 +430,7 @@ def rocking_root(name, settings, common, *, home, launched):
                           {'Float': [output('f32_' + k, k == 'Y') for k in 'XYZ']})
             reverse = choose(below(error, -.01, 1), [0., -2.4, 0.], [0., 2.4, 0.])
             turn = choose(below(dot, 0.), reverse, scale(cross, 2.4))
-            # Ignore small changes in the running rider's facing on a
+            # Ignore small changes in the rider's facing on a
             # straight course. Keep both travel and yaw on the same axis.
             aligned = invert(below(dot, math.cos(math.radians(1.5))))
             direction = choose(aligned, flat, heading)
@@ -268,6 +440,11 @@ def rocking_root(name, settings, common, *, home, launched):
             brake = combine('Disjunction', blocked, below(dot, .55))
             sailing = combine('Conjunction', driving, invert(brake))
             throttle = read(THROTTLE)
+            if not home:
+                import palm_island
+                # The sign stays available for directions and recalls.
+                access = combine('Disjunction', read(RENTED), read(palm_island.OWNED))
+                ports['check'] = combine('Conjunction', access, ports['check'])
             cruise = choose(throttle, scale(direction, SPEED), scale(direction, SPEED / 2))
 
             def remembered(key):
@@ -282,7 +459,24 @@ def rocking_root(name, settings, common, *, home, launched):
                           {'Float': [output('F32')]})
             fast = combine('Conjunction', sailing, combine('Disjunction', throttle,
                                                            invert(below(speed, SPEED / 2 + .1))))
+            # Use the roll's fast state so a blocked skiff can still be stopped.
+            ports['check'] = combine('Conjunction', ports['check'], invert(fast))
             wave = remembered(SWELL_KEY)
+            # The deck follows the swell with a lag. At cruise, wait for
+            # actual downward travel in the upper half of the wave. At
+            # speed the deck stays level in Y, so use both roll extremes.
+            def axes_of(source):
+                return query('MathVector3fGetElements', {'Vector3F': [vector('Vector', source)]},
+                             {'Float': [output('f32_' + k, k == 'Y') for k in 'XYZ']})
+
+            swell = axes_of(wave)
+            falling = combine('Conjunction', below(axes_of(previous), -.05, 1),
+                              invert(below(swell, -.25 * SWELL, 1)))
+            bank = combine('Disjunction', below(swell, -.95 * SWELL, 1),
+                           invert(below(swell, .95 * SWELL, 1)))
+            pulse = combine('Disjunction', combine('Conjunction', throttle, bank),
+                            combine('Conjunction', invert(throttle), falling))
+            ports['powered'] = combine('Conjunction', sailing, pulse)
             matrix = 'const sead::Matrix33f'
             rotation = query('ActorGetMat33F', {}, {'Pointer': [dict(output('Mat33F'), Classname=matrix)]})
             up = query('MathRotateMat33FAndVector3f',
@@ -344,7 +538,7 @@ def rocking_root(name, settings, common, *, home, launched):
         # Sample one sine wave in equal time intervals, using absolute
         # heights at the ends. There is no upward drift after a long ride.
         slices = 12
-        amplitude, period = MOORED_SWELL, 5.4
+        amplitude, period = MOORED_SWELL, MOORED_PERIOD
         for i in range(slices):
             lo = -amplitude * math.cos(math.tau * i / slices)
             hi = -amplitude * math.cos(math.tau * (i + 1) / slices)
@@ -368,28 +562,34 @@ def rocking_root(name, settings, common, *, home, launched):
     cycle['Plugs'] = root['Plugs']
     graph.nodes[0] = talk.node(name, 0, 'Element_Simultaneous', children=(cycle['Node Index'],),
                                props={'Int': [talk.prop('EndPolicy', 0), talk.prop('ResultPolicy', 0)]})
-    talk.add_interaction(data, skiff_name(name) if launched else name, action=talk.CHECK_ACTION)
-    check = graph.nodes[ports['check']]
-    enable = graph.native('DoorChainLock.root', 'OneShotAttentionSenderChangeClientValid',
-                          DoActionType=talk.CHECK_ACTION, Bool=check)
     children = graph.nodes[0]['Plugs']['Child']
-    children.insert(0, {'Name': '', 'Node Index': enable['Node Index']})
-    contact = publish_live(graph, ON_SKIFF if launched else ON_MOORING, graph.nodes[ports['deck']])
+    if launched or home:
+        talk.add_interaction(data, skiff_name(name) if launched else name, action=talk.CHECK_ACTION)
+        check = graph.nodes[ports['check']]
+        enable = graph.native('DoorChainLock.root', 'OneShotAttentionSenderChangeClientValid',
+                              DoActionType=talk.CHECK_ACTION, Bool=check)
+        children.insert(0, {'Name': '', 'Node Index': enable['Node Index']})
+        request, = (n for n in graph.nodes if n['Name'] == talk.REQUEST_ACTION)
+        selector, = (n for n in graph.nodes if n['Node Type'] == 'Element_BoolSelector')
+        yes, = (p for p in selector['Plugs']['Child'] if p['Name'] == 'True')
+        yes['Node Index'] = graph.select(check, request, graph.dummy())['Node Index']
+    contact = publish_live(graph, ON_SKIFF if launched else TIED.get(name, ON_MOORING), graph.nodes[ports['deck']])
     children.append({'Name': '', 'Node Index': contact['Node Index']})
-    request, = (n for n in graph.nodes if n['Name'] == talk.REQUEST_ACTION)
-    selector, = (n for n in graph.nodes if n['Node Type'] == 'Element_BoolSelector')
-    yes, = (p for p in selector['Plugs']['Child'] if p['Name'] == 'True')
-    yes['Node Index'] = graph.select(check, request, graph.dummy())['Node Index']
     if launched:
         # A visible model alone cannot carry the rider or answer Check.
         # Hold the lift's LOD lock for the whole voyage, even when parked.
         hold = graph.native('ElevatorLiftMove.module', 'ExecuteLODHoldDisableCounter')
         active = graph.native('NpcMusician.utility.root', 'ExecuteLODForbidModelOnlyLODForAI')
         children.extend({'Name': '', 'Node Index': n['Node Index']} for n in (hold, active))
+        if not home:
+            berth = berth_on_entry(graph, patch, level)
+            children.insert(0, {'Name': '', 'Node Index': berth['Node Index']})
         data['Blackboard']['Vec3f'] = [dict(Name=key, Notes='', **{
             'Blackboard Index': i, 'Inherit Mode': 'DontInherit', 'Default Value': (0., 0., 0.)})
             for i, key in enumerate((SWELL_KEY, COURSE_KEY, TURN_KEY))]
         children.extend({'Name': '', 'Node Index': idx} for idx in (ports['drive'], *ports['history']))
+        spray = publish_live(graph, POWERED, graph.nodes[ports['powered']])
+        children.append({'Name': '', 'Node Index': spray['Node Index']})
         # Like the Shadow Temple ferry, only add the tracking air wall
         # while sailing. Stopping leaves the moving wooden deck intact.
         donor = 'DgnObj_MovableBox.root'
@@ -442,13 +642,15 @@ def add_guard(name, controller, body, unit, files, raw, resource, api):
 def moor(name, config, level, dynamic, ids, maps, tables, resource, raw, scene_path, api, *, home):
     import bean_ride
     import fairy_waystone
+    import skiff_model
     from lake_details import make_runtime_actor, place
     from pedestal_quest import presence
 
     path = scene_path('HyruleField_Adult', 'Dynamic')
     native = {a['Hash']: a['Gyaml'] for a in api.byml.loads(raw(path))['Actors']}
 
-    def vessel(actor_name, source, key, slabs, pos, degrees, scale, *, launched):
+    def vessel(actor_name, source, key, slabs, pos, degrees, scale, *, rig=None):
+        launched = rig is not None
         if native[key] != source:
             raise ValueError(f'Missing boat donor {source}')
         output, _, _ = make_runtime_actor(actor_name, source, None, tables, resource, raw, api,
@@ -463,25 +665,29 @@ def moor(name, config, level, dynamic, ids, maps, tables, resource, raw, scene_p
         files = {k: pack.read(k) for k in pack.names()}
         keys = api.paths(actor_name)
         actor = api.byml.loads(files[keys['actor']])
-        talk.bind_actor(actor_name, files, actor, resource, raw, api, check=True)
-        client = f'Attention/ClientParam/{actor_name}_Check.game__attention__ClientParam.bgyml'
-        params = api.byml.loads(files[client])
-        if launched:
-            from carpenter_flags import name_hash
-            # The tablet's sight line ends inside the hull when swimming.
-            # Keep both attention fans and the live distance check.
-            params['CheckList'] = [p for p in params['CheckList'] if p['CheckType'] != name_hash('Line')]
-        for probe in params['CheckList']:
-            fan = probe['CheckTypeAreaFan']
-            if fan['AttentionFanRadius']:
-                radius = (3.5 if launched else 6.5) + (0. if home else SEA_REACH_BONUS)
-                fan.update(AttentionFanRadius=radius, AttentionFanAngle=180.)
+        if launched or home:
+            talk.bind_actor(actor_name, files, actor, resource, raw, api, check=True)
+            client = f'Attention/ClientParam/{actor_name}_Check.game__attention__ClientParam.bgyml'
+            params = api.byml.loads(files[client])
+            if launched:
+                from carpenter_flags import name_hash
+                # The tablet's sight line ends inside the hull when swimming.
+                # Keep both attention fans and the live distance check.
+                params['CheckList'] = [p for p in params['CheckList'] if p['CheckType'] != name_hash('Line')]
+            for probe in params['CheckList']:
+                fan = probe['CheckTypeAreaFan']
+                if fan['AttentionFanRadius']:
+                    radius = (3.5 if launched else 6.5) + (0. if home else SEA_REACH_BONUS)
+                    fan.update(AttentionFanRadius=radius, AttentionFanAngle=180.)
+            files[client] = api.byml.dumps(params)
+            resource.need(client, len(files[client]) + 8192)
         controller, body, unit = (api.byml.loads(files[keys[k]]) for k in ('controller', 'body', 'body_controller'))
         controller['AliasEntityList'] = [dict(AliasEntity='Main', ControllerName='Body',
                                               IsCharacterController=False, RigidBodyName='Physical')]
         bean_ride.rider_contact(controller, body, unit)
         if launched:
             import sea_guay
+            skiff_model.bind(actor_name, DECK_Y, maps, tables, files, resource, raw, api, rig=rig)
             lod = sea_guay.keep_active(actor_name, files, actor['Components'], raw, api)
             # A skiff can sail hundreds of metres away from its placement.
             policy = api.byml.loads(files[lod])
@@ -489,8 +695,11 @@ def moor(name, config, level, dynamic, ids, maps, tables, resource, raw, scene_p
             files[lod] = api.byml.dumps(policy)
             resource.need(lod, len(files[lod]) + 8192)
             add_guard(actor_name, controller, body, unit, files, raw, resource, api)
-        fairy_waystone.bind_root(actor_name, files, actor['Components'], resource, api)
-        for k, data in ((client, params), (keys['actor'], actor), (keys['body'], body),
+        # All sail variants use the exact same navigation and Check event.
+        # Reboard targets the event starter, so it follows the actual hull.
+        root = skiff_name(name) if launched else actor_name
+        fairy_waystone.bind_root(root, files, actor['Components'], resource, api)
+        for k, data in ((keys['actor'], actor), (keys['body'], body),
                         (keys['controller'], controller), (keys['body_controller'], unit)):
             files[k] = api.byml.dumps(data)
             resource.need(k, len(files[k]) + 8192)
@@ -501,7 +710,7 @@ def moor(name, config, level, dynamic, ids, maps, tables, resource, raw, scene_p
         placed.pop('Bakeable')
         placed['Name'] = actor_name
         if launched:
-            placed['Presence'] = presence(LAUNCHED)
+            placed['Presence'] = presence(OUT[rig])
             if not home:
                 # The sea skiff can cross the entire map from its mooring.
                 placed['MoveRadius'] = ROAM_M
@@ -509,13 +718,27 @@ def moor(name, config, level, dynamic, ids, maps, tables, resource, raw, scene_p
                     collision_shape=slabs, swell_m=SWELL if launched else MOORED_SWELL)
 
     prefix = 'home_' if home else ''
-    x, z = config[prefix + 'boat_xz']
     degrees = config[prefix + 'boat_yaw_degrees']
-    y = level + config[prefix + 'boat_height_m']
-    pivot = api.local_offset([x, y, z], [0., math.radians(degrees), 0.], [2.49, 0., -1.11])
-    dock = vessel(name, HULL, PLACEMENT, DECK, pivot, degrees, [1., .60, 1.], launched=False)
+
+    def tied(actor, center):
+        x, z = center
+        y = level + mooring_height(config, actor, home)
+        pivot = api.local_offset([x, y, z], [0., math.radians(degrees), 0.], [2.49, 0., -1.11])
+        hull = vessel(actor, HULL, PLACEMENT, DECK, pivot, degrees, [1., .60, 1.])
+        return dict(hull, center_xz=center)
+
+    if home:
+        dock = tied(name, config['home_boat_xz'])
+    else:
+        first, second = TIED
+        dock = tied(first, config['boat_xz'])
+        dock['second'] = tied(second, config['second_boat_xz'])
     start, yaw = launch_site(config, level, home)
-    ride = vessel(skiff_name(name), SKIFF, SKIFF_HASH, SKIFF_DECK, start, yaw, SKIFF_SCALE, launched=True)
-    return dict(dock, center_xz=[x, z], skiff=dict(ride, speed_mps=SPEED, idle_speed_mps=SPEED / 2,
-                                                  guard_height_m=GUARD_HEIGHT,
-                                                  guard_half_span_m=[GUARD_X * SKIFF_SCALE[0], GUARD_Z * SKIFF_SCALE[2]]))
+    fleet = {}
+    for rig in OUT:
+        ride = vessel(skiff_name(name, rig), SKIFF, SKIFF_HASH, SKIFF_DECK, start, yaw, SKIFF_SCALE, rig=rig)
+        fleet[rig] = dict(ride, model=skiff_model.path_for(skiff_model.MODELS[rig]))
+    return dict(dock, rigs=fleet,
+                skiff=dict(fleet[DEFAULT], speed_mps=SPEED, idle_speed_mps=SPEED / 2,
+                           guard_height_m=GUARD_HEIGHT,
+                           guard_half_span_m=[GUARD_X * SKIFF_SCALE[0], GUARD_Z * SKIFF_SCALE[2]]))

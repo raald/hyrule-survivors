@@ -523,6 +523,7 @@ def encode_warp(flow):
 
 
 def compile_arrival_sequence(romfs, courtyard_room):
+    import island_boat
     import carpenter_construction as construction
     import community_hall
     import inside_hyrule_castle
@@ -548,14 +549,20 @@ def compile_arrival_sequence(romfs, courtyard_room):
                                             *lake_cucco_companion.TRANSIENT_FLAGS, *flooded_wasteland.sky_course.FLIGHT_FLAGS,
                                             flooded_wasteland.island.island_boat.RENTED,
                                             flooded_wasteland.island.island_boat.RIDING,
-                                            flooded_wasteland.island.island_boat.LAUNCHED,
                                             flooded_wasteland.island.island_boat.THROTTLE,
                                             flooded_wasteland.island.island_boat.ON_MOORING,
+                                            island_boat.ON_SECOND, island_boat.POWERED,
                                             flooded_wasteland.island.island_boat.ON_SKIFF,
                                             flooded_wasteland.island.island_crest.ON_WATER),
                                copy_on_entry=((flooded_wasteland.island.island_crest.COMPLETE,
                                                flooded_wasteland.island.island_crest.ON_SAND),),
-                               map_flags=((flooded_wasteland.AREA, flooded_wasteland.sky_course.mirage_swim.IN_SEA),),
+                               map_flags=((flooded_wasteland.AREA, flooded_wasteland.sky_course.mirage_swim.IN_SEA),
+                                          (flooded_wasteland.island.AREA, island_boat.LAUNCHED)),
+                               arrival_flags=island_boat.arrival_flags(),
+                               map_variants=(((flooded_wasteland.island.AREA, flooded_wasteland.AREA),
+                                              island_boat.DEFAULT_OUT,
+                                              tuple((flag, island_boat.OUT[rig], island_boat.UNLOCKS.get(rig))
+                                                    for rig, flag in island_boat.PREFERENCES.items())),),
                                no_autosave=(mansion_garden.AREA, community_hall.AREA,
                                             *light_temple.AREAS, light_temple.realm.AREA, mansion_garden.finale.AREA,
                                             organ_room_explore.AREA, flooded_wasteland.AREA, flooded_wasteland.NOWHERE,

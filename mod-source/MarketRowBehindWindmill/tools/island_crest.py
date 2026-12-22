@@ -67,8 +67,8 @@ TEXT = {
 def messages(language):
     smile, refund, again, show = TEXT.get(language, TEXT['en'])
     greetings = {
-        'en': ('Actually, I don’t care about the\nvalue of your rupees. Nobody\nhere does.', 'Look what I did!'),
-        'de': ('Eigentlich ist mir egal, wie viel\ndeine Rubine wert sind. Das ist\nhier allen egal.', 'Schau, was ich gemacht habe!'),
+        'en': ('To be honest, I don’t care about\nthe value of your rupees. Nobody\nhere does.', 'Look what I did!'),
+        'de': ('Ehrlich gesagt ist mir egal, wie\nviel deine Rubine wert sind. Das\nist hier allen egal.', 'Schau, was ich gemacht habe!'),
         'es': ('La verdad, me da igual cuánto\nvalgan tus rupias. Aquí a nadie\nle importa.', '¡Mira lo que hice!'),
         'it': ('A dire il vero, non mi importa\nquanto valgono le tue rupie.\nQui non importa a nessuno.', 'Guarda cosa ho fatto!'),
         'fr': ('À vrai dire, la valeur de tes\nrubis m’est égale. Ici, tout le\nmonde s’en fiche.', 'Regarde ce que j’ai fait !'),

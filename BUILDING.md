@@ -6,9 +6,15 @@ dependencies and write to `dist/` unless you pass `--out`.
 
 For a directly importable `.lsmod`, follow [Native Longshot package](#native-longshot-package).
 
-Keep the entire source folder together, including the four translation files
-under `mod-source/MarketRowBehindWindmill/tools/princess_plan_text/`. All four
-installers and the native Longshot package use the same generator for The Heroes’ Call and The Princess’s Plan.
+Keep the entire source folder together. Under `mod-source/MarketRowBehindWindmill/tools/`,
+the installers need the four translations in `princess_plan_text/` and the
+five compressed sail and sign designs in `sail_art/`. All four installers
+and the native Longshot package use the same generator.
+
+The editable SVGs and `sail_art/bake.py` are included for artists. After
+editing a design, run the script with Inkscape and ImageMagick's `convert`
+on your path. Ordinary installer builds use the prepared `.rgb.z` and
+`.rgba.z` files directly.
 
 | Target | Requirements | Command | Output |
 | --- | --- | --- | --- |

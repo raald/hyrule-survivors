@@ -222,6 +222,8 @@ def place_crate_stacks(stacks, scene, model, prefix, used, srts, api):
 
 
 def add_dressing(config, lake, crates, rise, scene, tables, resource, raw, api, used, srts):
+    import hall_sign
+
     models = {row['__RowId']: row for row in tables[api.fmt.ACTORINFO]}
     pond = lake['placements'][0]
     lanterns, = [group for group in lake['details']['outdoor_dressing']
@@ -300,12 +302,12 @@ def add_dressing(config, lake, crates, rise, scene, tables, resource, raw, api, 
     reports['emblem']['lab_lanterns'] = dict(left=left_lamp, right=right, source_hash=lantern['hash'],
                                                right_shift=right[0] - lantern['position'][0])
 
+    # Keep the lab's emblem and the shared castle/temple donor intact.
+    # Only the Project D gable gets the tavern board.
+    reports['hall_sign'] = hall_sign.make(emblem, lake['radii_m'], output, tables, resource, raw, api)
     position = api.local_offset(pond['position'], pond['rotation'], emblem['pond_center'])
     rotation = [0., pond['rotation'][1] + math.pi, 0.]
-    lo, hi = (model['ModelAabb' + edge] for edge in ('Min', 'Max'))
-    offset = [-(lo[axis] + hi[axis]) * emblem['scale'] / 2 for axis in 'XY'] + [-lo['Z'] * emblem['scale']]
-    position = api.local_offset(position, rotation, offset)
-    add('emblem', position, rotation, scale, project='D', wall_mount=emblem['pond_center'])
+    add('hall_sign', position, rotation, [1.] * 3, project='D', wall_mount=emblem['pond_center'])
 
     crate_box = api.market_groups.bounds(models[crates['source_actor']], crate['rotation'], crate['scale'],
                                         crate['position'], api)

@@ -6,6 +6,7 @@ import character_talk as talk
 import cucco_flight
 import fortress_visit
 import mirage_swim
+import island_boat as ib
 import lake_cucco_companion as cucco
 import pond_round as rounds
 import sea_markers as marks
@@ -51,10 +52,10 @@ PICKUPS = tuple(PREFIX + 'Got' + lamp for lamp in LAMPS)
 REQUEST = 'CallResult'
 STOCK = 'EventRequestActor'
 HOST_CARDS = ('Invite', 'Offer', 'Instructions', 'Short', 'Busy', 'Retire')
-RESULT_CARDS = ('Won', 'Lost')
+RESULT_CARDS = ('Won', 'Lost', 'Sail')
 TEXT = {
     'en': (f'Welcome to Mirage Sea, Hylian.\nA king? I’d have to let him win!\nFancy a round of {TITLE}?',
-           'Catch all 18 lights in a minute\nor less. Entry is 10 rupees.\nWin 50 rupees!',
+           'Catch all 18 lights in a minute\nor less. Entry is 10 rupees.\nWin a sail, then 50 rupees per win!',
            'Pick up Cucci and jump for the\nlights! From carpet seven, glide\nover to the next set.',
            'Come back with 10 rupees.', 'Finish your other timed game first.',
            'Call off the run? You’ll lose\nyour entry fee.',
@@ -62,7 +63,7 @@ TEXT = {
            "All 18! You earned 50 rupees!\nI'll come pick you up!",
            'All 18! You took over a minute,\nthough. Try again!'),
     'de': (f'Willkommen am Meer der Trugbilder,\nHylianer! Einen König müsste ich\ngewinnen lassen. Lust auf {TITLE}?',
-           'Fang alle 18 Lichter in höchstens\neiner Minute. Einsatz 10 Rubine,\nGewinn 50 Rubine!',
+           'Fang alle 18 Lichter in höchstens\neiner Minute. Einsatz 10 Rubine.\nErst ein Segel, dann je 50 Rubine!',
            'Nimm Cucci mit. Gleite vom\nsiebten Teppich zur nächsten\nGruppe von Lichtern!',
            'Du brauchst 10 Rubine.', 'Beende erst dein anderes Zeitspiel.',
            'Aufgeben? Der Einsatz ist dann weg.',
@@ -70,7 +71,7 @@ TEXT = {
            'Alle 18! Du gewinnst 50 Rubine!\nIch hole dich ab!',
            'Alle 18! Aber über eine Minute.\nVersuch es noch mal!'),
     'es': (f'¡Te doy la bienvenida al Mar de los\nEspejismos, hyliano! A un rey tendría\nque dejarlo ganar. ¿Jugamos a {TITLE}?',
-           'Atrapa las 18 luces en un minuto\no menos. ¡Paga 10 rupias\ny gana 50!',
+           'Atrapa las 18 luces en un minuto\no menos. Entrada 10 rupias.\n¡Gana una vela y luego 50 rupias!',
            'Recoge a Cucci en la playa.\nDesde la séptima alfombra, planea\nhasta el siguiente grupo de luces.',
            'Necesitas 10 rupias.', 'Termina primero el otro desafío.',
            '¿Abandonar? Perderás la entrada.',
@@ -78,7 +79,7 @@ TEXT = {
            '¡Las 18! ¡Has ganado 50 rupias!\n¡Voy a buscarte!',
            '¡Las 18! Pero tardaste más de\nun minuto. ¡Prueba otra vez!'),
     'fr': (f'Bienvenue en mer des Mirages,\nHylien ! Un roi, il faudrait le\nlaisser gagner. On joue à {TITLE} ?',
-           'Attrape les 18 feux en une minute\nou moins. Mise 10 rubis pour\nen gagner 50 !',
+           'Attrape les 18 feux en une minute\nou moins. Mise 10 rubis.\nUne voile, puis 50 rubis par victoire !',
            'Prends Cucci sur la plage.\nDu septième tapis, plane vers\nle groupe de feux suivant !',
            'Il te faut 10 rubis.', 'Finis ton autre défi chronométré.',
            'Abandonner ? Tu perdras ta mise.',
@@ -86,7 +87,7 @@ TEXT = {
            'Les 18 ! Tu gagnes 50 rubis !\nJe viens te chercher !',
            'Les 18 ! Mais tu as dépassé\nune minute. Réessaie !'),
     'it': (f'Benvenuto nel Mare dei Miraggi,\nHyliano! Un re dovrei farlo vincere.\nTi va una partita a {TITLE}?',
-           'Prendi le 18 luci in un minuto\no meno. Paga 10 rupie per\nvincerne 50!',
+           'Prendi le 18 luci in un minuto\no meno. Ingresso 10 rupie.\nVinci una vela, poi 50 rupie!',
            'Prendi Cucci sulla spiaggia.\nDal settimo tappeto plana verso\nil prossimo gruppo di luci!',
            'Ti servono 10 rupie.', 'Prima finisci l’altra sfida a tempo.',
            'Vuoi ritirarti? Perderai la quota.',
@@ -97,11 +98,13 @@ TEXT = {
 
 
 def messages(language):
+    import palm_island as island
     text = TEXT.get(language, TEXT['en'])
     keys = (*HOST_CARDS, '0001', '0002', '0003', '0004')
     label = rounds.TEXT.get(language, rounds.TEXT['en'])[1]
     time = rounds.time_text(label, rounds.TIMER_RESULTS)
-    results = {card: time + b'\n' + line.encode() for card, line in zip(RESULT_CARDS, text[-2:], strict=True)}
+    results = {card: time + b'\n' + line.encode() for card, line in zip(RESULT_CARDS[:2], text[-2:], strict=True)}
+    results['Sail'] = time + b'\n' + island.sail_card(ib.WIND_RIG, language)
     sign = TITLE + '\n' + SIGN_TEXT.get(language, SIGN_TEXT['en'])
     return {HOST: dict(zip(keys, text[:-2], strict=True)), FINISH: results, SIGN: {'Notice': sign}}
 
@@ -165,12 +168,17 @@ def configure_finish(chart):
     from evfl.util import make_index
 
     rounds.system_speaker(chart)
-    won, lost = chart.events
+    won, lost, sail = chart.events
     event = travel.EventGraph(chart)
     back = return_to_beach(event)
     lost.data.nxt = make_index(back)
     won.data.nxt = make_index(wallet(event, PRIZE, back))
-    from pond_prize import compared
+    from pond_prize import compared, present
+
+    owned = ib.UNLOCKS[ib.WIND_RIG]
+    credit = flag(event, 'ClaimWind', owned, True, back)
+    first = present(event, sail, ib.ITEMS[ib.WIND_RIG], 'Wind', credit)
+    won = check(event, 'WindEarned', owned, won, first)
 
     # As in Hammer Hall, read the results after stopping the clock.
     # An exact 1:00.00 qualifies. Even a late runner can finish.
@@ -259,21 +267,30 @@ def course(config, water_y):
     return decks, lights
 
 
+def allow_pickup_audio(graph):
+    # A pickup can be below the hull or outside the view when it sounds.
+    return graph.native('Common.event.root', 'OneShotSoundChangeForbidEmitIfOutsideView',
+                        IsEnabled=False, IsGeneral=True, IsIgnoreLODResult=True)
+
+
+def pickup_chime(graph):
+    # The same non-positional pickup call as the normal rupee display.
+    play = graph.native('Common.event.root', 'OneShotXLinkSearchAndEmit',
+                        ELinkCall=False, SLinkCall=True, XLinkKeyName=CHIME_CUE)
+    play['Parameters']['Outputs']['Pointer'][0]['Is Output'] = False
+    return play
+
+
 def install_chime(maps, tables, resource, raw, api):
     """Keep one UI sound listener alive from the start until the finish."""
     from light_temple_echo import actor_graph
     from light_temple_finale import write_actor
 
     graph = actor_graph(CHIME, api.zstool.Sarc(raw('Pack/AI.Global.Product.111.pack.zs')))
-    # Use the same non-positional pickup call as the normal rupee display.
-    # No wallet change, extra sound bank or actor startup at contact time.
-    allow = graph.native('Common.event.root', 'OneShotSoundChangeForbidEmitIfOutsideView',
-                         IsEnabled=False, IsGeneral=True, IsIgnoreLODResult=True)
+    allow = allow_pickup_audio(graph)
     listeners = []
     for key in PICKUPS:
-        play = graph.native('Common.event.root', 'OneShotXLinkSearchAndEmit',
-                            ELinkCall=False, SLinkCall=True, XLinkKeyName=CHIME_CUE)
-        play['Parameters']['Outputs']['Pointer'][0]['Is Output'] = False
+        play = pickup_chime(graph)
         # The receipt stays true. Park this branch after its first note.
         # The course and its listener are destroyed on exit or a restart.
         listeners.append(graph.select(graph.read(key), graph.sequence(play, graph.dummy()), graph.dummy()))
@@ -380,7 +397,7 @@ def add(config, static, dynamic, starts, start_template, original_bird, carpet, 
                           [0., -math.pi / 2, 0.], api, template=start_template)
     return dict(host=host, bird=bird, arrival=arrival, return_position=config['landing'], logic=MODULE,
                 judge=refs[REQUEST],
-                entry_rupees=FEE, reward_rupees=PRIZE, limit_frames=LIMIT,
+                entry_rupees=FEE, first_reward=ib.ITEMS[ib.WIND_RIG], reward_rupees=PRIZE, limit_frames=LIMIT,
                 audio=refs['Audio'], chime_user=CHIME_USER, chime_cue=CHIME_CUE, glide_after=GLIDE_AFTER,
                 carpet_actor=carpet['Gyaml'], carpet_source_hash=carpet['Hash'],
                 resting=dict(actor=RESTING, collision_shape=shape, sensors=[refs[name + 'Near'] for name in CARPETS],

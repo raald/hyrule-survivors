@@ -1084,7 +1084,11 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
                 speed_mps=2 * bean_ride.RUN_MPS)
     # Each board has its own Check event, independent of the Lake Hylia rental.
     def board(name, position, facing):
-        donor = lake['report']['cucco_companion']['sign']
+        import harbor_signs
+        if name == sky_course.SIGN:
+            return harbor_signs.place_board(name, harbor_signs.FLIGHT, position, facing, dynamic,
+                                             (used, srts), maps, tables, resource, raw, api)
+        donor = config['bean_sign_donor']
         maps[f'Pack/Actor/{name}.pack.zs'], info, shape = cucco.check_prop(
             name, cucco.SIGN_MODEL, donor['source_scene'], donor['source_hash'], 1.8,
             tables, resource, raw, api, shape_name=cucco.SIGN_SHAPE)

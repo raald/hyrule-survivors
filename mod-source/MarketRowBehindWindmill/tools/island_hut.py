@@ -33,22 +33,65 @@ def cat_pages(language):
         'it': ('Diego! Mi hai seguita fino al mare? Sei il migliore!',
                'Come sei arrivato fin qui? Sono così felice che tu stia bene! Cerchiamo un pesce per te!'),
     }
-    return {key: highlight_name(fill(line, 38, break_on_hyphens=False))
-            for key, line in zip(('FoundYou', 'Fish'), lines.get(language, lines['en']))}
+    import island_boat as ib
+    from palm_island import sail_card
+
+    offers = {
+        'en': ('Diego sleeps on something that might be useful for the boat. Take it?', 'Yes.', 'No.', 'Diego is fast asleep.'),
+        'de': ('Diego schläft auf etwas, das fürs Boot nützlich sein könnte. Mitnehmen?', 'Ja.', 'Nein.', 'Diego schläft tief und fest.'),
+        'es': ('Diego duerme sobre algo que podría servir para el barco. ¿Te lo llevas?', 'Sí.', 'No.', 'Diego duerme a pierna suelta.'),
+        'it': ('Diego dorme su qualcosa di utile per la barca. Lo prendi?', 'Sì.', 'No.', 'Diego dorme profondamente.'),
+        'fr': ('Diego dort sur quelque chose qui pourrait servir au bateau. Le prendre ?', 'Oui.', 'Non.', 'Diego dort à poings fermés.'),
+    }
+    question, yes, no, sleep = offers.get(language, offers['en'])
+    pages = {key: highlight_name(fill(line, 38, break_on_hyphens=False))
+             for key, line in zip(('FoundYou', 'Fish'), lines.get(language, lines['en']))}
+    return {**pages, 'Take': highlight_name(fill(question, 38)), 'Got': sail_card(ib.DIEGO, language),
+            'Asleep': highlight_name(sleep), '0001': yes, '0002': no}
+
+
+def configure_cat(chart):
+    from evfl.util import make_index
+    import island_boat as ib
+    import lake_cucco_companion as cucco
+    import outfit_state as state
+    import pond_prize
+    import pond_round
+    import sky_course as race
+    import waystone_travel as travel
+
+    cucco.anonymous(chart)
+    cards = {card.name: card for card in chart.events}
+    event = travel.EventGraph(chart)
+    for key in ('Fish', 'Asleep'):
+        cards[key].data.nxt = make_index(None)
+    old = cards['FoundYou']
+    zelda = race.check(event, 'Zelda', state.PLAY_ZELDA, old, cards['Asleep'])
+    greeting = race.check(event, 'Sheik', state.ACTIVE, old, zelda)
+    owned = ib.UNLOCKS[ib.DIEGO]
+    # Diego's is the one unlock that can happen while its rack is loaded.
+    import skiff_model
+    sample = skiff_model.SAMPLE_MODELS[ib.DIEGO]
+    display = event.action('HangCloth', 'GameSystemActor', 'EventWaitForActorPresence',
+                           {'ActorName': sample, 'InstanceName': sample, 'IsActorCreateRequest': True,
+                            'IsWaitEnd': False}, greeting)
+    credit = race.flag(event, 'TakeCloth', owned, True, display)
+    receive = pond_prize.present(event, cards['Got'], ib.ITEMS[ib.DIEGO], 'Diego', credit)
+    pond_round.choice(cards['Take'], event, {0: receive, 1: greeting}, default=1)
+    chart.entry_points[0].main_event = make_index(race.check(event, 'HasCloth', owned, greeting, cards['Take']))
 
 
 def compile_cat(destination, common):
     import character_talk as talk
-    import lake_cucco_companion as cucco
+    import waystone_travel as travel
     import outfit_state as state
     from light_temple_echo import Graph
 
     data = talk.interaction_graph(DIEGO, DIEGO, command='Wait')
     graph = Graph(data, common)
-    alternate = graph.native('Amos.brain.landbattle.module', 'QueryLogicalDisjunction',
-                             ValueA=graph.read(state.ACTIVE), ValueB=graph.read(state.PLAY_ZELDA))
+    adult = graph.native('BabyDodongo.brain.landbattle.module', 'QueryInvertBool', Bool=graph.read(travel.ERA))
     settled = graph.native('BabyDodongo.brain.landbattle.module', 'QueryInvertBool', Bool=graph.read(state.SWAPPING))
-    allowed = graph.native('Amos.brain.landbattle.module', 'QueryLogicalConjunction', ValueA=alternate, ValueB=settled)
+    allowed = graph.native('Amos.brain.landbattle.module', 'QueryLogicalConjunction', ValueA=adult, ValueB=settled)
     valid = graph.native('DoorChainLock.root', 'OneShotAttentionSenderChangeClientValid',
                          DoActionType=talk.TALK_ACTION, Bool=allowed)
     graph.nodes[0]['Plugs']['Child'].insert(0, {'Name': '', 'Node Index': valid['Node Index']})
@@ -56,8 +99,8 @@ def compile_cat(destination, common):
     selector, = (n for n in graph.nodes if n['Node Type'] == 'Element_BoolSelector')
     yes, = (p for p in selector['Plugs']['Child'] if p['Name'] == 'True')
     yes['Node Index'] = graph.select(allowed, request, graph.dummy())['Node Index']
-    talk.compile_assets(DIEGO, destination, talk.message_file(DIEGO), tuple(cat_pages('en')),
-                        interaction=data, configure=cucco.anonymous)
+    talk.compile_assets(DIEGO, destination, talk.message_file(DIEGO), tuple(k for k in cat_pages('en') if not k.isnumeric()),
+                        interaction=data, configure=configure_cat)
 
 
 def fit_panel(model, x, top, z, width, depth, thickness, api, *, upright=False):

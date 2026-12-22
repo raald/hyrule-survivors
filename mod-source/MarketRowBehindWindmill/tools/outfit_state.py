@@ -268,7 +268,7 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     from ainb import AINB
     from light_temple_echo import Graph
     from light_temple_finale import FIRST_SEAL_FAILED
-    from island_boat import FOOTSTEPS_MUTED, player_footsteps, player_throttle
+    from island_boat import FOOTSTEPS_MUTED, player_footsteps, player_throttle, player_wake
 
     data = AINB.from_binary(raw).as_dict()
     data['Blackboard'] = data['Blackboard'] or {'F32': []}
@@ -514,6 +514,7 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     muted = local(graph.native('Animal_Cucco.action.Stop.module', 'QueryBlackboardGetBool'), FOOTSTEPS_MUTED)
     footsteps = player_footsteps(graph, muted, remember_yield)
     root['Plugs']['Child'].append({'Name': '', 'Node Index': footsteps['Node Index']})
+    root['Plugs']['Child'].append({'Name': '', 'Node Index': player_wake(graph)['Node Index']})
     if passenger_pack is not None:
         from cucco_flight import riding_passenger
 

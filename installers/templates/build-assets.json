@@ -3,5 +3,10 @@
   "mod-source/MarketRowBehindWindmill/tools/princess_plan_text/de.json",
   "mod-source/MarketRowBehindWindmill/tools/princess_plan_text/es.json",
   "mod-source/MarketRowBehindWindmill/tools/princess_plan_text/fr.json",
-  "mod-source/MarketRowBehindWindmill/tools/princess_plan_text/it.json"
+  "mod-source/MarketRowBehindWindmill/tools/princess_plan_text/it.json",
+  "mod-source/MarketRowBehindWindmill/tools/sail_art/Diego.rgb.z",
+  "mod-source/MarketRowBehindWindmill/tools/sail_art/Majora.rgb.z",
+  "mod-source/MarketRowBehindWindmill/tools/sail_art/Twilight.rgb.z",
+  "mod-source/MarketRowBehindWindmill/tools/sail_art/Hall.rgba.z",
+  "mod-source/MarketRowBehindWindmill/tools/sail_art/Harbor.rgba.z"
 ]

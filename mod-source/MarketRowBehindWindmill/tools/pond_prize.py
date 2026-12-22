@@ -1,11 +1,14 @@
-"""The pond's one-time capacity bonus, retained through native bag upgrades."""
+"""Hammer Hall prizes, item presentation, and compatibility with old bag bonuses."""
 from pathlib import Path
-import re
 
 import carpenter_flags as flags
 import fortress_visit as logic
+import island_boat as ib
 
 
+OWNED = ib.UNLOCKS[ib.MAJORA]
+ITEM = ib.ITEMS[ib.MAJORA]
+# Retain the old save slots. Only migration and interrupted payouts read them.
 CLAIMED = 'LakeHyliaHousing_PondBombBonus'
 BAG_DUE = 'LakeHyliaHousing_PondBagPresentationDue'
 RESET_USED = 'LakeHyliaHousing_PondRewardResetUsed'
@@ -13,9 +16,8 @@ SAVED_FLAGS = (CLAIMED, BAG_DUE, RESET_USED)
 CAPACITY = 'PouchContentMaxNum.Bomb'
 STOCK = 'PouchData.Item_Bomb.StockNum'
 PENDING = 'LakeHyliaHousing_PondPendingReward'
-BAG, RUPEES = 1, 2
+SAIL, RUPEES = 1, 2
 TIERS = (('Small', 20), ('Medium', 30), ('Large', 40))
-BONUS = 10
 MINUTES = 1
 PAYOUT_RUPEES = 20
 RUPEES_HELD = 'PlayerStatus.CurrentRupee'
@@ -27,15 +29,7 @@ BEST = tuple(f'LakeHyliaHousing_PondBest{part}' for part in ('Minutes', 'Seconds
 SAVED_BEST = tuple(zip(BEST, (NO_RECORD, 0, 0)))
 SAVED_INTS = (*SAVED_BEST, (PENDING, 0))
 SEQUENCES = ('Sequence/AfterEvent.module.ainb', 'Sequence/AfterLoadSaveData.module.ainb')
-ITEM = 'Item_BombBag_Medium'
 RED_RUPEE = 'Obj_Rupee_Red'
-TEXT = {
-    'en': 'Now you can carry 10 additional bombs!\nThe days of having only 40 bombs are finally\nover, phew.',
-    'de': 'Jetzt kannst du 10 Bomben mehr tragen!\nDie Zeiten mit nur 40 Bomben sind endlich\nvorbei. Puh!',
-    'es': '¡Ahora puedes llevar 10 bombas más!\nPor fin se acabaron los días de llevar\nsolo 40 bombas. ¡Uf!',
-    'it': 'Ora puoi portare 10 bombe in più!\nI tempi in cui ne avevi solo 40 sono\nfinalmente finiti. Uff!',
-    'fr': 'Tu peux maintenant porter 10 bombes de plus !\nLe temps où tu n’en avais que 40 est\nenfin révolu. Ouf !',
-}
 RED_TEXT = {
     'en': 'You got a Red Rupee!\nIt’s worth 20 rupees.',
     'de': 'Du hast einen roten Rubin erhalten!\nEr ist 20 Rubine wert.',
@@ -47,20 +41,6 @@ RED_TEXT = {
 
 def bag_flag(tier):
     return 'IsGet.Item_BombBag_' + tier
-
-
-def update_bag_captions(data, dialogue):
-    labels, strings, *_ = dialogue.message_index(data)
-    updates = {}
-    for tier, capacity in TIERS:
-        label = f'Item_BombBag_{tier}_Caption'
-        caption = strings[labels[label]].rstrip(b'\0')
-        pattern = rb'(?<![0-9])' + str(capacity).encode() + rb'(?![0-9])'
-        updated, count = re.subn(pattern, str(capacity + BONUS).encode(), caption)
-        if count != 1:
-            raise ValueError(f'Unexpected capacity in {label}')
-        updates[label] = updated
-    return dialogue.replace_messages(data, updates)
 
 
 def set_int(event, name, key, value, after):
@@ -109,31 +89,13 @@ def check_flag(event, name, key, yes, no):
                         {'GameDataName': key, 'Index': -1})
 
 
-def owned_bag(event, stage, routes, fallback):
-    for tier, route in routes:
-        fallback = event.switch(stage + tier, 'GameDataActor', 'EventQueryIsGameDataBool',
-                                {0: route, 1: fallback}, {'GameDataName': bag_flag(tier), 'Index': -1})
-    return fallback
-
-
-def award_bonus(event, after):
-    routes = []
-    for tier, normal in TIERS:
-        capacity = normal + BONUS
-        increase = set_int(event, 'SetBombCapacity' + tier, CAPACITY, capacity, after)
-        routes.append((tier, compared(event, 'CheckBombCapacity' + tier, CAPACITY, capacity,
-                                      {0: increase, 1: after, 2: after})))
-    apply = owned_bag(event, 'AwardBagTier', routes, after)
-    return flag_event(event, 'ClaimBombPrize', CLAIMED, True, apply)
-
-
 def queue(event, timer, result, prize):
     save = event.action('SaveQualifiedRun', 'GameSystemActor', 'EventTriggerRequestAutoSave', {}, prize)
-    bag = award_bonus(event, flag_event(event, 'QueueBagPresentation', BAG_DUE, True, save))
+    sail = set_int(event, 'QueueSail', PENDING, SAIL, save)
     money = set_int(event, 'QueueRupees', PENDING, RUPEES, save)
 
     def qualify(name, otherwise):
-        first = check_flag(event, name + 'AlreadyEarnedBag', CLAIMED, otherwise, bag)
+        first = check_flag(event, name + 'AlreadyEarnedSail', OWNED, otherwise, sail)
         return compared(event, name + 'UnderTargetTime', timer[0], MINUTES, {0: first, 1: otherwise, 2: otherwise})
 
     finish = qualify('Clear', result)
@@ -161,29 +123,34 @@ def present(event, card, item, label, after):
         'IsInvalidateShadow': True, 'IsAsPlay': True, 'ASCommand': 'Rotate_GetDemo',
     }, fanfare)
     pose = event.action('Hold' + label, 'Player_Event', 'EventPlayerPlayASForFlowchart', {
-        'IsAllSlot': False, 'ForceFadeFrame': -1., 'KeepOneTimeAnm': True, 'ASCommand': 'EvtShowItemSuccess',
-        'UseAnmDriven': True, 'IsWaitEnd': False, 'ClothWarpMode': 0,
+        'IsAllSlot': True, 'ForceFadeFrame': 0., 'KeepOneTimeAnm': False, 'ASCommand': 'DemoGet',
+        'UseAnmDriven': False, 'IsWaitEnd': False, 'ClothWarpMode': -1,
     }, show)
-    if item in (ITEM, RED_RUPEE):
-        camera = pond_camera(event, label, pose, bag=item == ITEM)
-    else:
-        # The stock camera selects the shot and depth of field by age
-        # and pouch item. Only show the quest prop, never grant it.
-        camera = event.call(label + 'ItemCamera', 'Dm_SY_Get', 'Dm_SY_Get_Camera', {'ActorName': item}, pose)
+    import waystone_travel as travel
+    angle = check_flag(event, label + 'Young', travel.ERA,
+                       item_camera(event, label + 'Child', pose, child=True),
+                       item_camera(event, label + 'Adult', pose, child=False))
+    # Keep the item-specific focus setup, then take the in-event high shot.
+    camera = angle if item == RED_RUPEE else event.call(
+        label + 'ItemCamera', 'Dm_SY_Get', 'Dm_SY_Get_Camera', {'ActorName': item}, angle)
     model = event.action('Create' + label, 'Player_Event', 'EventCreateShowItemFromActorFileName',
                          {'IsWaitEnd': True, 'Actor': item}, camera)
     return event.action('Save' + label + 'Camera', 'EventCamera', 'EventTriggerCameraSavePoint', {}, model)
 
 
-def pond_camera(event, label, pose, *, bag):
-    return event.action(label + 'ItemCamera', 'EventCamera', 'EventMoveToTargetPosCamera', {
+def item_camera(event, label, pose, *, child):
+    # Dm_SY_GetInEvent 269/397, expressed relative to Player_Event so
+    # rewards need no transient Dm_Locator. The adult aims 2.10 m back
+    # and 1.19 m down from the locator, the child directly at the player.
+    return event.action(label + 'Angle', 'EventCamera', 'EventMoveToTargetPosCamera', {
         'IsWaitEnd': True, 'MoveTime': 0, 'PosVectorSetType': 3, 'AtVectorSetType': 4,
         'Actor1ActorName': 'Player_Event', 'Actor2ActorName': 'Player_Event',
         'Actor1InstanceName': '', 'Actor2InstanceName': '',
-        'PosVector': [0., 2.65, 1.75], 'AtVector': [0., 1.46, -.35],
+        'PosVector': [0., 1.96, 1.5] if child else [0., 2.65, 1.75],
+        'AtVector': [0., 1.2, 0.] if child else [0., 1.46, -.35],
         'IsIgnorePosVectorReferenceActorRot': False, 'IsIgnoreAtVectorReferenceActorRot': False,
         'IsPosVectorReferenceActorPosOnce': True, 'IsAtVectorReferenceActorPosOnce': False,
-        'TargetFovy': 44.1 if bag else 41.7, 'FovySetType': 0, 'CameraCollisionMode': 1,
+        'TargetFovy': 50. if child else 41.7, 'FovySetType': 0, 'CameraCollisionMode': 1,
         'CameraCollisionLookAtActor': 0, 'CameraCollisionLookAtActorOffset': [0., 1.5, 0.],
         'LookAtDis': -1., 'MoveTotargetPosType': 0, 'MoveToTargetPosCalcMode': 0,
         'MoveTimeLater': 0, 'DelayLater': 0, 'StartAccelerateRate': 0., 'EndRecelerateRate': 0.,
@@ -192,22 +159,22 @@ def pond_camera(event, label, pose, *, bag):
     }, pose)
 
 
-def pending_reward(event, bag, rupees, otherwise=None):
-    cases = {1: bag, 2: rupees}
-    if otherwise is not None:
-        cases[0] = otherwise
-    pending = compared(event, 'PendingReward', PENDING, BAG, cases)
-    return check_flag(event, 'BagPresentationDue', BAG_DUE, bag, pending)
+def pending_reward(event, sail, rupees, otherwise=None):
+    # Keep the switch table in native key order. At the porch the
+    # ordinary no-prize case (0) must be reachable before either payout.
+    cases = {0: otherwise} if otherwise is not None else {}
+    cases.update({1: sail, 2: rupees})
+    pending = compared(event, 'PendingReward', PENDING, SAIL, cases)
+    return check_flag(event, 'LegacyPresentationDue', BAG_DUE, sail, pending)
 
 
 def recover_reward(event, payout, otherwise):
-    # Recover a saved qualifying record once, unless the player reset the reward.
-    bag = flag_event(event, 'RecoverBagPresentation', BAG_DUE, True, payout)
-    seconds = compared(event, 'SavedRecordHasSeconds', BEST[1], 0, {0: otherwise, 1: otherwise, 2: bag})
-    fraction = compared(event, 'SavedRecordHasFraction', BEST[2], 0, {0: seconds, 1: seconds, 2: bag})
+    # Credit a qualifying run saved before the sail became the prize.
+    sail = set_int(event, 'RecoverSail', PENDING, SAIL, payout)
+    seconds = compared(event, 'SavedRecordHasSeconds', BEST[1], 0, {0: otherwise, 1: otherwise, 2: sail})
+    fraction = compared(event, 'SavedRecordHasFraction', BEST[2], 0, {0: seconds, 1: seconds, 2: sail})
     fast = compared(event, 'SavedRecordUnderTarget', BEST[0], MINUTES, {0: fraction, 1: otherwise, 2: otherwise})
-    eligible = check_flag(event, 'RewardWasReset', RESET_USED, otherwise, fast)
-    return check_flag(event, 'AlreadyHasBonus', CLAIMED, otherwise, eligible)
+    return check_flag(event, 'AlreadyHasSail', OWNED, otherwise, fast)
 
 
 def claim(event, cards):
@@ -225,25 +192,11 @@ def claim(event, cards):
         'IsWaitEnd': True, 'IsNeedMaxNum': False, 'IsWaitOpenAnim': True, 'IsWaitChoiceBtnIn': False,
     }, receive)
     cards['Rupees'].data.nxt = make_index(set_int(event, 'ClearPendingRupees', PENDING, 0, opened))
-    paid = set_int(event, 'ClearPendingBag', PENDING, 0, save)
-    shown = flag_event(event, 'ClearBagPresentation', BAG_DUE, False, paid)
-    cards['Bag'].data.nxt = make_index(present(event, cards['Prize'], ITEM, 'Bag', shown))
-    bag = award_bonus(event, cards['Bag'])
-    return pending_reward(event, bag, cards['Rupees'])
-
-
-def reset(event, done):
-    save = event.action('SaveReset', 'GameSystemActor', 'EventTriggerRequestAutoSave', {}, done)
-    routes = []
-    for tier, capacity in TIERS:
-        clamp = set_int(event, 'TrimBombStock' + tier, STOCK, capacity, save)
-        stock = compared(event, 'CheckBombStock' + tier, STOCK, capacity, {0: save, 1: save, 2: clamp})
-        lower = set_int(event, 'RestoreBombCapacity' + tier, CAPACITY, capacity, stock)
-        routes.append((tier, compared(event, 'CheckResetCapacity' + tier, CAPACITY, capacity + BONUS,
-                                      {0: stock, 1: lower, 2: lower})))
-    resize = owned_bag(event, 'ResetBagTier', routes, save)
-    clear = flag_event(event, 'ClearBombPrize', CLAIMED, False, resize)
-    return flag_event(event, 'RememberRewardReset', RESET_USED, True, clear)
+    paid = set_int(event, 'ClearPendingSail', PENDING, 0, save)
+    shown = flag_event(event, 'ClearLegacyPresentation', BAG_DUE, False, paid)
+    grant = flag_event(event, 'ClaimSail', OWNED, True, shown)
+    cards['Sail'].data.nxt = make_index(present(event, cards['Prize'], ITEM, 'Majora', grant))
+    return pending_reward(event, cards['Sail'], cards['Rupees'])
 
 
 def personal_best(event, timer, record, following, *, best=BEST):
@@ -306,23 +259,9 @@ def compile_assets(romfs, destination):
         group = add(parent, GameDataFullName=struct_name)
         group['Plugs'] = {}
         group_index = group['Node Index']
-        cap = add(current, queries=(group_index,), replace=group_index, GameDataName=field)['Node Index']
-        route = end
-        for tier, stock in TIERS:
-            wanted = stock + BONUS
-            change = add(write, queries=(group_index,), replace=group_index,
-                         GameDataName=field, Value=wanted)['Node Index']
-            lower = add(less, queries=(cap,), replace=cap, S32Base=wanted)
-            lower['Plugs']['Int'][0]['Node Index'] = cap
-            needs_bonus = branch(lower['Node Index'], change, end)
-            owned = add(boolean, GameDataFullName=bag_flag(tier), IsDirect=False)['Node Index']
-            route = branch(owned, needs_bonus, route)
-        won = add(boolean, GameDataFullName=CLAIMED)['Node Index']
-        start = branch(won, route, end)
         node = graph['Nodes'][root]
         if node['Node Type'] != 'Element_Sequential':
             raise ValueError(f'Unexpected sequence root in {path}')
-        node['Plugs']['Child'].insert(0, {'Node Index': start, 'Name': ''})
         # Chests and loose rupee bundles read this same pouch capacity.
         # Leave every valid wallet and the player's balance untouched.
         wallet = WALLET.split('.')[1]
@@ -334,8 +273,32 @@ def compile_assets(romfs, destination):
         guard = branch(valid['Node Index'], end, clamp)
         # Run after native save repair on load and before returning from an event.
         children = node['Plugs']['Child']
-        children.insert(1 if path == SEQUENCES[0] else len(children), {'Node Index': guard, 'Name': ''})
+        children.insert(0 if path == SEQUENCES[0] else len(children), {'Node Index': guard, 'Name': ''})
         if path == SEQUENCES[1]:
+            # Remove the retired Hammer Hall bonus once, after native save
+            # repair. Prefer the largest owned bag, never refill spent bombs.
+            stock_parent, stock_field = STOCK.rsplit('.', 1)
+            pouch = add(parent, GameDataFullName=stock_parent)
+            pouch['Plugs'] = {}
+            bag = pouch['Node Index']
+            count = add(current, queries=(bag,), replace=bag, GameDataName=stock_field)['Node Index']
+            route = end
+            for tier, capacity in TIERS:
+                resize = add(write, queries=(group_index,), replace=group_index, GameDataName=field, Value=capacity)
+                trim = add(write, queries=(bag,), replace=bag, GameDataName=stock_field, Value=capacity)
+                fits = add(less, queries=(count,), replace=count, S32Base=capacity + 1)
+                fits['Plugs']['Int'][0]['Node Index'] = count
+                limit_stock = branch(fits['Node Index'], end, trim['Node Index'])
+                repair = add(node)
+                repair['Plugs'] = {'Child': [{'Node Index': i, 'Name': ''} for i in
+                                             (resize['Node Index'], limit_stock)]}
+                owns = add(boolean, GameDataFullName=bag_flag(tier), IsDirect=False)
+                route = branch(owns['Node Index'], repair['Node Index'], route)
+            clear = add(after_load['Nodes'][4], GameDataFullName=CLAIMED, Value=False)
+            migrate = add(node)
+            migrate['Plugs'] = {'Child': [{'Node Index': i, 'Name': ''} for i in (route, clear['Node Index'])]}
+            old = add(boolean, GameDataFullName=CLAIMED, IsDirect=False)
+            children.append({'Node Index': branch(old['Node Index'], migrate['Node Index'], end), 'Name': ''})
             # Earlier saves recorded the dinner verdict but had no permanent
             # travel unlock. Carry that credit forward before any quest replay.
             import kings_second_helping as kings

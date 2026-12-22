@@ -1,4 +1,4 @@
-"""Add garden-only organ gains to the stock v34 SLink bank."""
+"""Copy selected manual cues into private users in the v34 SLink bank."""
 
 from struct import pack, pack_into, unpack_from
 from zlib import crc32
@@ -14,13 +14,13 @@ def align_8(size):
     return (size + 7) & ~7
 
 
-def with_organ_gains(stock, source, user, gains):
+def with_cue_gains(stock, source, user, gains):
     # XLNK v34 uses absolute offsets in the file header and user index.
     # User call tables address asset parameters and strings relative to their sections.
     # Layout reference: https://github.com/dt-12345/xlink2/blob/main/src/db/load.cpp
     tag, size, version, param_count, asset_count = unpack_from('<4s4I', stock)
     if (tag, size, version) != (b'XLNK', len(stock), 0x22):
-        raise ValueError('Unexpected SLink bank format for the garden organ')
+        raise ValueError('Unexpected SLink bank format')
     triggers, properties = unpack_from('<2Q', stock, 24)
     prop_count, enum_count, direct_count = unpack_from('<3I', stock, 40)
     extended, user_count, conditions, names = unpack_from('<QI4x2Q', stock, 64)
@@ -37,13 +37,14 @@ def with_organ_gains(stock, source, user, gains):
         start += offset
         return stock[start:stock.index(0, start)].decode()
 
-    volume_fields = []
+    fields = {}
     for index in range(asset_params):
         record = definition_records + 24 * (user_params + index)
         name_offset, kind, value = unpack_from('<QI4xd', stock, record)
-        if name_at(definition_names, name_offset) == 'Volume' and kind == 1:
-            volume_fields.append((index, value))
-    (volume_index, default_gain), = volume_fields
+        fields[name_at(definition_names, name_offset)] = (index, kind, value)
+    volume_index, kind, default_gain = fields['Volume']
+    if kind != 1:
+        raise ValueError('Expected a float SLink volume')
     volume_bit = 1 << volume_index
 
     donor = offsets[hashes.index(crc32(source.encode()))]
@@ -74,17 +75,18 @@ def with_organ_gains(stock, source, user, gains):
             if ref >= direct_count:
                 raise ValueError(f'Expected a direct SLink gain for {cue}')
             stock_gain, = unpack_from('<f', stock, direct_table + 4 * ref)
-        params.insert(value_index, direct_count + index)
+        params.insert(value_index, direct_count + len(new_values)//4)
+        mask |= volume_bit
         new_values.extend(pack('<f', stock_gain * gain))
         call = bytearray(stock[record:record + CALL_SIZE])
         pack_into('<h', call, 8, index)
         pack_into('<I', call, 20, crc32(f'{user}/{cue}'.encode()))
         pack_into('<Q', call, 32, triggers - asset_table + len(new_assets))
         new_calls.extend(call)
-        new_assets.extend(pack(f'<Q{len(params)}I', mask | volume_bit, *params))
+        new_assets.extend(pack(f'<Q{len(params)}I', mask, *params))
         extra_params += len(params)
 
-    # Preserve the tower's mixer settings and give the garden user only its two manual cues.
+    # Preserve the donor's mixer settings and include only the selected manual cues.
     clone = bytearray(stock[donor:user_prefix_end])
     count = len(gains)
     pack_into('<2I', clone, 8, count, count)

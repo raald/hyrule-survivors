@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="512" viewBox="0 0 384 512">
+  <defs>
+    <path id="gull" fill="#c6b487" d="M0 0q14-5 24 4 9-12 24-11-15 5-23 20Q16 3 0 0"/>
+    <path id="wind" d="M0 12C24-6 69-2 86 8 53 5 31 7 0 12Z"/>
+  </defs>
+  <!-- A rising moon beyond a dipping bow, with the skiff's forked burgee. -->
+  <circle cx="238" cy="106" r="44" fill="#ac6040"/>
+  <use href="#gull" x="82" y="85"/><use href="#gull" transform="translate(121 64) scale(.63)"/>
+  <path d="M175 149V49" fill="none" stroke="#ad864c" stroke-width="6"/>
+  <path d="M179 49h52l-16 9 14 9h-50Z" fill="#c29a54"/>
+  <path fill="#ddc592" stroke="#39261b" stroke-width="4" d="M169 68Q134 110 89 140L169 131Z"/>
+  <path fill="#d7c291" stroke="#39261b" stroke-width="5" d="M182 71Q238 88 269 139L182 133Q194 104 182 71Z"/>
+  <path fill="#8d7a55" d="M188 129q41-6 63 4Z"/>
+  <path fill="#c59859" d="M71 145q136 10 227-10l13-14q-1 35-41 53l-146 1q-36-5-53-30Z"/>
+  <path fill="#39261b" d="M87 153q106 10 201-5-57 18-189 11Z"/>
+  <path fill="#769993" stroke="#39261b" stroke-width="5" d="M44 188c30-1 42-26 77-15s47-15 80-3 44 2 72-3 36 15 68 10c-27 21-55-8-83 8-32 19-64-10-88-1-51 20-67-11-92 1q-17 8-34 3Z"/>
+  <path fill="#c0ac76" d="M109 200q31-13 58-6t49 3q-24 13-54 4t-53-1Z"/>
+  <g transform="translate(0 256)">
+    <!-- A wind-borne hen, seen in profile. -->
+    <g fill="#80958a">
+      <use href="#wind" x="50" y="95"/><use href="#wind" x="70" y="169"/>
+      <use href="#wind" transform="translate(252 155) scale(.93)"/>
+      <use href="#wind" transform="translate(238 73) scale(.76)"/>
+    </g>
+    <path d="M194 131Q204 83 230 65Q239 63 233 88Q255 68 244 100L226 136Z" fill="#a48e65" stroke="#38231b" stroke-width="4"/>
+    <path d="M153 153l-33 10 22-1-11 13 39-15M183 157l-37 25 21-4-9 13 42-26" fill="#d6a049" stroke="#38231b" stroke-linejoin="round" stroke-width="4"/>
+    <path d="M253 105q-18-28 7-22 8-27 21-4 26-9 7 24l-21 8m-1 9q-10 16 1 24 16 4 14-25" fill="#bb4b32" stroke="#38231b" stroke-width="4"/>
+    <path d="M281 108l26 7-24 9-12-6Z" fill="#deb055" stroke="#38231b" stroke-width="4"/>
+    <path fill="#d9c99d" stroke="#38231b" stroke-width="5" stroke-linejoin="round" d="M136 125Q117 91 83 87L99 112Q77 100 65 111L95 132Q70 126 73 141Q101 156 137 149Q180 188 220 160Q242 151 262 128L284 120Q293 94 272 94Q249 91 233 111Q209 130 174 124Z"/>
+    <path fill="#38231b" d="M110 128q24 3 34 14-15-6-34-14m129-9-10 19 18-10-12 17 20-18-6-11Z"/>
+    <circle cx="272" cy="109" r="4" fill="#38231b"/>
+    <path d="M222 125Q206 78 165 66Q149 62 164 88Q123 65 146 99Q109 92 144 121Q131 139 174 146Q197 149 208 141" fill="#e1cfa0" stroke="#38231b" stroke-width="5" stroke-linejoin="round"/>
+    <path fill="#997c51" d="M171 94l22 21-37-15 24 23-26-6q16 19 55 17Q201 111 171 94Z"/>
+    <path fill="#dac28a" d="M174 208q70-5 110-29-44 35-110 29Z"/>
+  </g>
+</svg>

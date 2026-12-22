@@ -85,8 +85,7 @@ HOST_TEXT = {
         'A knight may sheathe his sword, dear.\nBut where does he put his wrath?',
         'Bring your Megaton Hammer. Play is free.\nGive a stone the face of an old grievance.\nThen see how long you can hold a grudge.',
         'Clear the hall in under a minute, and\nwe may yet make a gentle soul of you.',
-        'Reset reward', 'Rage time!', 'Cancel',
-        'There, dear. Your bomb bag is back to size.',
+        'Rage time!', 'Best time', 'Cancel',
         'Your best time  ',
         'You unleashed your inner demons.\nThis deserves a reward. Something to bundle\nand unleash more anger.',
         'You unleashed your inner demons.\nThis deserves a reward. Something to treat\nyourself. Self-care is key.',
@@ -96,8 +95,7 @@ HOST_TEXT = {
         'Ein Ritter steckt sein Schwert in die Scheide.\nAber wohin mit seinem Zorn, mein Lieber?',
         'Bring deinen Stahlhammer mit. Das Spiel ist gratis.\nGib einem Stein das Gesicht eines alten Widersachers.\nMal sehen, wie lange du ihm grollen kannst.',
         'Räum die Halle in unter einer Minute leer.\nVielleicht wirst du ja noch ein sanftes Gemüt.',
-        'Belohnung zurücksetzen', 'Zeit zum Toben!', 'Abbrechen',
-        'So, mein Lieber. Deine Bombentasche hat\nwieder ihre alte Größe.',
+        'Zeit zum Toben!', 'Bestzeit', 'Abbrechen',
         'Deine Bestzeit  ',
         'Du hast deinen inneren Dämonen freien Lauf\ngelassen. Das verdient eine Belohnung.\nEtwas, um noch mehr Wut zu bündeln.',
         'Du hast deinen inneren Dämonen freien Lauf\ngelassen. Das verdient eine Belohnung.\nGönn dir etwas. Man muss sich etwas Gutes tun.',
@@ -107,8 +105,7 @@ HOST_TEXT = {
         'Un caballero envaina su espada, querido.\nPero ¿dónde guarda su ira?',
         'Trae tu martillo. Jugar es gratis.\nDale a una piedra la cara de un viejo rival.\nVeamos cuánto dura el rencor.',
         'Despeja la sala en menos de un minuto.\nQuizá aún podamos templar tu ánimo.',
-        'Reiniciar recompensa', '¡Hora de la furia!', 'Cancelar',
-        'Listo, querido. Tu bolsa de bombas vuelve\na tener su tamaño de antes.',
+        '¡Hora de la furia!', 'Mejor tiempo', 'Cancelar',
         'Tu mejor tiempo  ',
         'Has soltado a tus demonios. Eso merece un\npremio. Algo para guardar y desatar\naún más furia.',
         'Has soltado a tus demonios. Eso merece un\npremio. Date un capricho. Hay que cuidarse.',
@@ -118,8 +115,7 @@ HOST_TEXT = {
         'Un cavaliere rinfodera la spada, caro.\nMa dove ripone la collera?',
         'Porta il martello. Si gioca gratis.\nDai a una pietra il volto di un vecchio rivale.\nVediamo quanto ti dura il rancore.',
         'Svuota la sala in meno di un minuto.\nForse sapremo ancora addolcirti l’animo.',
-        'Azzera premio', 'Sfoga la rabbia!', 'Annulla',
-        'Ecco, caro. La tua borsa delle bombe è\ntornata alla misura di prima.',
+        'Sfoga la rabbia!', 'Miglior tempo', 'Annulla',
         'Il tuo tempo migliore  ',
         'Hai liberato i tuoi demoni. Meriti un premio.\nQualcosa per raccogliere e scatenare\nancora più rabbia.',
         'Hai liberato i tuoi demoni. Meriti un premio.\nConcediti qualcosa. Prendersi cura\ndi sé è importante.',
@@ -129,15 +125,14 @@ HOST_TEXT = {
         'Un chevalier rengaine son épée, mon cher.\nMais où donc range-t-il sa colère ?',
         'Apporte ta masse. La partie est gratuite.\nDonne à une pierre la figure d’un vieil ennemi.\nVoyons combien de temps dure ta rancune.',
         'Vide la salle en moins d’une minute.\nNous ferons peut-être de toi une âme paisible.',
-        'Réinitialiser le prix', 'Place à la rage !', 'Annuler',
-        'Voilà, mon cher. Ta sacoche à bombes\na retrouvé sa taille d’origine.',
+        'Place à la rage !', 'Meilleur temps', 'Annuler',
         'Ton meilleur temps  ',
         'Tu as libéré tes démons. Cela mérite\nun prix. De quoi amasser et déchaîner\nencore plus de colère.',
         'Tu as libéré tes démons. Cela mérite\nun prix. Fais-toi plaisir. Il faut\nsavoir prendre soin de soi.',
     ),
 }
-MENU_CARDS = ('Welcome', 'Free', 'Best', 'Menu', 'MenuWithReset', 'ResetDone')
-REWARD_CARDS = ('Bag', 'Rupees', 'Prize', 'RedRupee')
+MENU_CARDS = ('Welcome', 'Menu', 'MenuWithBest', 'Free', 'Best')
+REWARD_CARDS = ('Sail', 'Rupees', 'Prize', 'RedRupee')
 DOOR_TEXT = {
     'en': (
         "Hyrule Archives.\nHere is gathered Hyrule's bloody history.\nAll are welcome!",
@@ -179,15 +174,15 @@ def host_name(language):
 def messages(language):
     leave, yes, no = EXIT_TEXT.get(language, EXIT_TEXT['en'])
     rules, result = pond_round.messages(language)
-    _, welcome, free, menu, reset, play, cancel, done, best, bag, rupees = HOST_TEXT.get(language, HOST_TEXT['en'])
-    rewards = dict(Bag=bag, Rupees=rupees, Prize=pond_prize.TEXT.get(language, pond_prize.TEXT['en']),
+    import palm_island as island
+    _, welcome, free, menu, play, records, cancel, best, sail, rupees = HOST_TEXT.get(language, HOST_TEXT['en'])
+    rewards = dict(Sail=sail, Rupees=rupees, Prize=island.sail_card(island.island_boat.MAJORA, language),
                    RedRupee=pond_prize.RED_TEXT.get(language, pond_prize.RED_TEXT['en']))
     door_pages = {actor: {'Prompt': text} for actor, text in zip(DOOR_CHECKS, DOOR_TEXT.get(language, DOOR_TEXT['en']),
                                                                  strict=True)}
     return {
         HOST: dict(Welcome=welcome, Free=free, Best=pond_round.time_text(best, pond_prize.BEST),
-                   Menu=menu, MenuWithReset=menu, ResetDone=done,
-                   **{'0001': reset, '0002': play, '0003': cancel}),
+                   Menu=menu, MenuWithBest=menu, **{'0001': play, '0002': records, '0003': cancel}),
         PAYOUT: rewards,
         EXIT: {'Prompt': leave, '0001': yes, '0002': no},
         **door_pages,
@@ -212,23 +207,32 @@ def configure_host(chart):
     from evfl.util import make_index
 
     cards = {card.name: card for card in chart.events}
-    cards['ResetDone'].data.nxt = make_index(None)
     event = travel.EventGraph(chart)
-    reset = pond_prize.reset(event, cards['ResetDone'])
     play = pond_round.change_scene(event, 'Enter', AREA, ARRIVAL, boot=talk.event_name(pond_round.START))
-    pond_round.choice(cards['Menu'], event, {0: play}, labels=(2, 3))
-    pond_round.choice(cards['MenuWithReset'], event, {0: reset, 1: play},
-                      labels=(1, 2, 3), default=1, name='AnswerWithReset')
-    menu = pond_prize.check_flag(event, 'ShowRewardReset', pond_prize.CLAIMED, cards['MenuWithReset'], cards['Menu'])
-    cards['Best'].data.nxt = make_index(menu)
-    best = pond_prize.compared(event, 'HasBestTime', pond_prize.BEST[0], pond_prize.NO_RECORD,
-                               {0: cards['Best'], 1: menu, 2: menu})
+    menu, with_best = cards['Menu'], cards['MenuWithBest']
+    cards['Free'].data.nxt = make_index(None)
+    admission = pond_round.check_admission(event, play, cards['Free'])
+    pond_round.choice(menu, event, {0: admission}, labels=(1, 3))
+    pond_round.choice(with_best, event, {0: admission, 1: cards['Best']},
+                      labels=(1, 2, 3), name='AnswerWithBest')
+
+    # Match Silver Tower's 99-minute sentinel. Also treat an uninitialized
+    # 0:00.00 as empty without hiding real runs under a minute.
+    minutes, seconds, fraction = pond_prize.BEST
+    subsecond = pond_prize.compared(event, 'BestFraction', fraction, 0, {0: menu, 1: menu, 2: with_best})
+    short = pond_prize.compared(event, 'BestSeconds', seconds, 0, {0: menu, 1: subsecond, 2: with_best})
+    positive = pond_prize.compared(event, 'BestMinutes', minutes, 0, {0: menu, 1: short, 2: with_best})
+    cards['Welcome'].data.nxt = make_index(pond_prize.compared(
+        event, 'HasBestTime', minutes, pond_prize.NO_RECORD, {0: positive, 1: menu, 2: menu}))
+
+    # Display the time before any legacy prize queries. Those queries must
+    # never sit between the greeting and the menu or between Play and entry.
     payout = event.action('StartPayout', 'EventSystemActor', 'EventTransition', {
         'EventName': talk.event_name(PAYOUT), 'IsWaitEnd': True, 'SpecialEventActionType': 1,
         'FadeInTypeEventEnd': 0,
     })
-    recovery = pond_prize.recover_reward(event, payout, best)
-    cards['Free'].data.nxt = make_index(pond_prize.pending_reward(event, payout, payout, recovery))
+    recovery = pond_prize.recover_reward(event, payout, with_best)
+    cards['Best'].data.nxt = make_index(pond_prize.pending_reward(event, payout, payout, recovery))
 
 
 def configure_payout(chart):
@@ -241,7 +245,7 @@ def configure_payout(chart):
     fade = event.action('FadeIn', 'UISystemActor', 'EventEventFadeIn',
                         {'Color': 0, 'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Length': 1}, reward)
     chart.entry_points[0].main_event = make_index(fade)
-    talk.name_dialogue(chart, HOST)
+    talk.name_dialogue(chart, HOST, cards=(cards['Sail'], cards['Rupees']))
 
 
 def compile_assets(romfs, destination):
@@ -743,8 +747,7 @@ def add(lake, config, shared, resource, raw, scene_path, banc_path, api, *, outd
     resource.need(BANC_INFO, resource.get(BANC_INFO) + len(shared[BANC_INFO]) - len(original) + 8192)
     lake['report']['pond_play_area'] = dict(
         report, scene=AREA, entrance=entrance, door_checks=door_checks,
-        prize=dict(flag=pond_prize.CLAIMED, minutes=pond_prize.MINUTES, bonus=pond_prize.BONUS,
-                   capacity=pond_prize.CAPACITY),
+        prize=dict(flag=pond_prize.OWNED, minutes=pond_prize.MINUTES, item=pond_prize.ITEM),
         payout_start=dict(hash=reward_id, name=PAYOUT_START, position=reward, rotation=face_host),
         start=dict(hash=start_id, name=ARRIVAL, position=entry), return_start=dict(hash=return_id, name=RETURN, position=outside),
         blocker_donor=dict(scene=source_path, actor=BLOCKER_SOURCE, hash=BLOCKER_HASH),

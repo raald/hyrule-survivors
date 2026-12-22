@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 360 360">
+ <defs>
+  <radialGradient id="eclipse" cx=".43" cy=".53">
+   <stop stop-color="#df37be"/><stop offset=".58" stop-color="#6723a0"/><stop offset="1" stop-color="#190c3d"/>
+  </radialGradient>
+  <radialGradient id="iris"><stop stop-color="#fff994"/><stop offset=".66" stop-color="#ffbe24"/><stop offset="1" stop-color="#ed6118"/></radialGradient>
+  <path id="ray" d="M0 -100L-10 -119 0 -167 10 -119Z" fill="#260d4c" stroke="#ad549f" stroke-width="2"/>
+  <g id="quarter"><use xlink:href="#ray"/><use xlink:href="#ray" transform="rotate(18)"/><use xlink:href="#ray" transform="rotate(36)"/><use xlink:href="#ray" transform="rotate(54)"/><use xlink:href="#ray" transform="rotate(72)"/></g>
+  <path id="star" d="M0 -12L3 -3 10 0 3 3 0 12 -3 3 -10 0 -3 -3Z" fill="#f2bcff"/>
+  <g id="half" stroke="#120a26" stroke-width="5" stroke-linejoin="round">
+   <path fill="#ffe2ac" d="M-65 -56L-51 -136 -41 -60Z"/>
+   <path fill="#f8c460" d="M-91 -5L-144 19 -84 16Z"/>
+   <path fill="#f76461" d="M-82 21L-126 57 -62 39Z"/>
+   <path fill="#37d69d" d="M-65 41L-95 87 -42 62Z"/>
+   <path fill="#60beff" d="M-47 60L-56 116 -22 76Z"/>
+   <path fill="#7460ad" d="M5 -57C-50 -86 -97 -65 -99 -14Q-104 44 0 109L6 102"/>
+   <path fill="#251646" stroke="none" d="M-94 5Q-78 39 -26 39L-26 77Q-70 53 -94 5"/>
+   <path fill="#cc2548" d="M4 105L0 110Q-19 97 -39 80Q-9 49 -46 41C-84 37 -84 2 -82 -39Q-81 -45 -67 -42C-16 -46 -10 -28 -6 5Q0 24 6 5" />
+   <path fill="none" stroke="#ffeaff" stroke-width="5" d="M-88 17Q-76 44 -34 48L-48 65M-6 5Q-9 -31 -27 -47L-12 -43 -21 -65"/>
+   <path fill="none" stroke="#ffae49" stroke-width="4" d="M-68 -51L-55 -61 -46 -50ZM-42 -61L-33 -52 -27 -60Z"/>
+   <path fill="#130a29" d="M-73 -32L-34 -25 -18 32 -64 23Z"/>
+   <circle cx="-45" cy="-4" r="29" fill="url(#iris)"/>
+   <circle cx="-45" cy="-4" r="10.5" fill="#afed28" stroke-width="3"/><circle cx="-45" cy="-4" r="5" stroke="none" fill="#150e21"/>
+  </g>
+ </defs>
+ <path fill="url(#eclipse)" d="M0 0H360V360H0Z"/>
+ <g transform="translate(152 198)">
+  <use xlink:href="#quarter"/><use xlink:href="#quarter" transform="rotate(90)"/><use xlink:href="#quarter" transform="rotate(180)"/><use xlink:href="#quarter" transform="rotate(270)"/>
+  <circle r="116" fill="none" stroke="#ed90f4" stroke-width="3" stroke-dasharray="4 9"/>
+  <g transform="scale(.947 .979)">
+   <use xlink:href="#half"/><use xlink:href="#half" transform="scale(-1 1)"/>
+   <path fill="#7460ad" d="M-9 -55Q0 -53 9 -55L4 3H-4Z"/>
+   <path fill="#cc2548" d="M-13 22Q0 14 13 22L5 102 0 107 -5 102Z"/>
+   <path d="M-23 81L-10 45 0 37 10 45 23 81" fill="none" stroke="#fff2db" stroke-width="5"/>
+   <path d="M0 -48V-15 M0 54V89" stroke="#1b0e2e" stroke-width="6" stroke-dasharray="5 6"/>
+  </g>
+ </g>
+ <use xlink:href="#star" x="48" y="61"/><use xlink:href="#star" x="194" y="84"/><use xlink:href="#star" x="296" y="271"/>
+ <use xlink:href="#star" x="248" y="313"/><use xlink:href="#star" x="45" y="289"/>
+ <path d="M0 0L288 86.4 360 360H0Z" fill="none" stroke="#120d26" stroke-width="28"/>
+ <path d="M7 10L282 92 351 353H7Z" fill="none" stroke="#eca065" stroke-width="4"/>
+ <path d="M15 20L275 99 340 345H15Z" fill="none" stroke="#e778bf" stroke-width="3" stroke-dasharray="4 7"/>
+</svg>

@@ -76,7 +76,7 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         saved_ints=(), defeat_counters=(), locations=(), independent_flags=(), transient_vectors=(),
         mirror_ids=(), late_upgrades=(), transient_ints=(), trailing_saved_flags=(), trailing_transient_flags=(),
         final_saved_flags=(), final_transient_flags=(), append_saved_flags=(), append_flags=(), append_chests=(),
-        after_chest_flags=(), location_aliases=None):
+        after_chest_flags=(), final_chest_ids=(), post_chest_transients=(), location_aliases=None):
     independent_flags = tuple(independent_flags)
     final_saved_flags = tuple(final_saved_flags)
     if data[:4] != b'BY\x00\x07':
@@ -268,6 +268,11 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         add_flag(name_hash(name), 8)
         saved_bools += 2
     append_group(after_chest_flags)
+    for chest_id in final_chest_ids:
+        add_chest(chest_id)
+        saved_bools += 1
+    for name, donor in post_chest_transients:
+        append_transient(name, donor)
     append_array(member_pointer, members)
 
     # Preserve the stock Boolean record order and append the new flags.

@@ -34,7 +34,8 @@ BASEMENT_ANCHOR = 2493162543086088626
 CHEST, REWARD, _ = quest.chest_parts('Well')
 MODEL = 'Item_FaroreWind'
 DEKU_FENCE = f'{talk.PREFIX}DekuDoorFence'
-MESSAGES = quest.reward_messages() | fire.MESSAGES | bridges.MESSAGES | nayru.reward_messages() | palm_island.deed_labels('en')
+MESSAGES = quest.reward_messages() | fire.MESSAGES | bridges.MESSAGES | nayru.reward_messages()
+MESSAGES |= palm_island.deed_labels('en') | palm_island.sail_labels('en')
 AGE_NEUTRAL_SCENES = (forest.DESTINATION, *(spell[0] for spell in quest.SPELLS.values()), quest.GERUDO)
 
 
@@ -198,7 +199,12 @@ def add_arrivals(raw, resource, scene_path, api, archery, ferry, courtyard, well
 def add_events(maps, resource, api, speaker_pages, event_donors, *, additional_flows=()):
     from light_temple_finale import ESCAPE
     from castle_bedroom import register_event_dependencies
+    import pond_playarea
+    import sky_course
     import kings_second_helping as kings
+
+    item_scenes = {talk.event_name(key) for key in (palm_island.SELLER, palm_island.island_hut.DIEGO,
+                                                    pond_playarea.PAYOUT, sky_course.FINISH)}
 
     registrations = {
         flow.WELL_ARRIVE: 'FaroreWindArrive',
@@ -240,7 +246,7 @@ def add_events(maps, resource, api, speaker_pages, event_donors, *, additional_f
             register_event_dependencies(name, row, rows[donor], path)
             if path != talk.SETTINGS:
                 kings.register_event_dependencies(name, row, rows[donor])
-                if name == talk.event_name(palm_island.SELLER):
+                if name in item_scenes:
                     row['SubFlowList'] = ['Dm_SY_Get']
             if name in rows:
                 raise ValueError(f'Event already exists in {path}: {name}')
@@ -260,7 +266,6 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
     import housing_localization as localized
     import lake_cucco_companion
     import pond_playarea
-    import pond_prize
     import pond_tower
     import light_temple
     import mansion_garden
@@ -310,7 +315,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         language = Path(path).name.split('.')[0][-2:]
         for name, labels in additions.items():
             if name == dialogue.POUCH_MESSAGES:
-                labels = labels | palm_island.deed_labels(language)
+                labels = labels | palm_island.deed_labels(language) | palm_island.sail_labels(language)
             if name == community_hall.LOCATION_MESSAGES:
                 titles = light_temple.LOCATION_TITLES
                 labels = labels | {light_temple.LOCATION: titles.get(language, titles['en']),
@@ -321,7 +326,6 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
                                    palm_island.AREA: palm_island.title(language),
                                    **inside_hyrule_castle.kings.map_labels(language)}
             files[name] = dialogue.append_message_labels(files[name], labels)
-        files[dialogue.POUCH_MESSAGES] = pond_prize.update_bag_captions(files[dialogue.POUCH_MESSAGES], dialogue)
         files.update(replacements)
         if private_tables.keys() & files.keys():
             raise ValueError('Private dialogue would replace an existing message table')
@@ -818,14 +822,17 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
         setting['IsForceSwitchChildOrAdult'] = False
         files[path] = api.byml.dumps(setting)
 
+    import skiff_model
     reward_models = {key: (item['reward'], MODEL) for key, item in chests.items()}
     reward_models[bridges.KEY] = (bridges.KEY, 'Item_Dungeon_SmallKey')
     reward_models['F'] = (bridges.PLAN, prototype.REWARD_MODEL)
     reward_models['E'] = (fire.REWARD, prototype.REWARD_MODEL)
     reward_models[palm_island.DEED] = (palm_island.DEED, prototype.REWARD_MODEL)
+    reward_models.update({item: (item, prototype.REWARD_MODEL) for item in palm_island.island_boat.ITEMS.values()})
     reward_models.update({reward: (reward, nayru.MODEL) for _, reward, _ in nayru.CHESTS.values()})
     reward, registry = prototype.add_chest_rewards(tables, resource, raw, api, reward_models=reward_models,
                                                   pouch_registry=k_maps[prototype.POUCH_ACTOR_INFO])
+    skiff_model.bind_rewards(reward, tables, resource, api)
     for assets in reward.values():
         files.update(assets)
     for path, rows in tables.items():
@@ -1001,7 +1008,17 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                              (palm_island.island_crest.ON_SAND, shadow_ferry.DEPARTURE_FLAG),
                              (palm_island.island_boat.THROTTLE, shadow_ferry.DEPARTURE_FLAG),
                              (palm_island.island_boat.ON_MOORING, shadow_ferry.DEPARTURE_FLAG),
-                             (palm_island.island_boat.ON_SKIFF, shadow_ferry.DEPARTURE_FLAG)))
+                             (palm_island.island_boat.ON_SKIFF, shadow_ferry.DEPARTURE_FLAG),
+                             (palm_island.island_boat.WIND, None),
+                             (palm_island.island_boat.DEFAULT_OUT, shadow_ferry.DEPARTURE_FLAG),
+                             (palm_island.island_boat.WIND_OUT, shadow_ferry.DEPARTURE_FLAG))
+                          + tuple(item for rig in palm_island.island_boat.EXTRAS
+                                  for item in ((palm_island.island_boat.PREFERENCES[rig], None),
+                                               (palm_island.island_boat.OUT[rig], shadow_ferry.DEPARTURE_FLAG)))
+                          + tuple((flag, None) for flag in palm_island.island_boat.UNLOCKS.values()),
+                          final_chest_ids=(palm_island.sail_chest_id(),),
+                          post_chest_transients=tuple((flag, shadow_ferry.DEPARTURE_FLAG)
+                                                      for flag in palm_island.island_boat.TRANSIENTS))
     files.update({FLOW: (talk.ASSETS / flow.ASSET).read_bytes(), flags.PATH: game_data,
                   construction.ON_LOAD: (talk.ASSETS / flow.ARRIVAL_SEQUENCE).read_bytes(),
                   prototype.POUCH_ACTOR_INFO: registry})

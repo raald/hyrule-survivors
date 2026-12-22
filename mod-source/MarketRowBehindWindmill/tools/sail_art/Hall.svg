@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="316" viewBox="0 0 384 316">
+  <defs>
+    <!-- Paired stoneware cups, dipped in cream slip, with copper hoops. -->
+    <g id="cup" stroke="#38251d" stroke-width="5" stroke-linejoin="round">
+      <path fill="#c69651" fill-rule="evenodd" d="M-31-34Q-78-47-70-6Q-66 16-33 25L-32 10Q-55 2-56-15Q-57-27-33-19Z"/>
+      <path fill="none" stroke="#ffe0a2" stroke-width="3" d="M-36-30Q-73-40-63-8"/>
+      <path fill="#dcc396" d="M-39-54H39L34 39L39 49Q0 58-39 49L-34 39Z"/>
+      <path stroke="none" fill="#ab784b" d="M-36-45H-18L-15 41H-32Z"/>
+      <path stroke="none" fill="#f3e5b8" d="M-7-40H31L27 37H-7Z"/>
+      <path fill="#bd7939" d="M-41-55Q0-60 41-55V-38H-41ZM-37 34H37L40 48Q0 57-40 48Z"/>
+      <path stroke="#f6c972" stroke-width="4" d="M-37-51H37M-32 40H32"/>
+      <!-- Indigo dairy bands with a cream cow stamp. -->
+      <path fill="#1e3455" stroke-width="3" d="M-37-29H37L35 25H-35Z"/>
+      <path fill="#345581" stroke="none" d="M-18-27H31L29 24H-16Z"/>
+      <path fill="none" stroke="#ebcf94" stroke-width="2" d="M-35-24H35M-34 20H34"/>
+      <g fill="#fff1cd" stroke="none" transform="translate(0 -2) scale(.9)">
+        <path d="M-8-13Q-18-10-20-21Q-13-17-7-18H7Q13-17 20-21Q18-10 8-13Z"/>
+        <path d="M-10-12Q-21-17-28-10Q-24-2-14-5L-11 5H11L14-5Q24-2 28-10Q21-17 10-12L7-16H-7Z"/>
+        <rect x="-15" y="0" width="30" height="16" rx="8" stroke="#1e3455" stroke-width="2.5"/>
+        <g fill="#192c49">
+          <circle cx="-7" cy="-6" r="2.4"/><circle cx="7" cy="-6" r="2.4"/>
+          <ellipse cx="-6" cy="8" rx="2.5" ry="3.5"/><ellipse cx="6" cy="8" rx="2.5" ry="3.5"/>
+        </g>
+      </g>
+    </g>
+    <g id="sprig" fill="#d2a35c">
+      <path d="M182 272Q76 255 40 170Q86 248 182 266Z"/>
+      <path d="M58 199Q47 174 55 156Q69 172 58 199M78 222Q63 196 72 185Q87 196 78 222M102 240Q85 216 91 206Q106 216 102 240M132 256Q104 242 110 226Q129 232 132 256"/>
+      <path d="M60 206Q36 201 29 183Q49 183 60 206M82 229Q53 231 43 211Q68 212 82 229M108 248Q83 254 66 236Q85 233 108 248M143 264Q121 273 99 256Q120 252 143 264"/>
+      <path fill="#f0d091" d="M40 172Q18 153 38 135Q50 148 40 172"/>
+      <path fill="#c99147" d="M72 117Q76 75 147 47Q93 78 72 117M115 96L111 64L117 76L132 75Z"/>
+      <path fill="#ebcf92" d="M92 80L96 92L106 96L96 100L92 113L88 100L78 96L88 92Z"/>
+    </g>
+  </defs>
+  <use href="#sprig"/><use href="#sprig" transform="translate(384 0) scale(-1 1)"/>
+  <g stroke="#36251c" stroke-width="7" stroke-linejoin="round" fill="#e1ae55">
+    <path d="M173 82V40L228 26V72C228 87 198 96 197 80Q196 68 216 66V49L185 57V83C184 102 151 105 152 90Q152 80 173 82Z"/>
+  </g>
+  <path fill="#fbd887" d="M173 82V40L228 26V33L179 45V82Q177 89 157 93Q155 82 173 82M216 66Q224 77 201 82Q193 72 216 66"/>
+  <g fill="#e4bd70">
+    <path d="M193 121L187 100L198 98ZM164 111L177 122L158 118ZM209 119L222 100L229 110Z"/>
+    <path d="M142 63L146 72L154 76L146 79L142 87L139 79L130 76L139 72ZM253 64L256 74L264 77L256 81L253 90L249 81L241 77L249 74Z"/>
+  </g>
+  <use href="#cup" transform="translate(136 172) rotate(19)"/>
+  <use href="#cup" transform="translate(384 0) scale(-1 1) translate(136 172) rotate(19)"/>
+  <path fill="#b95338" stroke="#38251d" stroke-width="5" d="M192 266Q151 237 169 225Q180 217 192 230Q204 217 215 225Q233 237 192 266Z"/>
+  <path fill="#e9955d" d="M169 238Q170 221 185 231Q176 230 169 238"/>
+  <path fill="#d5aa62" d="M192 272L201 282L192 292L183 282Z"/>
+</svg>
