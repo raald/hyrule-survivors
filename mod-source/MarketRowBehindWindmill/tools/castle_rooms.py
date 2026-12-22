@@ -4,6 +4,7 @@ import math
 import castle_armory as armory
 import castle_impa as impa
 import castle_trial as trial
+import island_flowers
 from castle_dressing import route_clearance
 from castle_furnishings import PADDED_SEAT_RISE, SEAT_DROP, dot_xz, footprint_axes, footprint_reach
 from lake_details import place
@@ -176,6 +177,18 @@ def add(static, plan, gallery, court, armory_plan, dressing, throne, war, used, 
         cx = (min(p['bounds']['min'][0] for p in row) + max(p['bounds']['max'][0] for p in row)) / 2
         front = max(p['bounds']['max'][2] for p in row)
         planter(label, cx, front + ends['distance_m'], angle, corridor_floor, library_planters, ends['scale'])
+        pot = library_planters[-1]
+        pot['flowers'] = []
+        base = pot['bounds']['max'][1] + ends['rose_lift_m']
+        model = models[island_flowers.WHITE]
+        for side, dx, dz, turn, size in (('Left', -.145, .055, -.32, .64), ('Right', .16, -.045, .79, .59)):
+            rot = [0., math.radians(angle) + turn, 0.]
+            scale = [size] * 3
+            rose_xz = [cx + dx, front + ends['distance_m'] + dz]
+            pos = api.static_props.fit(model, rose_xz, base, rot, scale, api)
+            rose = place(static, island_flowers.WHITE, f'{TAG}/RoyalRooms/{label}/{side}', pos, rot, scale, used, srts, api)
+            pot['flowers'].append(dict(rose, actor=island_flowers.WHITE,
+                                       bounds=api.market_groups.bounds(model, rot, scale, pos, api)))
 
     milk_jars = []
     for label, role, wing, dx, dz, angle, scale in throne['milk_jars']:

@@ -545,12 +545,21 @@ def compile_arrival_sequence(romfs, courtyard_room):
                                clear_on_entry=dict.fromkeys(('Market_Child', inside_hyrule_castle.AREA),
                                                             inside_hyrule_castle.kings.OUTSIDE),
                                reset_flags=(*outfit_state.TRANSIENT_FLAGS, sheik_blade.HIDE_MASTER_SHEATH,
-                                            *lake_cucco_companion.TRANSIENT_FLAGS, *flooded_wasteland.sky_course.FLIGHT_FLAGS),
+                                            *lake_cucco_companion.TRANSIENT_FLAGS, *flooded_wasteland.sky_course.FLIGHT_FLAGS,
+                                            flooded_wasteland.island.island_boat.RENTED,
+                                            flooded_wasteland.island.island_boat.RIDING,
+                                            flooded_wasteland.island.island_boat.LAUNCHED,
+                                            flooded_wasteland.island.island_boat.THROTTLE,
+                                            flooded_wasteland.island.island_boat.ON_MOORING,
+                                            flooded_wasteland.island.island_boat.ON_SKIFF,
+                                            flooded_wasteland.island.island_crest.ON_WATER),
+                               copy_on_entry=((flooded_wasteland.island.island_crest.COMPLETE,
+                                               flooded_wasteland.island.island_crest.ON_SAND),),
                                map_flags=((flooded_wasteland.AREA, flooded_wasteland.sky_course.mirage_swim.IN_SEA),),
                                no_autosave=(mansion_garden.AREA, community_hall.AREA,
                                             *light_temple.AREAS, light_temple.realm.AREA, mansion_garden.finale.AREA,
                                             organ_room_explore.AREA, flooded_wasteland.AREA, flooded_wasteland.NOWHERE,
-                                            *inside_hyrule_castle.AREAS))
+                                            flooded_wasteland.island.AREA, *inside_hyrule_castle.AREAS))
 
 
 def compile_assets(romfs, source):
@@ -585,7 +594,7 @@ def compile_assets(romfs, source):
     lake_config = json.loads((api.MOD.parent / 'LakeHyliaHousing/housing.json').read_text())
     pond_playarea.compile_assets(romfs, talk.ASSETS)
     organ_room_explore.compile_assets(talk.ASSETS)
-    flooded_wasteland.compile_assets(talk.ASSETS)
+    flooded_wasteland.compile_assets(romfs, talk.ASSETS)
     flooded_wasteland.shelter.compile_shade(romfs, talk.ASSETS)
     flooded_wasteland.valley_bean.compile_assets(romfs, talk.ASSETS)
     flooded_wasteland.sea_crossings.compile_assets(romfs, talk.ASSETS)

@@ -18,8 +18,9 @@ HEAD_SELECTION = 'Housing_OutfitHeadSelection'
 BOOT_SELECTION = 'Housing_OutfitBootSelection'
 TUNIC_SELECTION = 'Housing_OutfitTunicSelection'
 EQUIPPED_TUNIC = 'PlayerStatus.EquipArmor'
-# Retain the old menu marker's registry slot for existing saves.
-MENU_RETURNED = 'Housing_OutfitReturnedFromGearMenu'
+# Reuse the retired, unsaved menu marker. Map entry clears it even when
+# the native loader has already replaced a hidden blade with Link's own.
+LINK_GEAR_READY = 'Housing_OutfitReturnedFromGearMenu'
 MASK_ACTIVE = 'PlayerStatus.IsActiveHeadArmor'
 LENS_ACTIVE = 'PlayerStatus.IsActiveGlassTruth'
 TRY_ZELDA = 'MirageSea_TryAdultZelda'  # Keep the old transient registry slot.
@@ -30,7 +31,7 @@ DUEL_GEAR_HIDDEN = 'DuelZeldaGearHidden'
 DUEL_SLOTS = tuple(range(6))
 ZELDA_YIELDED_HEAD = 'HousingZeldaYieldedHead'
 SAVED_FLAGS = (ACTIVE, GORON, ZORA)
-TRANSIENT_FLAGS = (SWAPPING, TRACKING, TRACKING_CHILD, sheik_blade.HIDDEN, MENU_RETURNED)
+TRANSIENT_FLAGS = (SWAPPING, TRACKING, TRACKING_CHILD, sheik_blade.HIDDEN, LINK_GEAR_READY)
 # Keep the first two registry entries in place for existing builds.
 TRANSIENT_INTS = (HEAD_SELECTION, BOOT_SELECTION, TUNIC_SELECTION)
 SHEIK_MODEL = 'Armor_Adult_SheikOutfit'
@@ -119,10 +120,9 @@ def adult_torso(event, name, armors, following):
                         {0: goron, 1: zora_or_normal}, {'GameDataName': GORON, 'Index': -1})
 
 
-def change_here(event, name, *, is_child, active, following=None):
-    reveal = event.action(name + 'Reveal', 'UISystemActor', 'EventEventFadeIn', OUTFIT_FADE.copy(), following)
+def change_under_black(event, name, *, is_child, active, following):
     hold = event.action(name + 'HoldBlack', 'GameSystemActor', 'EventWait',
-                        {'Frames': 60, 'IsWaitEnd': True}, reveal)
+                        {'Frames': 60, 'IsWaitEnd': True}, following)
     end = write_flag(event, name + 'Finish', SWAPPING, False, hold)
     track = write_flag(event, name + 'TrackNewOutfit', TRACKING, False, end)
     selected = write_flag(event, name + 'SetOutfit', ACTIVE, active, track)
@@ -133,7 +133,12 @@ def change_here(event, name, *, is_child, active, following=None):
     else:
         change = adult_torso(event, name, OUTFITS.values() if active else OUTFITS, selected)
         change = remember_adult_tunic(event, name, change, as_sheik=not active)
-    start = write_flag(event, name + 'Begin', SWAPPING, True, change)
+    return write_flag(event, name + 'Begin', SWAPPING, True, change)
+
+
+def change_here(event, name, *, is_child, active, following=None):
+    reveal = event.action(name + 'Reveal', 'UISystemActor', 'EventEventFadeIn', OUTFIT_FADE.copy(), following)
+    start = change_under_black(event, name, is_child=is_child, active=active, following=reveal)
     blackout = event.action(name + 'Fade', 'UISystemActor', 'EventEventFadeOut', OUTFIT_FADE.copy(), start)
     # Choosing the character already in play preserves its current equipment.
     cases = {int(active): blackout}
@@ -263,6 +268,7 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     from ainb import AINB
     from light_temple_echo import Graph
     from light_temple_finale import FIRST_SEAL_FAILED
+    from island_boat import FOOTSTEPS_MUTED, player_footsteps, player_throttle
 
     data = AINB.from_binary(raw).as_dict()
     data['Blackboard'] = data['Blackboard'] or {'F32': []}
@@ -457,15 +463,43 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     duel = graph.select(graph.read(FIRST_SEAL_FAILED), refit_duel, idle, hold=True)
     locked = graph.sequence(end_zelda, graph.select(event, idle, when_loaded(idle, duel), hold=True))
     available = graph.select(graph.read(GARDEN_OUTFIT_LOCK), locked, stable, hold=True)
+
+    def slots(visible):
+        requests = [graph.native(sheik_blade.VISIBILITY_DONOR, 'OneShotEquipmentUserRequestSetVisible',
+                                 DynamicEquipmentSlot=slot, IsVisible=visible) for slot in DUEL_SLOTS]
+        if not visible:
+            # A menu change may replace the actor before the next outfit tick.
+            big = sheik_blade.actor_is(graph, sheik_blade.current_sword(graph), sheik_blade.BIGGORON)
+            melee = sheik_blade.SWORD_SLOT
+            requests[melee] = graph.select(big, sheik_blade.sword_visible(graph, True), requests[melee])
+        return requests
+
+    # Most main events own their equipment. Link's handoff is the one
+    # exception: remove the outgoing proxy under black, before his dialogue.
+    import kakariko_zelda
+    fit, remove = sheik_blade.refresh(graph, OUTFITS.values(), zelda_worn, duel_worn, player_pack)
+    visible = sheik_blade.outfit_visibility(graph, player_pack, OUTFITS.values(), zelda_worn, duel_worn)
+    equipment = graph.select(event, idle, graph.sequence(fit, visible), hold=True)
+    equipment = when_loaded(equipment, equipment)
+
+    # Release the slots once, after creation, even if a map load discarded
+    # both the old actor and its local visibility marker. Never force them
+    # visible on subsequent frames belonging to stock Link actions.
+    ready = graph.read(LINK_GEAR_READY)
+    arm = graph.select(ready, graph.write(LINK_GEAR_READY, False), idle, hold=True)
+    release = graph.sequence(settled, *slots(True), graph.write(sheik_blade.HIDDEN, False),
+                             graph.write(LINK_GEAR_READY, True))
+    handoff = graph.select_text(event, [(talk.event_name(kakariko_zelda.LINK), graph.sequence(remove, release))],
+                                idle, output=0)
+    repair = graph.select(ready, idle, graph.select(event, handoff, release, hold=True), hold=True)
+    repair = graph.select(companion, idle, repair, hold=True)
     sheath_flag = graph.read(sheik_blade.HIDE_MASTER_SHEATH)
     hide_sheath = graph.select(sheath_flag, idle, graph.write(sheik_blade.HIDE_MASTER_SHEATH, True), hold=True)
     show_sheath = graph.select(sheath_flag, graph.write(sheik_blade.HIDE_MASTER_SHEATH, False), idle, hold=True)
-    sheath = when_loaded(graph.select(zelda_worn, hide_sheath, show_sheath, hold=True),
-                         graph.select(duel_worn, hide_sheath, when_sheik(hide_sheath, show_sheath), hold=True))
-
-    equipment = graph.sequence(sheik_blade.refresh(graph, OUTFITS.values(), zelda_worn, duel_worn, player_pack),
-                               sheik_blade.outfit_visibility(graph, player_pack, OUTFITS.values(), zelda_worn, event))
-    equipment = when_loaded(equipment, equipment)
+    alternate = graph.sequence(arm, hide_sheath)
+    link = graph.sequence(show_sheath, repair)
+    sheath = when_loaded(graph.select(zelda_worn, alternate, link, hold=True),
+                         graph.select(duel_worn, alternate, when_sheik(alternate, link), hold=True))
     load_flags = ('Sequence_IsLoadingBanc', 'System_IsSaveLoading', SWAPPING)
     for flag in load_flags:
         loaded = graph.read(flag)
@@ -473,6 +507,13 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
         equipment = graph.select(loaded, idle, equipment, hold=True)
         sheath = graph.select(loaded, idle, sheath, hold=True)
     refresh = graph.sequence(available, equipment, sheath, graph.wait_frames(6), loop=True)
+    throttle = player_throttle(graph, player_pack)
+    root['Plugs']['Child'].append({'Name': '', 'Node Index': throttle['Node Index']})
+    entries.append({'Blackboard Index': len(entries), 'Name': FOOTSTEPS_MUTED, 'Notes': '',
+                    'Inherit Mode': 'DontInherit', 'Default Value': False})
+    muted = local(graph.native('Animal_Cucco.action.Stop.module', 'QueryBlackboardGetBool'), FOOTSTEPS_MUTED)
+    footsteps = player_footsteps(graph, muted, remember_yield)
+    root['Plugs']['Child'].append({'Name': '', 'Node Index': footsteps['Node Index']})
     if passenger_pack is not None:
         from cucco_flight import riding_passenger
 
@@ -485,10 +526,8 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     hidden = local(graph.native('Animal_Cucco.action.Stop.module', 'QueryBlackboardGetBool'), DUEL_GEAR_HIDDEN)
 
     def gear(visible):
-        slots = [graph.native(sheik_blade.VISIBILITY_DONOR, 'OneShotEquipmentUserRequestSetVisible',
-                              DynamicEquipmentSlot=slot, IsVisible=visible) for slot in DUEL_SLOTS]
         mark = remember_yield(not visible, DUEL_GEAR_HIDDEN)
-        return graph.sequence(*slots, mark)
+        return graph.sequence(*slots(visible), mark)
 
     restore = graph.select(hidden, gear(True), idle)
     visibility = when_loaded(restore, graph.select(duel_worn, gear(False), restore))

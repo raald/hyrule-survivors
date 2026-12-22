@@ -119,11 +119,11 @@ LINK_LINES = {
 
 
 LINK_MISSION = {
-    'en': ('Are you ready to share your plan?', 'Continue the Mission.', 'Let Link take over.'),
-    'de': ('Verrätst du mir jetzt deinen Plan?', 'Mission fortsetzen.', 'Link übernimmt.'),
-    'es': ('¿Me cuentas ya tu plan?', 'Seguir con la misión.', 'Que siga Link.'),
-    'fr': ('Tu veux bien me dire ton plan ?', 'Continuer la mission.', 'Passer la main à Link.'),
-    'it': ('Mi racconti il tuo piano?', 'Continua la missione.', 'Passa a Link.'),
+    'en': ('Share the plan.', 'Let Link take over.'),
+    'de': ('Den Plan verraten.', 'Link übernimmt.'),
+    'es': ('Contar el plan.', 'Que siga Link.'),
+    'fr': ('Expliquer le plan.', 'Passer la main à Link.'),
+    'it': ('Spiega il piano.', 'Passa a Link.'),
 }
 REUNION_CARDS = ('Prepare', 'Different', 'Return')
 
@@ -137,25 +137,79 @@ JOURNEY = {
 
 def link_cards(language):
     normal = dict(zip(('Restore', '0001', '0002'), LINK_LINES.get(language, LINK_LINES['en']), strict=True))
-    mission = dict(zip(('Mission', '0003', '0004'), LINK_MISSION.get(language, LINK_MISSION['en']), strict=True))
-    return normal | mission
+    mission = dict(zip(('0003', '0004'), LINK_MISSION.get(language, LINK_MISSION['en']), strict=True))
+    return normal | mission | {'Mission': heroes_call.REUNION['Continue']}
 
 
 def messages(language):
     guide = dict(zip(CARDS, LINES.get(language, LINES['en']), strict=True))
     guide['Blocked'] = 'There’s a door in the old wall by the\nwindmill. The sages are waiting for\nyou in the garden.'
     choices = {'0001': 'Send me back.', '0002': 'Let Sheik take over.', '0003': 'Not yet.',
-               '0004': 'Yes, please.'}
+               '0004': 'Yes, please.', '0005': 'Yes, continue.'}
     return {ACTOR: guide | heroes_call.lines(heroes_call.REUNION) | JOURNEY | choices,
             SHEIK: talk.pages_table(SHEIK_LINES.get(language, SHEIK_LINES['en'])),
             LINK: link_cards(language),
             STUCK: {'Prompt': 'The Triforce is missing its light.\nCan you awaken it somehow?'}}
 
 
-def reunion_choices(event, offer):
-    swap = outfit_state.change_here(event, 'LetSheikExplore', is_child=False, active=True)
-    pond_round.choice(offer, event, {0: heroes_call.rematch(event), 1: swap},
+def reunion(event, prepare, offer, *, from_sheik):
+    """Stage both conversations with the actual outdoor Zelda and the playable Link."""
+    import light_temple_finale as finale
+    import light_temple_realm_story as story
+    import sea_shelter as shelter
+    from light_temple import wait
+    from light_temple_sheik import ensure_actor_loaded
+
+    zelda = ACTOR if from_sheik else talk.STARTER
+    if from_sheik:
+        story.bind_nearest(event, zelda)
+
+    def move_zelda(name, point, yaw, following):
+        return event.action(name, zelda, 'EventTriggerWarpToTargetPosAndRot',
+                            dict(Position=list(point), YAngle=yaw, ClothWarpMode=0), following)
+
+    # Stay white for three seconds after the fade completes. The direct
+    # checkpoint replay has its own fade and doesn't run this performance.
+    depart = wait(event, 'HoldZeldasLight', 180, heroes_call.rematch(event, fade_out=False))
+    white = event.action('FadeIntoZeldasLight', 'UISystemActor', 'EventEventFadeOut',
+                         dict(Color=1, Length=3, IsWaitEnd=True, IsNoPlayAnime=False), depart)
+    sustain = event.action('HoldTheSpell', zelda, 'EventTriggerPlayAS',
+                           dict(ASName='Act_Magic_Loop', SlotIdx=0, IsIgnoreSame=False), white)
+    cast = event.action('RaiseZeldasHands', zelda, 'EventTriggerPlayAS',
+                        dict(ASName='Act_Magic_St', SlotIdx=0, IsIgnoreSame=False),
+                        wait(event, 'GatherTheLight', 40, sustain))
+
+    def back_at_tent(name, *, sheik):
+        reveal = finale.resume(event, name, story.fade(event, name + 'Reveal', 'In'))
+        if sheik:
+            reveal = outfit_state.change_under_black(event, name, is_child=False, active=True, following=reveal)
+        link = finale.warp_player(event, name + 'Player', [17., 106.28, -81.], 103., reveal)
+        porch = move_zelda(name + 'Zelda', shelter.PORCH, math.degrees(shelter.PORCH_YAW), link)
+        return story.fade(event, name + 'Cover', 'Out', porch)
+
+    postpone = back_at_tent('Postpone', sheik=False)
+    swap = back_at_tent('LetSheikExplore', sheik=True)
+    pond_round.choice(offer, event, {0: cast, 1: swap, 2: postpone},
                       labels=(1, 2, 3), default=2, name='ReturnToTheMoment')
+
+    x, y, z = shelter.TIME_BLOCK_TOP
+    tx, ty, tz = shelter.TENT_TILE
+    mid = (z + tz) / 2
+    reveal = story.fade(event, 'RevealThePlan', 'In', prepare)
+    frame = story.shot(event, 'FaceToFaceOnTheCauseway', [x - 4.8, y + 2.2, mid + 1.3],
+                       [x, y + .95, mid], 0, 46., wait(event, 'SettleAtTheBlock', 12, reveal))
+    show = event.action('ShowZeldaAtTheBlock', zelda, 'EventTriggerSetModelAlpha', {'Alpha': 1.}, frame)
+    stage = move_zelda('ZeldaOnTentTile', [tx, ty + finale.ZELDA_FOOT_CLEARANCE, tz], 0., show)
+    stage = finale.warp_player(event, 'LinkOnTimeBlock', [x, y + .05, z], 180., stage)
+    if from_sheik:
+        # A speaker label alone doesn't replace Sheik. Allow the shelter
+        # group to create Zelda, and never reveal an empty conversation.
+        fallback = story.fade(event, 'ResumeAtTentIfMissing', 'In')
+        stage = ensure_actor_loaded(event, 'OutdoorZelda', ACTOR, ACTOR, list(shelter.PORCH), stage,
+                                    missing=fallback)
+        stage = outfit_state.change_under_black(event, 'RejoinLink', is_child=False, active=False, following=stage)
+        stage = event.action('HideStandingLink', talk.STARTER, 'EventTriggerSetModelAlpha', {'Alpha': 0.}, stage)
+    return story.fade(event, 'CoverThePlan', 'Out', stage)
 
 
 def configure_talk(chart):
@@ -164,7 +218,7 @@ def configure_talk(chart):
 
     from kings_second_helping import flag as check
     import mirage_swim
-    square, well, blocked, opened, prepare, different, offer, as_sheik, journey, peace, travel_away = chart.events
+    square, well, blocked, opened, prompt, prepare, different, offer, as_sheik, journey, peace, travel_away = chart.events
     talk.name_dialogue(chart, SOURCE)
     event = travel.EventGraph(chart)
     for card, flag in ((square, SQUARE), (well, WELL), (blocked, GARDEN_OPEN), (opened, GARDEN_OPEN)):
@@ -179,12 +233,14 @@ def configure_talk(chart):
     unfinished = event.switch('HasOpenedGarden', 'GameDataActor', 'EventQueryIsGameDataBool', {1: available},
                               {'GameDataName': GARDEN_OPEN, 'Index': -1})
     as_sheik.data.nxt = make_index(None)
-    reunion_choices(event, offer)
-    reunion = check(event, 'WaitForLink', outfit_state.ACTIVE, as_sheik, prepare)
+    begin = reunion(event, prepare, offer, from_sheik=False)
+    swap = outfit_state.change_here(event, 'SheikAtTent', is_child=False, active=True)
+    pond_round.choice(prompt, event, {0: begin, 1: swap}, labels=(5, 2, 3), default=2, name='ContinueAtTent')
+    meeting = check(event, 'WaitForLink', outfit_state.ACTIVE, as_sheik, prompt)
     pond_round.choice(travel_away, event, {0: outfit_state.travel_as_zelda(event)},
                       labels=(4, 3), default=1, name='LetZeldaTravel')
     adult = event.switch('AfterTheSealAdult', 'Player_Event', 'EventQueryPlayerIsChild', {1: journey})
-    sea = check(event, 'AfterTheSeal', heroes_call.STRUCK, adult, reunion)
+    sea = check(event, 'AfterTheSeal', heroes_call.STRUCK, adult, meeting)
     chart.entry_points[0].main_event = make_index(check(event, 'AtTheSea', mirage_swim.IN_SEA, sea, unfinished))
 
 
@@ -255,7 +311,8 @@ def compile_logic(romfs, destination, module=MODULE):
         # The handoff uses the adult torso slots. Keep both speakers loaded
         # under the fade, then leave just the non-player character.
         from princess_plan import IMPA
-        _, adult_era = flag_states(travel.ERA)
+        import sea_refuge
+        child_era, adult_era = flag_states(travel.ERA)
         _, pre_rescue = flag_states(FINISHED_ONCE)
         _, pre_plan = flag_states(BEGUN)
         _, rescued = both(pre_rescue, pre_plan)
@@ -273,6 +330,10 @@ def compile_logic(romfs, destination, module=MODULE):
         helping, _ = both(flag(BEGUN), before_homecoming)
         control(IMPA, both(helping, adult))
         _, settled = flag_states(outfit_state.SWAPPING)
+        # In childhood ACTIVE means the player is wearing Zelda's outfit.
+        child = both(child_era, settled)
+        control(sea_refuge.ZELDA, both(child[0], link_player))
+        control(sea_refuge.IMPA, child)
         sealed, unsealed = flag_states(heroes_call.STRUCK)
         before_seal, _ = both(adult, unsealed)
         for binding, hide in ((SHEIK, alternate), (LINK, link_player)):
@@ -355,9 +416,18 @@ def compile_assets(romfs, destination):
     import mirage_swim
     solid = graph.add('UserDefined', initial['Name'], props=initial['Properties'],
                       inputs={'Float': [talk.input_value('Alpha', 1.)]})
-    show = graph.select(graph.read(mirage_swim.IN_SEA), solid, show)
+    # Talk can bind the porch actor before the shelter group would normally
+    # create her. Mirror standing Link's visibility, including a handoff
+    # where the same bound actor survives the outfit change.
+    hidden = graph.add('UserDefined', initial['Name'], props=initial['Properties'],
+                       inputs={'Float': [talk.input_value('Alpha', 0.)]})
+    porch = graph.select(graph.read(outfit_state.ACTIVE), hidden, solid)
+    porch = graph.select(graph.read(outfit_state.PLAY_ZELDA), hidden, porch)
+    idle, = [node for node in graph.nodes if node['Name'] == 'ExecuteASPlayByPlug']
+    at_sea = graph.parallel(graph.sequence(porch, graph.wait_frames(4), loop=True), idle)
+    stage = graph.select(graph.read(mirage_swim.IN_SEA), at_sea, graph.sequence(show, idle))
     sequence = guide['Nodes'][1]['Plugs']['Child']
-    next(pin for pin in sequence if pin['Node Index'] == initial['Node Index'])['Node Index'] = show['Node Index']
+    sequence[1:] = [{'Node Index': stage['Node Index'], 'Name': ''}]
     talk.compile_assets(ACTOR, destination, talk.message_file(ACTOR), (*CARDS, *heroes_call.REUNION, *JOURNEY),
                         configure=configure_talk,
                         interaction=guide)
@@ -399,7 +469,7 @@ def standing_link_cloth(actor, packed, tables, resource, raw, api):
         resource.need(path, max(resource.get(path), len(packed[path]) + 8192))
 
 
-def add_plateau_packs(tables, resource, raw, api):
+def add_plateau_packs(tables, resource, raw, api, guide):
     from lake_talk import make_speaker
     from light_temple import EVENT_NPC, SAGES
 
@@ -443,11 +513,13 @@ def add_plateau_packs(tables, resource, raw, api):
     compiled = {path: (talk.ASSETS / Path(path).name).read_bytes() for path in assets}
     output = make_speaker(SHEIK, SHEIK_SOURCE, SHEIK_SHAPE, IDLE, compiled, tables, resource, raw, api,
                           close_talk=True, talk_radius_scale=.8)
+    output.update(guide)
     output.update(rauru.prepare_link(LINK, tables, resource, raw, api, age_index=0,
                                      talk_radius_scale=LINK_TALK_RADIUS_SCALE, shape=LINK_SHAPE))
     cloth_keys = ('Cloth', 'ClothAdvandecOption', 'ClothList', 'ClothReaction')
     event_npc = api.zstool.Sarc(raw(f'Pack/Actor/{SAGES[0][1]}.pack.zs')).read(EVENT_NPC)
-    for actor in (SHEIK, LINK):
+    # Zelda also needs the NPC performer to warp and cast at the block.
+    for actor in (SHEIK, LINK, ACTOR):
         pack_path = f'Pack/Actor/{actor}.pack.zs'
         pack = api.zstool.Sarc(output[pack_path])
         packed = {path: pack.read(path) for path in pack.names()}
@@ -461,7 +533,7 @@ def add_plateau_packs(tables, resource, raw, api):
             packed.update({path: files[path] for path in (cloth_path, *reactions.values())})
             packed[paths['controller']] = byml.dumps(fixed_controller)
             resource.need(paths['controller'], len(packed[paths['controller']]) + 8192)
-        else:
+        elif actor == LINK:
             # The temple donor only accepts approaches from the front.
             # The village stairs lead straight to this speaker's back.
             client = f'Attention/ClientParam/{actor}_Talk.game__attention__ClientParam.bgyml'
@@ -498,8 +570,8 @@ def add(village, config, tables, resource, raw, scene_path, api):
         resource.need(path, len(maps[path]) + (65536 if path == MODULE else 8192))
     root = f'AI/{ACTOR}.root.ainb'
     compiled = {path: (talk.ASSETS / Path(path).name).read_bytes() for path in (root, talk.flow_path(ACTOR))}
-    maps.update(make_speaker(ACTOR, SOURCE, None, IDLE, compiled, tables, resource, raw, api, close_talk=True))
-    maps.update(add_plateau_packs(tables, resource, raw, api))
+    guide = make_speaker(ACTOR, SOURCE, None, IDLE, compiled, tables, resource, raw, api, close_talk=True)
+    maps.update(add_plateau_packs(tables, resource, raw, api, guide))
     sheik_donor, = [actor for actor in api.byml.loads(raw(SHEIK_SCENE))['Actors'] if actor['Hash'] == SHEIK_HASH]
     if sheik_donor['Gyaml'] != SHEIK_SOURCE:
         raise ValueError('Unexpected donor for postgame Sheik')

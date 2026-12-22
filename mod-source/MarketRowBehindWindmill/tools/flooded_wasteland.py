@@ -11,6 +11,8 @@ import sea_markers
 import sea_crossings
 import sea_wreck
 import sea_village
+import palm_island as island
+import sea_refuge
 import sea_shark
 import sea_shelter as shelter
 import sea_guay
@@ -53,7 +55,7 @@ RIDE_PAGES = {
 }
 CHECK_SIGNS = (RIDE_SIGN, *sea_crossings.SIGNS.values(), *sea_crossings.CARPETS, sky_course.SIGN,
                lake_cliff_bridge.SIGN)
-FLOWS = (ARRIVE, *CROSSINGS, *CHECK_SIGNS)
+FLOWS = (ARRIVE, island.WELCOME, island.SUNSET, *CROSSINGS, *CHECK_SIGNS)
 WATER = 'Obj_LakeHrl_WaterPlane_A_05'
 WATER_HASH = 2888466904342939283
 SEA_ENEMIES = {'Enemy_ShellBlade': (858804030992817112, .12, 'Enemy_ShellBlade'),
@@ -250,7 +252,8 @@ def messages(language):
     lake = {'de': 'Hylia-See', 'es': 'Lago Hylia', 'it': 'Lago Hylia', 'fr': 'Lac Hylia'}
     signs = sea_crossings.SIGNS
     sea_name = DESTINATIONS.get(language, DESTINATIONS['en'])[1]
-    return {**sky_course.messages(language), ARRIVE: menu, RIDE_SIGN: RIDE_PAGES,
+    return {**sky_course.messages(language), **island.messages(language), **sea_refuge.messages(language),
+            ARRIVE: menu, RIDE_SIGN: RIDE_PAGES,
             **sea_crossings.carpet_messages(language, yes, no),
             signs[sea_crossings.RING]: {'Destination': nowhere_title(language)},
             signs[sea_crossings.BRIDGE]: {'Destination': lake.get(language, 'Lake Hylia')},
@@ -277,7 +280,9 @@ def zora_conversation(chart, command):
         pond_round.choice(offer, travel.EventGraph(chart), {0: answer})
 
 
-def compile_assets(destination):
+def compile_assets(romfs, destination):
+    island.compile_assets(romfs, destination)
+    sea_refuge.compile_assets(destination)
     bean_ride.compile_assets(destination)
     sea_guay.compile_assets(destination)
     crossing = lake_cliff_bridge.DEPART
@@ -740,7 +745,8 @@ def register_location(settings, static, maps, resource, api, area=AREA):
     maps[LOCATION_AREAS] = api.byml.dumps(areas)
     for path, old in ((LOCATION_INFO, old_info), (LOCATION_AREAS, old_areas)):
         resource.need(path, resource.get(path) + len(maps[path]) - len(old) + 8192)
-    return dict(name=nowhere_title('en') if area == NOWHERE else DESTINATIONS['en'][1],
+    names = {AREA: DESTINATIONS['en'][1], NOWHERE: nowhere_title('en'), island.AREA: island.title('en')}
+    return dict(name=names[area],
                 label=marker['Dynamic']['Location'], location=location)
 
 
@@ -769,7 +775,7 @@ def add_reef(dynamic, config, tables, used, srts, raw, scene_path, api):
     return reef
 
 
-def light_reef(reef, indices, tent, settings, maps, resource, raw, api, village_lights):
+def light_reef(reef, indices, tent, settings, maps, resource, raw, api, village_lights, boat_lights):
     from lake_details import place_points, point_template
     from mansion_garden import outdoor_light_base
 
@@ -786,7 +792,7 @@ def light_reef(reef, indices, tent, settings, maps, resource, raw, api, village_
         lights.append(dict(name=f'{AREA}/Amber/{index}', position=[x, plant['sand_y'] + .78, z]))
     group = dict(setting=REEF_LIGHT, lights=lights + village_lights)
     tent['fill'] = shelter.fill_lights(tent['center'], maps, resource, api)
-    place_points(scene, [group, tent['fill']], point_template(raw, api), raw, api)
+    place_points(scene, [group, tent['fill'], boat_lights], point_template(raw, api), raw, api)
     maps[path] = api.byml.dumps(scene)
     for key in (REEF_LIGHT, path):
         resource.need(key, len(maps[key]) + 65536)
@@ -848,7 +854,8 @@ def add_sea_enemies(static, pairs, used, srts, raw, scene_path, api):
     path = scene_path('WaterTemple', 'Static')
     native = {a['Hash']: a['Gyaml'] for a in api.byml.loads(raw(path))['Actors']}
     encounters = []
-    for i, (kind, first, second) in enumerate(pairs):
+    # Keep surviving shoals' placement hashes stable when a pair is removed.
+    for i, (kind, first, second) in pairs.items():
         donor, lift, shape = SEA_ENEMIES[kind]
         if native[donor] != kind:
             raise ValueError(f'Unexpected Water Temple donor for {kind}')
@@ -994,12 +1001,12 @@ def prioritize_residents(static, dynamic, camp):
     # Keep the original hashes, group references and order within each cast.
     # Put speakers before the hundreds of individual props in each layer.
     speakers = {*camp['speakers'], *camp['tent']['story']}
-    swimmers = {*ZORAS.values(), sky_course.HOST}
+    swimmers = {*ZORAS.values(), sky_course.HOST, island.SELLER}
     static['Actors'].sort(key=lambda actor: actor.get('Name') not in speakers)
     dynamic['Actors'].sort(key=lambda actor: actor['Gyaml'] not in swimmers)
 
 
-def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path, api):
+def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path, api, *, shed_walk):
     from farore_well import START_POSITIONS, identity, place_start
     from lake_details import place
 
@@ -1091,9 +1098,12 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
     ride['sign'] = board(RIDE_SIGN, config['bean_sign'], config['landing'])
     plants = add_reef(dynamic, config, tables, used, srts, raw, scene_path, api)
     ground = sea_crossings.sand_height(raw)
+    tall_palms = island.island_garden.colossus_palms(config['colossus_palms'], ground, AREA + '/Oasis/',
+                                                     static, (used, srts), raw, scene_path, api)
     visitors = add_zoras(dynamic, config, ground, used, srts, maps, tables, resource, raw, api)
     # A single full-lake surface carries its own water collision heightfield.
-    # Wrap the northern notch around both hollows on the desert trail.
+    # The northern notch leaves the sandy walk east of the palms dry,
+    # even where its low point dips below the level of the sea.
     # The ridge west of the Keeper's basin hides the mesh and swim edge.
     donor, = (a for a in field_dynamic['Actors'] + field_static['Actors'] if a['Hash'] == WATER_HASH)
     if donor['Gyaml'] != WATER:
@@ -1104,6 +1114,7 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
     dynamic['Actors'][-1]['Name'] = AREA
     dynamic['Actors'][-1]['Dynamic'] = donor['Dynamic']
     del dynamic['Actors'][-1]['Bakeable']
+    ocean = dynamic['Actors'][-1]
 
     boundary = sea_boundary(dynamic, outline, used, srts, api)
 
@@ -1141,7 +1152,7 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
     lake['report']['nowhere'] = add_nowhere(config['nowhere'], source[0], marker, west, starts, registry,
                                             province, maps, tables, resource, raw, scene_path, banc_path, api)
     camp = shelter.add(config['shelter'], pot, source[1], static, dynamic, starts[AREA], west, maps, tables,
-                       resource, raw, scene_path, api)
+                       resource, raw, scene_path, api, sea_level=config['water_center'][1])
     import heroes_call
     import light_temple_finale as finale
     garden = village['report']['mansion_garden']
@@ -1159,6 +1170,11 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
     maps[banc_path(NOWHERE)] = byml.dumps(province_settings)
     village_site = sea_village.add(config, visitors['Drummer'], static, dynamic, ground,
                                    maps, tables, resource, raw, scene_path, api)
+    pier = island.shore(config['palm_island'], config['water_center'][1], static, dynamic, starts[AREA],
+                        west, ground, maps, tables, resource, raw, scene_path, api)
+    lake['report']['palm_island'] = island.add(config['palm_island'], source[0], marker, west, ocean, starts,
+                                               registry, reference, maps, tables, resource, raw, scene_path, banc_path, api,
+                                               shed_walk=shed_walk, bridge=lake['report']['cliff_bridge'])
     crossings['lake_starts'] = lake_starts
     for path, data in ((START_POSITIONS, starts), (hall.BANC_INFO, registry), *tables.items()):
         if isinstance(data, list):
@@ -1172,12 +1188,20 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
     split = len(config['reef'])
     markers = plants[split:]
     points = [(p['position'][0], p['sand_y'], p['position'][2]) for p in markers]
-    # The forest replaces the lamps along the southern arc.
-    if not points or any(math.dist(a, b) > 50 and min(a[2], b[2]) < 185.
+    # The southern forest and the Desert Province arches mark the two
+    # unlit stretches of the perimeter.
+    def marked(a, b):
+        if min(a[2], b[2]) >= 185.:
+            return True
+        x, z = sea_crossings.TRAILS[sea_crossings.RING][0]
+        return a[0] > x > b[0] and max(a[2], b[2]) < z + 10. and math.dist(a, b) < 100.
+
+    if not points or any(math.dist(a, b) > 50 and not marked(a, b)
                          for a, b in zip(points, points[1:] + points[:1])):
         raise ValueError('Mirage Sea needs boundary lights outside the forest crossing')
     indices = config['reef_light_indices'] + list(range(split, len(plants)))
-    lights = light_reef(plants, indices, camp['tent'], settings, maps, resource, raw, api, village_site['lights'])
+    lights = light_reef(plants, indices, camp['tent'], settings, maps, resource, raw, api, village_site['lights'],
+                        pier['lighting'])
     sunny_weather(settings, maps, resource, api)
     maps[banc_path(AREA)] = byml.dumps(settings)
     prioritize_residents(static, dynamic, camp)
@@ -1188,8 +1212,9 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
         collision=dict(source=STOCK, folder=PHYSICS, tiles=GRID_SIZE ** 2),
         location=location, creek=creek, crossings=crossings, wreck=wreck, shark=shark,
         reef=plants[:split], reef_lights=lights, bookmarks=bookmarks,
-        palms=palms, bean=ride, legacy_valley_starts=valley_starts, cucci=bird, enemy_exclusion=quiet,
-        weather=WORLD, sea_zoras=visitors, boat_village=village_site,
+        palms=palms, colossus_palms=tall_palms, bean=ride, legacy_valley_starts=valley_starts,
+        cucci=bird, enemy_exclusion=quiet,
+        weather=WORLD, sea_zoras=visitors, boat_village=village_site, island_boat=pier,
         water=dict(water, actor=WATER, source_scene=travel.ADULT, source_hash=WATER_HASH,
                    collision_shape=f'Phive/ModelHeightField/{WATER}.bphhf'),
         boundary=dict(boundary, bounds_xz=bounds, plants=markers), enemy_pairs=enemies)

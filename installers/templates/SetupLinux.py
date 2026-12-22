@@ -131,7 +131,7 @@ def main():
     except tk.TclError as error:
         print(f'Could not open setup. {error}\nPass --romfs and --mods to install from Terminal.', file=sys.stderr)
         return 1
-    window.title('Hyrule Survivors Setup 4.2.0')
+    window.title('Hyrule Survivors Setup 4.3.0')
     icon = tk.PhotoImage(file=HERE / 'hylian-survivors-setup.png')
     window.iconphoto(True, icon)
     Setup(window)

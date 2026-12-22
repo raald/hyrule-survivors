@@ -596,7 +596,7 @@ def build(romfs, out, *, require_lakeside_song=False):
         carpenter_prototype.gate_camp(edition, scene_path, api)
     adult_changes.trim_lake_dressing(lake, lake_config['retired_adult_outdoor_dressing'], result['lake_report'],
                                      FIELD, scene_path, api)
-    adult_changes.replace_vase_flowers(lake, lake_config['adult_vase_wisteria'], result['lake_report'], FIELD,
+    adult_changes.replace_vase_flowers(lake, lake_config['adult_vase_roses'], result['lake_report'], FIELD,
                                       shared, resource, raw, scene_path, api)
     adult_changes.refit_lab_wagon(lake, lake_config['adult_lab_wagon'], FIELD, shared, scene_path, api)
     adult_changes.add_lake_carpenter_nook(lake, lake_config['carpenter_nook'], result['lake_report'],
@@ -662,12 +662,14 @@ def build(romfs, out, *, require_lakeside_song=False):
                         **mansion_garden.EVENT_DONORS,
                         **organ_room_explore.EVENT_DONORS,
                         character_talk.event_name(flooded_wasteland.ARRIVE): 'FaroreWindArrive',
+                        character_talk.event_name(flooded_wasteland.island.WELCOME): 'FaroreWindArrive',
+                        character_talk.event_name(flooded_wasteland.island.SUNSET): 'FaroreWindArrive',
                         **{character_talk.event_name(event): 'Dm_SY_BancChangeGo'
                            for event in flooded_wasteland.CROSSINGS},
                         **inside_hyrule_castle.EVENT_DONORS,
                         **lake_cucco_companion.EVENT_DONORS,
                         **{character_talk.event_name(sign): lake_cucco_companion.STOCK_CHECK_EVENT
-                           for sign in flooded_wasteland.CHECK_SIGNS},
+                           for sign in (*flooded_wasteland.CHECK_SIGNS, *flooded_wasteland.island.CHECKS)},
                         **lake_gerudo.EVENT_DONORS,
                     })
     neighborhood.add(village, lake, KAKARIKO, FIELD, result, shared, resource, raw, scene_path, api,
@@ -694,7 +696,8 @@ def build(romfs, out, *, require_lakeside_song=False):
     organ_room_explore.add_visit(lake, row_config['adult_kakariko']['mansion_garden']['reset_pot'], shared,
                                 resource, raw, scene_path, banc_path, api)
     flooded_wasteland.add(village, lake, lake_config['flooded_wasteland'],
-                          row_config['adult_kakariko']['mansion_garden']['reset_pot'], shared, resource, raw, scene_path, banc_path, api)
+                          row_config['adult_kakariko']['mansion_garden']['reset_pot'], shared, resource, raw,
+                          scene_path, banc_path, api, shed_walk=result['lake_report']['details']['shed_walk'])
     inside_hyrule_castle.add(lake, lake_config['inside_hyrule_castle'], lake_config['radii_m'], shared,
                             resource, raw, scene_path, banc_path, api,
                             column_stack=lake_config['light_temple']['decoration']['gallery_column_stack'])

@@ -1,4 +1,4 @@
-# Build Hyrule Survivors 4.2.0
+# Build Hyrule Survivors 4.3.0
 
 Run the matching command from the directory containing this guide
 (`public-git-release` in the development checkout). The builders download their
@@ -90,7 +90,7 @@ python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder 
 
 On Windows, point `--longshot-builder` at the builder executable. Use
 `--out "path/to/test.lsmod"` to change the default output of
-`dist/local.hyrulesurvivors_4.2.0.lsmod`. The local test uses
+`dist/local.hyrulesurvivors_4.3.0.lsmod`. The local test uses
 `local/hyrulesurvivors` and leaves the license unset. Longshot will flag
 both settings during its checks. Use a separate test
 profile to avoid replacing an existing import with the same ID. Do not
@@ -120,10 +120,10 @@ Add `--version` to build a release with the project's author and license.
 Use a new three-part version for every published build.
 
 ```sh
-python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder "/path/to/longshot-builder" --version 4.2.0
+python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder "/path/to/longshot-builder" --version 4.3.0
 ```
 
-This writes `dist/hyraald.hyrulesurvivors_4.2.0.lsmod` with the ID
+This writes `dist/hyraald.hyrulesurvivors_4.3.0.lsmod` with the ID
 `hyraald/hyrulesurvivors` and author `hyraald`. The package includes the
 [GNU GPL version 3](LICENSE) and declares `GPL-3.0-only`. The source link
 defaults to [raald/hyrule-survivors](https://github.com/raald/hyrule-survivors).

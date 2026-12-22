@@ -361,13 +361,14 @@ def configure_opening(chart, *, config, link, center):
     from light_temple_realm import CLASH_SHOWN, WOUND_SHOWN
     bind_navi(event, second)
     after(second, gameplay)
-    duel = fade(event, 'StartTheRematch', 'In', second)
+    duel = heroes_call.white(event, 'StartTheRematch', 'In', second)
     for switch in (BOSS_REVEALED, CLASH_SHOWN, WOUND_SHOWN):
         duel = set_flag(event, 'Rematch' + switch, switch, True, duel)
     shortcut = event.action('WaitForRematchLoad', 'UISystemActor', 'EventWaitCloseLoadingFade',
                             {'IsWaitEnd': True}, duel)
-    normal = flag(event, 'ReturnWithZeldasLight', heroes_call.RETURNING, shortcut, loaded)
-    finish(chart, keep_screen_black(event, normal))
+    white = event.action('KeepZeldasLight', 'UISystemActor', 'EventEventFadeOut',
+                         dict(Color=1, IsWaitEnd=True, IsNoPlayAnime=True, Length=0), shortcut)
+    finish(chart, flag(event, 'ReturnWithZeldasLight', heroes_call.RETURNING, white, keep_screen_black(event, loaded)))
 
 
 def dialogue_standby():

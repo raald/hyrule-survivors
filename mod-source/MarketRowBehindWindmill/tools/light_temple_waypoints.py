@@ -77,6 +77,7 @@ def append_save_checks(graph, root, romfs, areas):
     checks[organ_room_explore.AREA] = organ_room_explore.ARRIVE
     checks[flooded_wasteland.AREA] = flooded_wasteland.ARRIVE
     checks[flooded_wasteland.NOWHERE] = flooded_wasteland.ARRIVE
+    checks[flooded_wasteland.island.AREA] = flooded_wasteland.ARRIVE
     checks.update(dict.fromkeys(inside_hyrule_castle.AREAS, inside_hyrule_castle.ARRIVE))
     for area, flow in checks.items():
         reserve = add_node(graph, native[15])

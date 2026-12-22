@@ -1,4 +1,4 @@
-# Hyrule Survivors 4.2.0 · Python installer
+# Hyrule Survivors 4.3.0 · Python installer
 
 Extract the entire ZIP and close the game. Keep both launchers next to
 `install-scripts`. On Windows, double-click the launcher for your setup.

@@ -111,8 +111,11 @@ def add(config, drummer, scene, dynamic, ground, maps, tables, resource, raw, sc
         path = scene_path(area, layer)
         if not any(a['Hash'] == key and a['Gyaml'] == source for a in api.byml.loads(raw(path))['Actors']):
             raise ValueError(f'Unexpected village donor {source} at {path} / {key}')
+        # Hundreds of ferns and rosettes overlap the hookshot channel's
+        # streaming range. Their model-only copies fit the original plant
+        # budgets. Only the solid furnishings need extra space for physics.
         files, info = api.static_props.make(alias, source, shape, tables, resource, raw, api,
-                                            radii=routes.FOLIAGE_RADII, instance_headroom=131072 if shape else 65536)
+                                            radii=routes.FOLIAGE_RADII, instance_headroom=131072 if shape else 0)
         maps.update(files)
         sources[alias] = dict(info, source_scene=path, source_hash=key)
     models = {row['__RowId']: row for row in tables[api.fmt.ACTORINFO]}

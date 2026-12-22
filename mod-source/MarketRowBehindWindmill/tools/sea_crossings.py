@@ -40,7 +40,8 @@ PASSAGES = {
     # wall. A player approaching from either flank also meets the sensor.
     RING: ([11.5, 107., -182.], [6.5, 16., 7.], [9., 114., -181.]),
     BEACH: ([364., 92., -26.], [13.5, 12., 4.5], [361., 96.95, -26.]),
-    BRIDGE: ([-113.2, 108., 216.], [3.4, 13., 2.8], [-112.75, 110., 220.5]),
+    # Start the fade three metres earlier along the line of arches.
+    BRIDGE: ([-113.5, 108., 213.], [3.4, 13., 2.8], [-113.05, 111.88, 217.5]),
     # The gap between the two tall outcrops in the far corner. Overlap
     # both outer walls so there is no way around the trigger at the rim.
     PASS: ([-357., 86., -357.], [25., 27., 25.], [-373., 93.13, -373.]),
@@ -67,19 +68,18 @@ FINGERPOST = 'MirageSea_TrailSign'
 KEEL = 'MirageSea_Skiff'
 POST = 'MirageSea_HookPost'
 TARGET = 'MirageSea_HookTarget'
-HOOK_RADII = dict(calc=110., display=210., load=270.)
+# Draw the upper rocks 200 m farther out. Keep the same preloading
+# margin and leave the nearby physics and target ranges alone.
+HOOK_RADII = dict(calc=68., display=86., load=105.)
+ISLET_RADII = dict(HOOK_RADII, display=286., load=305.)
 ISLET = 'MirageSea_HookIslet'
 ISLET_BASE = 'MirageSea_HookIsletBase'
-# Only the exposed landing needs the longer sightline. Keep physics
-# activation unchanged and stream the rock before it comes into view.
-ISLET_RADII = dict(HOOK_RADII, display=420., load=540.)
 # Two crossings, with a walk over the western palm ridge between them.
 # Both ends of the long crossing are dry. Measure the seven intervals
 # on the centre line before adding the alternating sideways offset.
 HOOK_OFFSET = 2.5
 ISLET_SCALE = .30
 ISLET_DEPTH = 25.79 * ISLET_SCALE
-LANDING_HALF_WIDTH = 3.2
 RIDGE_XZ = (-99.4, 26.75)
 BEAN_BEACH = (-110., 145.75)
 LONGSHOT_LEGS = (
@@ -118,8 +118,11 @@ DONORS = {
            'Obj_HookShotTarget_A_03__Physical'),
     TARGET: ('DeathMountainCrater_Adult', 'Dynamic', 13542924634949659798, 'Obj_HookShotTarget_A_01',
              'Obj_HookShotTarget_A_01__Physical'),
-    **dict.fromkeys((ISLET, ISLET_BASE), (travel.ADULT, 'Dynamic', lake_cliff_bridge.JUNCTION,
-                                          'Land_LakeHrl_Island_F_01', 'Land_LakeHrl_Island_F_01__Physical')),
+    ISLET: (travel.ADULT, 'Dynamic', lake_cliff_bridge.JUNCTION,
+            'Land_LakeHrl_Island_F_01', 'Land_LakeHrl_Island_F_01__Physical'),
+    # Only the long crossing needs an inverted extension down to the seabed.
+    # Give every landing one solid rock, even where the two visuals overlap.
+    ISLET_BASE: (travel.ADULT, 'Dynamic', lake_cliff_bridge.JUNCTION, 'Land_LakeHrl_Island_F_01', None),
     KEEL: (travel.ADULT, 'Dynamic', 6417215892983515617, 'Land_LakeHrl_FarmBoat_A_01',
            'Land_LakeHrl_FarmBoat_A_01__Physical'),
 }
@@ -129,7 +132,7 @@ FIELD_TREE = 'MirageSea_FieldTree'
 ROCK = 'MirageSea_BankRock'
 GRASS = 'MirageSea_BankGrass'
 TUFT = 'MirageSea_BankTuft'
-FOLIAGE_RADII = dict(calc=70., display=120., load=155.)
+FOLIAGE_RADII = dict(calc=45., display=65., load=85.)
 # Use only the models at this distance. In particular the grass should
 # have no cutting, item drops or collision outside the playable boundary.
 BANK = {
@@ -328,15 +331,13 @@ def scattered_grass(seabed, legs, scene, ids, ground, model, api):
     village = [tuft(f'VillageGrass/{i}', x, ground(x, z), z, rng.uniform(1.05, 2.45), rng.uniform(-math.pi, math.pi))
                for i, (x, z) in enumerate(seabed)]
     islands = []
-    # The landing box stays aligned to the world even when the rock and
-    # target turn independently. Use a different inner corner on each.
+    # Keep the tufts near the centre of each rock, clear of the post.
     for leg, stop, dx, dz, width in (
             (0, 1, 1.05, 1.16, 1.28), (1, 0, -1.20, 1.08, .95),
             (1, 3, 1.12, -1.04, 1.42), (1, 5, -1.10, -1.17, 1.13)):
         island = legs[leg]['stops'][stop]
-        slab = island['support']
-        x, _, z = slab['position']
-        islands.append(tuft(f'IsletGrass/{leg}/{stop}', x + dx, slab['bounds']['max'][1],
+        x, y, z = island['landing']
+        islands.append(tuft(f'IsletGrass/{leg}/{stop}', x + dx, y - .02,
                             z + dz, width, math.atan2(dx, dz)))
     return village, islands
 
@@ -515,9 +516,17 @@ def compile_assets(romfs, destination):
         logic.write(destination / Path(path).name)
 
 
+def hook_landings(start, path):
+    """Share the staggered post centres between placement and boat navigation."""
+    for index, ((px, pz), (cx, cz)) in enumerate(zip((start, *path), path)):
+        dx, dz = cx - px, cz - pz
+        side = (HOOK_OFFSET if index % 2 == 0 else -HOOK_OFFSET) / math.hypot(dx, dz)
+        x, z = cx - dz * side, cz + dx * side
+        yield x, z, math.atan2(cx - x, cz - z)
+
+
 def hook_route(shore, ids, ground, level, api):
     """Stagger the landings on either side of each leg and face the targets back toward its centre."""
-    import castle_floor
     from lake_details import place
 
     legs = []
@@ -527,35 +536,25 @@ def hook_route(shore, ids, ground, level, api):
             raise ValueError('Longshot crossing must start on dry land')
         previous = start
         stops = []
-        last_x, last_z = sx, sz
-        for index, (cx, cz) in enumerate(path):
-            # Use the original segment for the normal so the offsets never accumulate.
-            dx, dz = cx - last_x, cz - last_z
-            last_x, last_z = cx, cz
-            side = (HOOK_OFFSET if index % 2 == 0 else -HOOK_OFFSET) / math.hypot(dx, dz)
-            x, z = cx - dz * side, cz + dx * side
+        for x, z, facing in hook_landings((sx, sz), path):
             i = f'{len(legs)}/{len(stops)}'
             bed = ground(x, z)
             y = bed
-            islet = foot = support = None
+            islet = foot = None
             if bed < level:
                 y = level + 1.1 + .2 * math.sin(z)
                 yaw = z % math.tau
                 islet = place(shore, ISLET, f'{ISLET}/{i}', [x, y, z], [0., yaw, 0.],
                               [ISLET_SCALE] * 3, *ids, api)
-                # Back the junction rock's socket and both landing lanes with
-                # an independent fixed stone box, just beneath the flat top.
-                w = LANDING_HALF_WIDTH
-                support = castle_floor.slab(shore, f'{ISLET}/{i}', (x - w, x + w), (z - w, z + w),
-                                            y - .02, *ids, api, thickness=.45)
+                # The junction rock already carries its own PhshMesh. A
+                # separate square floor extends over water at the corners.
                 if y - ISLET_DEPTH >= bed:
-                    # Keep the seabed copy inverted. Oppose the uneven lips
+                    # Keep the visual-only seabed copy inverted. Oppose the uneven lips
                     # around world Y and nest the two shells by 2.7 m.
                     bottom = y - ISLET_DEPTH - 21. * ISLET_SCALE + 2.7
                     foot = place(shore, ISLET_BASE, f'{ISLET}/{i}/Foot', [x, bottom, z],
                                  [math.pi, math.remainder(yaw + math.pi, math.tau), 0.],
                                  [ISLET_SCALE] * 3, *ids, api)
-            facing = math.atan2(cx - x, cz - z)
             post = place(shore, POST, f'{POST}/{i}', [x, y - .12, z], [0., facing, 0.], [1.] * 3, *ids, api)
             # The crater uses a separate bullseye in the empty socket. Keep
             # its original 315 mm forward offset and hookable metal box.
@@ -569,7 +568,7 @@ def hook_route(shore, ids, ground, level, api):
                 if math.dist([origin[0], origin[1] + 1., origin[2]], aim) >= 20.:
                     raise ValueError(f'Longshot cannot reach Mirage Sea post {i}')
             stops.append(dict(landing=landing, ground=bed, post=post, target=target,
-                              islet=islet, foot=foot, support=support))
+                              islet=islet, foot=foot))
             previous = landing
         legs.append(dict(start=start, stops=stops))
     return legs
@@ -693,12 +692,12 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
                 radii = ISLET_RADII
             assets, info = api.static_props.make(actor, name, shape, tables, resource, raw, api,
                                                 radii=radii, instance_headroom=131072)
-            if actor == ISLET:
-                # The landing mesh is scaled down to 30%. Keep its range in world metres.
+            if actor in (ISLET, ISLET_BASE):
+                # Both rock meshes are at 30%. Keep their range in world metres.
                 row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == actor)
                 row['ApplyScaleType'] = 'Ignore'
             if crossing:
-                keep_visible(actor, assets, resource, raw, api, 4. if actor in (ISLET, ISLET_BASE) else 2.)
+                keep_visible(actor, assets, resource, raw, api, 1.)
             maps.update(assets)
         sources[actor] = dict(info, source_scene=path, source_hash=key)
     for actor, (area, layer, key, name) in (BANK | SCENERY).items():

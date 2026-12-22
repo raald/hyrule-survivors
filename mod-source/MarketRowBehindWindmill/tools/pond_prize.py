@@ -18,6 +18,10 @@ TIERS = (('Small', 20), ('Medium', 30), ('Large', 40))
 BONUS = 10
 MINUTES = 1
 PAYOUT_RUPEES = 20
+RUPEES_HELD = 'PlayerStatus.CurrentRupee'
+WALLET = 'PouchContentMaxNum.Rupee'
+WALLET_LIMITS = (200, 500, 1000)
+MAX_RUPEES = max(WALLET_LIMITS)
 NO_RECORD = 99
 BEST = tuple(f'LakeHyliaHousing_PondBest{part}' for part in ('Minutes', 'Seconds', 'Milliseconds'))
 SAVED_BEST = tuple(zip(BEST, (NO_RECORD, 0, 0)))
@@ -67,6 +71,32 @@ def set_int(event, name, key, value, after):
 def compared(event, name, key, value, cases):
     return event.switch(name, 'GameDataActor', 'EventQueryIsGameDataInt', cases,
                         {'GameDataName': key, 'Index': -1, 'Value': value})
+
+
+def capped_reward(event, amount, grant, after):
+    """Keep the original payout for a full prize. Only fill the space left for a partial one."""
+    from evfl.util import make_index
+
+    if not 0 < amount <= MAX_RUPEES:
+        raise ValueError(f'Unexpected rupee prize: {amount}')
+    fill = event.action('FillWallet', 'GameDataActor', 'EventTriggerCopyGameDataInt',
+                        {'SrcGameDataName': WALLET, 'SrcGameDataIndex': -1,
+                         'DstGameDataName': RUPEES_HELD, 'DstGameDataIndex': -1}, after)
+    # Check the result as well for imported saves with nonstandard limits.
+    grant.data.nxt = make_index(event.switch('CheckPrizeBalance', 'GameDataActor', 'EventQueryCompareGameDataInt',
+                                            {0: fill, 1: after},
+                                            dict(GameDataA=WALLET, GameDataB=RUPEES_HELD, Operator=4)))
+    # For every stock tier, prevent even a momentary overflow before the HUD updates.
+    pay = grant
+    for limit in WALLET_LIMITS:
+        fits = fill if amount >= limit else compared(
+            event, f'PrizeFits{limit}', RUPEES_HELD, limit - amount, {0: grant, 1: grant, 2: fill})
+        pay = compared(event, f'WalletSize{limit}', WALLET, limit, {0: pay, 1: fits, 2: pay})
+    room = event.switch('WalletHasRoom', 'GameDataActor', 'EventQueryCompareGameDataInt',
+                        {0: pay, 1: after}, dict(GameDataA=RUPEES_HELD, GameDataB=WALLET, Operator=4))
+    # Never debit an already overfull save. Repair only its capacity.
+    repair = set_int(event, 'LimitWallet', WALLET, MAX_RUPEES, room)
+    return compared(event, 'CheckWalletLimit', WALLET, MAX_RUPEES, {0: room, 1: room, 2: repair})
 
 
 def flag_event(event, name, key, value, after):
@@ -190,6 +220,7 @@ def claim(event, cards):
     receive = event.action('ReceiveRedRupee', 'PouchSystemActor', 'EventTriggerAddOrRemovePouchContent', {
         'Actor': RED_RUPEE, 'Num': 1, 'IsEquipDIrect': False, 'IsSetMessageTargetActorName': True, 'IsGetEvent': True,
     }, red)
+    receive = capped_reward(event, PAYOUT_RUPEES, receive, red)
     opened = event.action('OpenRupeeDisplay', 'UISystemActor', 'EventOpenRupeeDisplay', {
         'IsWaitEnd': True, 'IsNeedMaxNum': False, 'IsWaitOpenAnim': True, 'IsWaitChoiceBtnIn': False,
     }, receive)
@@ -292,6 +323,18 @@ def compile_assets(romfs, destination):
         if node['Node Type'] != 'Element_Sequential':
             raise ValueError(f'Unexpected sequence root in {path}')
         node['Plugs']['Child'].insert(0, {'Node Index': start, 'Name': ''})
+        # Chests and loose rupee bundles read this same pouch capacity.
+        # Leave every valid wallet and the player's balance untouched.
+        wallet = WALLET.split('.')[1]
+        limit = add(current, queries=(group_index,), replace=group_index, GameDataName=wallet)['Node Index']
+        valid = add(less, queries=(limit,), replace=limit, S32Base=MAX_RUPEES + 1)
+        valid['Plugs']['Int'][0]['Node Index'] = limit
+        clamp = add(write, queries=(group_index,), replace=group_index,
+                    GameDataName=wallet, Value=MAX_RUPEES)['Node Index']
+        guard = branch(valid['Node Index'], end, clamp)
+        # Run after native save repair on load and before returning from an event.
+        children = node['Plugs']['Child']
+        children.insert(1 if path == SEQUENCES[0] else len(children), {'Node Index': guard, 'Name': ''})
         if path == SEQUENCES[1]:
             # Earlier saves recorded the dinner verdict but had no permanent
             # travel unlock. Carry that credit forward before any quest replay.
@@ -332,8 +375,10 @@ def add_sequences(output, resource, raw, assets, api):
     from carpenter_prototype import reserve
 
     stock = api.zstool.Byml(raw(flags.PATH)).root['Data']
-    if flags.name_hash(CAPACITY) not in {entry['Hash'] & 0xffffffff for entry in stock['Int']}:
-        raise ValueError('The stock bomb-capacity GameData field is missing')
+    fields = {entry['Hash'] & 0xffffffff for entry in stock['Int']}
+    for name in (CAPACITY, WALLET, RUPEES_HELD):
+        if flags.name_hash(name) not in fields:
+            raise ValueError(f'The stock GameData field {name} is missing')
     for path in SEQUENCES:
         output[path] = (assets / Path(path).name).read_bytes()
         reserve(output, resource, raw, path, path)

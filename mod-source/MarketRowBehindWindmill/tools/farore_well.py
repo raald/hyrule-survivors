@@ -21,6 +21,7 @@ import forest_temple_warp as forest
 import fortress_visit
 import kakariko_gate_greeting
 import light_temple_upgrades as nayru
+import palm_island
 import pedestal_quest as quest
 import shadow_ferry
 
@@ -33,7 +34,7 @@ BASEMENT_ANCHOR = 2493162543086088626
 CHEST, REWARD, _ = quest.chest_parts('Well')
 MODEL = 'Item_FaroreWind'
 DEKU_FENCE = f'{talk.PREFIX}DekuDoorFence'
-MESSAGES = quest.reward_messages() | fire.MESSAGES | bridges.MESSAGES | nayru.reward_messages()
+MESSAGES = quest.reward_messages() | fire.MESSAGES | bridges.MESSAGES | nayru.reward_messages() | palm_island.deed_labels('en')
 AGE_NEUTRAL_SCENES = (forest.DESTINATION, *(spell[0] for spell in quest.SPELLS.values()), quest.GERUDO)
 
 
@@ -239,6 +240,8 @@ def add_events(maps, resource, api, speaker_pages, event_donors, *, additional_f
             register_event_dependencies(name, row, rows[donor], path)
             if path != talk.SETTINGS:
                 kings.register_event_dependencies(name, row, rows[donor])
+                if name == talk.event_name(palm_island.SELLER):
+                    row['SubFlowList'] = ['Dm_SY_Get']
             if name in rows:
                 raise ValueError(f'Event already exists in {path}: {name}')
             rows[name] = row
@@ -306,6 +309,8 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         before = {name: len(files.get(name, b'')) for name in changed}
         language = Path(path).name.split('.')[0][-2:]
         for name, labels in additions.items():
+            if name == dialogue.POUCH_MESSAGES:
+                labels = labels | palm_island.deed_labels(language)
             if name == community_hall.LOCATION_MESSAGES:
                 titles = light_temple.LOCATION_TITLES
                 labels = labels | {light_temple.LOCATION: titles.get(language, titles['en']),
@@ -313,6 +318,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
                                    flooded_wasteland.LEGACY_AREA: flooded_wasteland.DESTINATIONS.get(
                                        language, flooded_wasteland.DESTINATIONS['en'])[1],
                                    flooded_wasteland.LEGACY_NOWHERE: flooded_wasteland.nowhere_title(language),
+                                   palm_island.AREA: palm_island.title(language),
                                    **inside_hyrule_castle.kings.map_labels(language)}
             files[name] = dialogue.append_message_labels(files[name], labels)
         files[dialogue.POUCH_MESSAGES] = pond_prize.update_bag_captions(files[dialogue.POUCH_MESSAGES], dialogue)
@@ -816,6 +822,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
     reward_models[bridges.KEY] = (bridges.KEY, 'Item_Dungeon_SmallKey')
     reward_models['F'] = (bridges.PLAN, prototype.REWARD_MODEL)
     reward_models['E'] = (fire.REWARD, prototype.REWARD_MODEL)
+    reward_models[palm_island.DEED] = (palm_island.DEED, prototype.REWARD_MODEL)
     reward_models.update({reward: (reward, nayru.MODEL) for _, reward, _ in nayru.CHESTS.values()})
     reward, registry = prototype.add_chest_rewards(tables, resource, raw, api, reward_models=reward_models,
                                                   pouch_registry=k_maps[prototype.POUCH_ACTOR_INFO])
@@ -924,7 +931,8 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                                            *kings.plan.DEFEAT_ACTORS),
                           location_aliases=community_hall.location_labels(),
                           locations=(hall_area, mansion_garden.LEGACY_AREA, light_temple.LOCATION,
-                                     inside_hyrule_castle.LEGACY_AREA, flooded_wasteland.LEGACY_AREA, flooded_wasteland.LEGACY_NOWHERE),
+                                     inside_hyrule_castle.LEGACY_AREA, flooded_wasteland.LEGACY_AREA,
+                                     flooded_wasteland.LEGACY_NOWHERE, palm_island.AREA),
                           independent_flags=(flags.HALL_CLOCK_SHIFTED, *light_temple.SAVED_FLAGS,
                                              *mansion_garden.sages.FLAGS, light_temple.combat.PHANTOM.flag,
                                              *light_temple.realm.LEGACY_FLAGS, *light_temple.PROGRESS_FLAGS,
@@ -982,7 +990,18 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                              (mansion_garden.zelda.outfit_state.TRY_ZELDA, shadow_ferry.DEPARTURE_FLAG),
                              (mansion_garden.zelda.outfit_state.PLAY_ZELDA, None), (mansion_garden.sages.UNCOVERED, None),
                              (mansion_garden.zelda.outfit_state.COMPANIONS, None), (heroes_call.TRAVEL_HINT_PENDING, None),
-                             (flooded_wasteland.sea_crossings.CARPETS_OPEN, None)))
+                             (flooded_wasteland.sea_crossings.CARPETS_OPEN, None),
+                             (palm_island.OWNED, None), (palm_island.VISITED, None),
+                             (palm_island.island_crest.COMPLETE, None),
+                             (palm_island.island_boat.RENTED, shadow_ferry.DEPARTURE_FLAG),
+                             (palm_island.island_boat.RIDING, shadow_ferry.DEPARTURE_FLAG),
+                             (palm_island.island_boat.LAUNCHED, shadow_ferry.DEPARTURE_FLAG),
+                             (palm_island.island_boat.LENT, None),
+                             (palm_island.island_crest.ON_WATER, shadow_ferry.DEPARTURE_FLAG),
+                             (palm_island.island_crest.ON_SAND, shadow_ferry.DEPARTURE_FLAG),
+                             (palm_island.island_boat.THROTTLE, shadow_ferry.DEPARTURE_FLAG),
+                             (palm_island.island_boat.ON_MOORING, shadow_ferry.DEPARTURE_FLAG),
+                             (palm_island.island_boat.ON_SKIFF, shadow_ferry.DEPARTURE_FLAG)))
     files.update({FLOW: (talk.ASSETS / flow.ASSET).read_bytes(), flags.PATH: game_data,
                   construction.ON_LOAD: (talk.ASSETS / flow.ARRIVAL_SEQUENCE).read_bytes(),
                   prototype.POUCH_ACTOR_INFO: registry})

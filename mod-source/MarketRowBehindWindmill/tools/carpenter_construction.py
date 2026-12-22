@@ -66,7 +66,7 @@ def light_sets(site, stock_path, combined, project_for, resource, raw, api, *, o
 
 
 def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=None, no_autosave=(),
-                  reset_flags=(), map_flags=(), clear_on_entry=None, course_active=None):
+                  reset_flags=(), map_flags=(), clear_on_entry=None, course_active=None, copy_on_entry=()):
     """Select project lighting and initialize the private dungeon arrivals."""
     import ainb
 
@@ -121,6 +121,9 @@ def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=No
 
     for flag in reset_flags:
         before_presence['Plugs']['Child'].insert(0, {'Node Index': write_flag(flag, False), 'Name': ''})
+    for saved, transient in copy_on_entry:
+        restore = by_flag(saved, write_flag(transient, True), write_flag(transient, False))
+        before_presence['Plugs']['Child'].insert(0, {'Node Index': restore, 'Name': ''})
 
     def by_string(source, routes, otherwise):
         node = clone(34)
@@ -244,12 +247,13 @@ def work(path):
 
 
 def compile_asset(romfs, destination, *, asset_name=Path(ON_LOAD).name, arrival_rooms=(), drain_repair=False,
-                  hall_light=None, no_autosave=(), reset_flags=(), map_flags=(), clear_on_entry=None, course_active=None):
+                  hall_light=None, no_autosave=(), reset_flags=(), map_flags=(), clear_on_entry=None, course_active=None,
+                  copy_on_entry=()):
     import ainb
 
     graph = on_load_graph((romfs / ON_LOAD).read_bytes(), arrival_rooms=arrival_rooms, drain_repair=drain_repair,
                           hall_light=hall_light, no_autosave=no_autosave, reset_flags=reset_flags, map_flags=map_flags,
-                          clear_on_entry=clear_on_entry, course_active=course_active)
+                          clear_on_entry=clear_on_entry, course_active=course_active, copy_on_entry=copy_on_entry)
     # AINB 0x408 reserves a 0x38-byte blackboard header even when empty.
     # An explicit empty F32 group makes the writer emit that full header.
     serializable = dict(graph, Blackboard=graph['Blackboard'] or {'F32': []})

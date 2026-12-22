@@ -240,6 +240,7 @@ def rewards(event, refilled, full, result):
         fill = needs_refill(event, f'FillSupply{index}', supply, refill, fill)
     full_save = event.action('SaveRupees', 'GameSystemActor', 'EventTriggerRequestAutoSave', {}, full)
     any_missing = event.action('PayRupees', 'PouchSystemActor', 'EventTriggerIncreaseRupee', {'Value': 5}, full_save)
+    any_missing = prize.capped_reward(event, 5, any_missing, full_save)
     for index, supply in reversed(tuple(enumerate(SUPPLIES))):
         any_missing = needs_refill(event, f'CheckSupply{index}', supply, fill, any_missing)
     minutes, seconds, _ = round_flow.TIMER_RESULTS

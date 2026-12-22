@@ -177,4 +177,10 @@ def rental_jump(raw, common, height):
     select['Plugs']['Child'] = [{'Name': 'True', 'Node Index': boosted['Node Index']},
                                 {'Name': 'False', 'Node Index': native['Node Index']}]
     launch['Node Index'] = select['Node Index']
+    # The native jump starts here on every control layout. Drop the
+    # skiff's moving walls and propulsion exactly as Stop here does.
+    from island_boat import RIDING
+    stop = graph.select(graph.read(RIDING), graph.write(RIDING, False),
+                        graph.native('DropItem.root', 'OneshotDoNothing'))
+    root['Plugs']['Child'].append({'Name': '', 'Node Index': stop['Node Index']})
     return graph.binary()

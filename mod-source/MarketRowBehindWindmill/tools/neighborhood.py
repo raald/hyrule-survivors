@@ -6,6 +6,7 @@ import carpenter_construction as construction
 import carpenter_flags as flags
 import farore_well
 import housing_residents
+import island_flowers
 import pedestal_quest
 
 VILLAGE = ('KakarikoVillage_Child', 'Dynamic')
@@ -33,6 +34,7 @@ DONORS = {
     'EntranceWood': (VILLAGE, 'Land_Kakariko_Stairs_A_04', 8929810509648637817, True),
     'FernPot': (FOREST, 'Land_Kokiri_LampPlantPot_A_01', 17228823946060107877, True),
     'SeedlingPot': (FOREST, 'Land_Kokiri_LampPlantPot_A_02', 17225779437036668126, True),
+    'YellowRose': (('DeathMountainCrater_Adult', 'Dynamic'), island_flowers.SOURCE, island_flowers.PLACEMENT, False),
     'Wisteria': (CASTLE, 'Land_HrlCastle_Plant_L_02', 5043278323516224553, False),
     'FiddleheadFern': (FOREST_ADULT, 'Land_Kokiri_Plant_G_01', 4826126339495299992, False),
     'LeafRosette': (RANCH_STATIC, 'Obj_Plant_Grass_A_01', 11168192012016841724, False),
@@ -55,6 +57,7 @@ DONORS = {
     'CookingPot': (VILLAGE, 'Obj_Kakariko_CookingPot_A_02', 8517827374032015030, False),
 }
 REUSE = {
+    'YellowRose': island_flowers.YELLOW,
     'StonePaving': 'LakeHyliaHousing_PondTerraceStone',
     'FernPot': 'LakeHyliaHousing_LabKokiriPot',
     'SeedlingPot': 'LakeHyliaHousing_LabKokiriSmallPot',

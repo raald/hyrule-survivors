@@ -11,6 +11,7 @@ SEAL = 'TriforceReadyLight'
 DEPTH = 1.8
 VISITS = ('Default', 'A', 'B', 'C', 'D')
 MODULES = {visit: f'Logic/{bedroom.TAG}BedLight{visit}.logic.module.ainb' for visit in VISITS}
+TENT_MODULE = 'Logic/MirageSea_ShelterBedLight.logic.module.ainb'
 REVEAL = bedroom.TAG + 'BedLightReveal'
 SHOWN = {visit: REVEAL + visit + 'Seen' for visit in VISITS[1:]}
 PRESENTING = REVEAL + 'Presenting'
@@ -143,10 +144,30 @@ def compile_assets(romfs, destination):
             ready, hidden = logic.gate(visible, played)
         logic.controller(BINDING, ready, hidden, respawn=visit != 'Default')
         logic.write(destination / Path(path).name)
+    compile_tent(romfs, destination)
+
+
+def compile_tent(romfs, destination):
+    import heroes_call
+    import kings_second_helping as q
+    from light_temple_finale import MapLogic
+
+    logic = MapLogic(romfs, TENT_MODULE)
+    # The fountain prologue opens the journal before the first castle
+    # visit. Older castle saves can still have STARTED without BEGUN.
+    opened, _ = logic.gate(logic.flag(q.plan.BEGUN), logic.flag(q.STARTED), either=True)
+    _, allowed = logic.gate(*(logic.flag(key) for key in (
+        q.DONE, q.travel.ERA, q.outfit.PLAY_ZELDA, q.outfit.SWAPPING, heroes_call.RESCUING)), either=True)
+    visible = logic.gate(opened, allowed, logic.flag(q.outfit.ACTIVE))
+    logic.controller(BINDING, *visible, respawn=True)
+    logic.write(destination / Path(TENT_MODULE).name)
 
 
 def at_mattress(scene, plan, used, srts, api, *, binding=BINDING):
-    box = plan['bed']['bounds']
+    return place_glow(scene, plan['bed']['bounds'], used, srts, api, binding=binding)
+
+
+def place_glow(scene, box, used, srts, api, *, binding=BINDING):
     lo, hi = box['min'], box['max']
     at = [(lo[0] + hi[0]) / 2., hi[1] - DEPTH, (lo[2] + hi[2]) / 2.]
     glow = place_magic(scene, bedroom.TAG, binding, at, [0.] * 3, used, srts, api)

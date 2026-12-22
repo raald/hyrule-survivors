@@ -255,8 +255,8 @@ SHELF_POT = 'LakeHyliaHousing_LabKokiriSmallPot'
 
 
 def dress_angled_wall_shelves(static, source_dynamic, models, used, srts, api, floor):
-    """Seat the lake terrace's small vase and wisteria on the native brackets."""
-    from adult_changes import VASE_WISTERIA
+    """Seat the lake terrace's small vase and white rose on the native brackets."""
+    import island_flowers
     from lake_details import place
 
     source = {a['Hash']: a for a in source_dynamic['Actors']}
@@ -283,8 +283,8 @@ def dress_angled_wall_shelves(static, source_dynamic, models, used, srts, api, f
             seat = api.local_offset(anchor['Translate'], [0., yaw, 0.], [0., .004, -.49])
             angle = yaw + math.pi + turn
             pot = fitted(SHELF_POT, f'{side}/{label}/Pot', seat[::2], seat[1], [0., angle, 0.], .82)
-            flower = fitted(VASE_WISTERIA, f'{side}/{label}/Flower', seat[::2], pot['bounds']['max'][1] - .07,
-                            [math.pi, angle, 0.], .47)
+            flower = fitted(island_flowers.WHITE, f'{side}/{label}/Flower', seat[::2], pot['bounds']['max'][1] - .025,
+                            [0., angle, 0.], .82)
             shelves[side].append(dict(source_hash=h, seat=seat, pot=pot, flower=flower))
         a, b = (item['seat'] for item in shelves[side])
         midpoint = [(a[i] + b[i]) / 2 for i in (0, 2)]

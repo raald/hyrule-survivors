@@ -715,7 +715,7 @@
         "items": {
           "OuterRail": {"prop": "Fence", "at": [-6.12, -0.11, 77.72], "scale": [0.88, 0.86, 1.0]},
           "ShedVase": {"prop": "FernPot", "at": [-6.8, 0.0, 74.4], "scale": 0.87},
-          "ShedFlower": {"prop": "Wisteria", "at": [-6.82, 0.389, 74.39], "scale": 0.60, "pitch": 180, "yaw": 29}
+          "ShedFlower": {"prop": "YellowRose", "at": [-6.82, 0.389, 74.39], "scale": 0.84, "yaw": 29}
         }
       },
       "BridgeTurn": {
@@ -809,7 +809,7 @@
           "Flowers": {"prop": "Wisteria", "at": [10.4, 0.53, 42.04], "scale": 0.76, "pitch": 180, "yaw": -14},
           "RailingTorch": {"prop": "Torch", "at": [9.98, -0.03, 45.12], "scale": 0.76, "yaw": 37},
           "RailingPlanter": {"prop": "FernPot", "at": [9.97, -0.014, 43.75], "scale": 1.07, "yaw": -15},
-          "RailingFlowers": {"prop": "Wisteria", "at": [9.97, 0.464, 43.78], "scale": 0.67, "pitch": 180},
+          "RailingFlowers": {"prop": "YellowRose", "at": [9.97, 0.464, 43.78], "scale": 1.04},
           "DeliveryLuggage": {"prop": "Luggage", "at": [15.82, -0.018, 34.0], "scale": 0.71, "yaw": 9},
           "DeliveryStool": {"prop": "Stool", "at": [15.39, -0.015, 36.02], "yaw": -23},
           "LargeFlowerpot": {"prop": "FernPot", "at": [11.25, -0.017, 38.26], "scale": 1.18},
@@ -821,7 +821,7 @@
           "MiddleDoorCloth": {"prop": "WideBanner", "at": [17.89, 3.45, 49.31], "yaw": -90, "scale": [0.83, 0.87, 0.8]},
           "MiddleDoorLamp": {"prop": "WallLamp", "at": [17.66, 2.17, 51.10], "yaw": 180, "scale": 0.86},
           "ShopFern": {"prop": "FernPot", "at": [16.71, 0.004, 51.82], "scale": 1.23},
-          "ShopFlowers": {"prop": "Wisteria", "at": [16.69, 0.555, 51.83], "scale": 0.73, "pitch": 180, "yaw": 19},
+          "ShopFlowers": {"prop": "YellowRose", "at": [16.69, 0.555, 51.83], "scale": 1.16, "yaw": 19},
           "ShopSeedlings": {"prop": "SeedlingPot", "at": [16.32, -0.013, 52.55], "scale": 0.97},
           "ShopBarrel": {"prop": "Barrel", "at": [16.99, -0.012, 53.04], "scale": 0.75, "yaw": 19}
         }

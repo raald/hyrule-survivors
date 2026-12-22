@@ -293,7 +293,7 @@ def messages(language):
     # The first opening's one answer occupies label 1 in the Kakariko flow.
     pages[KAKARIKO_BED] = dict(opening, ChildCozy='Looks cozy.', Cozy='Looks cozy.\nLet Sheik handle this mission.',
                                RematchLink='Zelda is waiting outside the tent.\nSpeak to her when you’re ready.',
-                               RematchSheik='Your work at the castle is done.\nTalk to Link outside the tent to\ncontinue the mission.',
+                               RematchSheik='Your work at the castle is done.\nShare the plan with Link outside\nthe tent.',
                                Resume='Which day should Zelda return to?',
                                Locked=plan.BED_HINT, Trials=plan.BED_TRIALS, TalkToImpa=plan.BED_RETURN, **{
         '0002': 'Stay in Mirage Sea.', **destinations,

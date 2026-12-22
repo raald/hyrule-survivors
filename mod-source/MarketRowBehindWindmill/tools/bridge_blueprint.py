@@ -3,6 +3,7 @@ import math
 from pathlib import Path
 
 import carpenter_flags as flags
+import character_dialogue as dialogue
 import character_talk as talk
 
 KEY = 'MirageSea_LakesideKey'
@@ -17,7 +18,8 @@ MESSAGES = {f'{reward}_{label}': value for reward, name, caption in (
     (PLAN, 'Blueprint F', 'Show this to the carpenter at Lake Hylia.'),
 ) for label, value in {'Name': name, 'Caption': caption, 'GetMessage': f'You found {name}!',
                        'GetCaption': caption}.items()}
-MESSAGES[KEY + '_GetCaption'] = 'It just says: Lakeside chest.'
+MESSAGES[KEY + '_GetMessage'] = b'You found a ' + dialogue.colored_text('small key', 3) + b'!'
+MESSAGES[KEY + '_GetCaption'] = "It's tag says: Lakeside Chest."
 
 
 def records():
@@ -29,16 +31,16 @@ def records():
 def place_chest(instance, transform, scene, ids, maps, tables, resource, raw, api):
     import carpenter_prototype as camp
     import fire_blueprint as fire
+    import waystone_travel as travel
     from pedestal_quest import presence
 
     _, reward, flag = next(item for item in REWARDS if item[0] == instance)
     locked = instance == PLAN_CHEST
-    gate = presence(flags.GERUDO_PASS) if locked else None
+    # The key and its gold plate only exist at the adult shelter.
+    gate = presence(flags.GERUDO_PASS) if locked else presence(travel.ERA, negated=True)
     models = {row['__RowId']: row for row in tables[api.fmt.ACTORINFO]}
     actor, group, report = camp.place_chest(instance, reward, transform, scene, models[camp.CHEST],
                                            gate, *ids, api)
-    if gate is None:
-        del actor['Presence']
     camp.add_chest_tile(scene, actor, report, models, *ids, api)
     scene.setdefault('AiGroups', []).append(group)
     scene['AiGroups'].sort(key=lambda g: g['Hash'])

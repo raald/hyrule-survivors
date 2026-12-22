@@ -1,5 +1,12 @@
 """Translations for the temple, garden, and hall. Columns are DE, ES, IT, FR."""
 
+PLAN_QUESTION = (
+    'Soll ich dir von meinem Plan erzählen?',
+    '¿Quieres que te cuente mi plan?',
+    'Vuoi che ti parli del mio piano?',
+    'Veux-tu que je te parle de mon plan ?',
+)
+
 # A None entry retains the translation already supplied by the scene builder.
 TRANSLATIONS = {
     'EventFlowMsg/LakeHyliaHousing_SightseeingCuccoSign.msbt': {
@@ -120,10 +127,10 @@ TRANSLATIONS = {
     },
     'ActorMsg/PouchContent.msbt': {
         'MirageSea_LakesideKey_GetCaption': (
-            'Darauf steht nur: Truhe am See.',
-            'Solo dice: Cofre del lago.',
-            'C’è scritto solo: Scrigno sul lago.',
-            'Il est juste écrit : Coffre du lac.',
+            'Auf dem Anhänger steht: Truhe am See.',
+            'La etiqueta dice: Cofre del lago.',
+            'Sulla targhetta c’è scritto: Scrigno sul lago.',
+            'Sur l’étiquette, on lit : Coffre du lac.',
         ),
         'LakeHyliaHousing_BlueprintF_GetCaption': (
             'Zeig ihn dem Zimmermann am Hylia-See.',
@@ -150,10 +157,10 @@ TRANSLATIONS = {
             'Montre-le au charpentier du lac Hylia.',
         ),
         'MirageSea_LakesideKey_GetMessage': (
-            'Du hast einen kleinen Schlüssel gefunden!',
-            '¡Has encontrado una llave pequeña!',
-            'Hai trovato una piccola chiave!',
-            'Tu as trouvé une petite clé !',
+            'Du hast einen <c3>kleinen Schlüssel</c> gefunden!',
+            '¡Has encontrado una <c3>llave pequeña</c>!',
+            'Hai trovato una <c3>piccola chiave</c>!',
+            'Tu as trouvé une <c3>petite clé</c> !',
         ),
         'MirageSea_LakesideKey_Caption': (
             'Truhe am See',
@@ -1029,7 +1036,17 @@ TRANSLATIONS = {
             'La forêt recommence à peine à chanter, Link. Aide-nous à préserver son chant.',
         ),
     },
+    'EventFlowMsg/MarketRowWindmill_PostgameLink.msbt': {
+        'Mission': PLAN_QUESTION,
+    },
     'EventFlowMsg/MarketRowWindmill_ZeldaGuide.msbt': {
+        'Continue': PLAN_QUESTION,
+        '0005': (
+            'Ja, weiter.',
+            'Sí, adelante.',
+            'Sì, continua.',
+            'Oui, continuons.',
+        ),
         'Prepare': (
             'Ich kann dich in jenen Moment im Tempel des Lichts zurückversetzen. Sei bereit, sofort zu kämpfen.',
             'Puedo devolverte a ese instante en el Templo de la Luz. Prepárate para luchar en cuanto llegues.',
@@ -1197,10 +1214,10 @@ TRANSLATIONS = {
             'Suis le plan\nde la princesse.',
         ),
         'SecondChance': (
-            'Am Zelt spricht Link mit Zelda. Sprich als Shiek mit Link und wähle „Mission fortsetzen.“ Sei kampfbereit.',
-            'En la tienda, habla con Zelda como Link o con Link como Sheik y elige «Seguir con la misión». Prepárate para luchar.',
-            'Alla tenda, parla con Zelda come Link o con Link come Sheik e scegli «Continua la missione». Preparati a lottare.',
-            'À la tente, Link parle à Zelda. Avec Sheik, parle à Link et choisis « Continuer la mission ». Prépare-toi à te battre.',
+            'Am Zelt spricht Link mit Zelda. Sprich als Shiek mit Link und wähle „Den Plan verraten.“ Sei kampfbereit.',
+            'En la tienda, habla con Zelda como Link o con Link como Sheik y elige «Contar el plan». Prepárate para luchar.',
+            'Alla tenda, parla con Zelda come Link o con Link come Sheik e scegli «Spiega il piano». Preparati a lottare.',
+            'À la tente, Link parle à Zelda. Avec Sheik, parle à Link et choisis « Expliquer le plan ». Prépare-toi à te battre.',
         ),
         'SecondChance_NextAction': (
             'Vereine Link und Zelda\nam Meer der Trugbilder.',

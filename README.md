@@ -1,4 +1,4 @@
-# Hyrule Survivors 4.2.0 installers
+# Hyrule Survivors 4.3.0 installers
 
 See [Hyrule Survivors on GameBanana](https://gamebanana.com/mods/743269) for
 the mod and release downloads.

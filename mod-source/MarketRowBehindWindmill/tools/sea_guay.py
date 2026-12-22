@@ -15,6 +15,7 @@ FIELD_HASH = 3360655752014642337
 SHAPE = 'Enemy_Guay_Cct_Standing'
 MODEL = 'MirageSea_WhiteGuay'
 ACTORS = (MODEL, MODEL + 'Shore', MODEL + 'Wreck')
+ISLAND_ACTORS = tuple('PalmIsland_WhiteGuay' + coast for coast in ('Pier', 'West', 'East'))
 NATIVE = f'Model/{SOURCE}.{SOURCE}.bfres.zs'
 FEATHERS = f'Model/{SOURCE}.{MODEL}.bfres.zs'
 ALBEDO = 'Mt_Body_White_Guay_Alb'
@@ -98,14 +99,14 @@ def patrol(actor):
 def compile_assets(destination):
     from ainb import AINB
     import sea_shark
-    for actor in (*ACTORS, sea_shark.NAME, sea_shark.CAP):
+    for actor in (*ACTORS, *ISLAND_ACTORS, sea_shark.NAME, sea_shark.CAP):
         graph = patrol(actor)
         binary = AINB.from_dict(graph).to_binary()
         assert len(AINB.from_binary(binary).nodes) == len(graph['Nodes'])
         (destination / f'{actor}.root.ainb').write_bytes(binary)
 
 
-def add(routes, static, dynamic, maps, tables, resource, raw, scene_path, api):
+def add(routes, static, dynamic, maps, tables, resource, raw, scene_path, api, *, actors=ACTORS):
     from farore_well import identity
     from lake_details import place
     from waystone_travel import ADULT
@@ -114,10 +115,11 @@ def add(routes, static, dynamic, maps, tables, resource, raw, scene_path, api):
     donor, = (a for a in api.byml.loads(raw(scene))['Actors'] if a['Hash'] == FIELD_HASH)
     if donor['Gyaml'] != SOURCE + '_Fixed':
         raise ValueError('Unexpected field Guay')
-    plumage(maps, resource, raw)
+    if FEATHERS not in maps:
+        plumage(maps, resource, raw)
     ids = identity((static, dynamic))
     result = []
-    for actor, route in zip(ACTORS, routes, strict=True):
+    for actor, route in zip(actors, routes, strict=True):
         x, y, z = route['center']
         radius, speed = route['radius_m'], route['speed_mps']
         binary = compiled_patrol(actor, route['center'], radius, speed)
@@ -181,11 +183,8 @@ def compiled_patrol(name, center, radius, speed, *, trailing=0.):
                                        patrol(name), values, SLOTS)
 
 
-def drive_patrol(name, binary, assets, files, actor, maps, resource, raw, api):
-    path, = assets
-    keys = api.paths(name)
-    components = actor['Components']
-    animal_pack = api.zstool.Sarc(raw('Pack/Actor/Animal_Shark.pack.zs'))
+def keep_active(name, files, components, raw, api):
+    """Keep long-distance movers simulating after they leave their starting area."""
     # Hyrule Field's individual birds keep ticking even at a distance.
     # Their private LOD policy is independent of the enemy flock manager.
     single = api.zstool.Sarc(raw('Pack/Actor/EnvironmentalAnimal_Bird_Single.pack.zs'))
@@ -198,6 +197,15 @@ def drive_patrol(name, binary, assets, files, actor, maps, resource, raw, api):
                EnableDrawSkip=lod['EnableCalcSkip'], ActorRadiusScale=4.)
     files[private] = api.byml.dumps(lod)
     components['LODRef'] = '?' + private
+    return private
+
+
+def drive_patrol(name, binary, assets, files, actor, maps, resource, raw, api):
+    path, = assets
+    keys = api.paths(name)
+    components = actor['Components']
+    animal_pack = api.zstool.Sarc(raw('Pack/Actor/Animal_Shark.pack.zs'))
+    keep_active(name, files, components, raw, api)
     fairy_waystone.bind_root(name, files, components, resource, api, binary=binary)
 
     controller = api.byml.loads(files[keys['controller']])

@@ -150,7 +150,7 @@ def build_child_biggoron(raw, tables, resources, api):
 
 
 def patch_biggoron_reward(stock):
-    """Sheik can keep her equipped stand-in just as Link can keep the Master Sword."""
+    """The reward must not wait on a private blade while its event suspends swaps."""
     import io
     from evfl import EventFlow
     from evfl.event import SwitchEvent
@@ -169,9 +169,12 @@ def patch_biggoron_reward(stock):
         raise ValueError('Unexpected Biggoron reward equipment check')
     # A match (case zero) returns from this subflow. Keep the two original
     # equipment checks and the one-frame retry unchanged for everyone else.
-    check.main_event = make_index(travel.EventGraph(chart).switch(
-        'HousingSheikKeepsDagger', 'Player_Event', query, {1: master},
-        {'ArmorName': ACTOR, 'WeaponSlot': SWORD_SLOT}))
+    event = travel.EventGraph(chart)
+    gate = master
+    for blade in (ACTOR, *ZELDA_BLADES.values()):
+        gate = event.switch('Keep' + blade, 'Player_Event', query, {1: gate},
+                            {'ArmorName': blade, 'WeaponSlot': SWORD_SLOT})
+    check.main_event = make_index(gate)
     result = io.BytesIO()
     if not flow.write(result):
         raise ValueError('Could not write the Biggoron reward equipment check')
@@ -279,7 +282,7 @@ def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
     fit_big = graph.select(actor_is(graph, sword, BIGGORON), create_big, remove, hold=True)
     keep_big = graph.select(actor_is(graph, sword, CHILD_BIGGORON), idle, fit_big, hold=True)
     young_link = graph.select_text(selected, [(BIGGORON, keep_big)], remove)
-    ordinary_cases, dream_cases = [(BIGGORON, keep_big)], []
+    ordinary_cases, dream_cases = [], []
     for stock, name in ZELDA_BLADES.items():
         dream = DREAM_BLADES[stock]
         fit = graph.select(actor_is(graph, sword, dream), equip(name),
@@ -291,7 +294,7 @@ def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
     # Give a borrowed move-set even if the player entered without a sword.
     fallback = DREAM_BLADES[travel.KOKIRI_SWORD]
     loan = graph.select(actor_is(graph, sword, fallback), idle, equip(fallback), hold=True)
-    ordinary = graph.select_text(selected, ordinary_cases, remove)
+    ordinary = graph.select_text(selected, [(BIGGORON, keep_big), *ordinary_cases], remove)
     dream_gear = graph.select_text(selected, dream_cases, loan)
     current_banc = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
                                 GameDataFullName=CURRENT_BANC)
@@ -299,18 +302,15 @@ def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
                     [(dreams.AREAS[name], dream_gear) for name in dreams.COMBAT_ROSTERS], ordinary)
     mode = graph.select(graph.read(dreams.COMBAT_ACTIVE), combat_night, ordinary, hold=True)
     if_zelda = graph.select(zelda_head, mode, young_link, hold=True)
-    # Give the adult caster the same silent light blade, including when
-    # Link brought a two-handed weapon. Leave the saved selection intact.
-    duel_blade = ZELDA_BLADES[travel.MASTER_SWORD]
-    duel = graph.select(actor_is(graph, sword, duel_blade), idle, equip(duel_blade), hold=True)
+    # Both private blades use Master Sword damage. The adult keeps the
+    # retail two-handed sword, never the child's animation adapter.
+    duel = graph.select_text(selected, ordinary_cases, remove)
     adult = graph.select(duel_worn, duel, if_sheik, hold=True)
     child = graph.select(graph.native(PLAYER, 'QueryIsPlayerChild'), if_zelda, adult, hold=True)
-    # Do not replace gear while a cutscene owns the player.
-    event = graph.native('Area.root', 'QueryIsPlayingMainEvent')
-    return graph.select(event, idle, child, hold=True)
+    return child, remove
 
 
-def outfit_visibility(graph, player_pack, outfits, zelda_worn, main_event):
+def outfit_visibility(graph, player_pack, outfits, zelda_worn, duel_worn):
     """Track visibility by slot, since native equipment can replace the hidden actor."""
     idle = graph.dummy()
     hidden = graph.read(HIDDEN)
@@ -333,7 +333,8 @@ def outfit_visibility(graph, player_pack, outfits, zelda_worn, main_event):
     outfit = graph.select(zelda_worn, swords_only, restore, hold=True)
     as_child = graph.select(graph.native(PLAYER, 'QueryIsPlayerChild'), outfit, restore, hold=True)
     in_child_era = graph.select(graph.read(travel.ERA), as_child, adult, hold=True)
-    return graph.select(main_event, idle, in_child_era, hold=True)
+    # The per-frame observer owns all six slots while adult Zelda is worn.
+    return graph.select(duel_worn, idle, in_child_era, hold=True)
 
 
 def build_sheath(sheath, raw, common, resources, api):

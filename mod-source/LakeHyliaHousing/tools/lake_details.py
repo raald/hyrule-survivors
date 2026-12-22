@@ -246,6 +246,19 @@ def scene_lighting(config, houses, walk, terrace, dressing, raw, resource, api):
     return output, report
 
 
+def shed_transform(bounds, profile, low_edge, high_edge, heading, span, width, vertical_scale, riser, api):
+    """Fit the solid roof between two walking edges, including any entry step."""
+    native_rise = (profile['front'][1] - profile['back'][1]) * vertical_scale
+    roof_rise = high_edge[1] - low_edge[1] - riser
+    pitch = math.atan2(roof_rise, span) - math.asin(native_rise / math.hypot(span, roof_rise))
+    tread = {'x_span': [0., span], 'z_span': [-width / 2, width / 2],
+             'pitch_degrees': math.degrees(pitch), 'vertical_scale': vertical_scale,
+             'start_y': low_edge[1] - 1e-8, 'top_y': high_edge[1]}
+    (local_pos, local_rot, scale), fit = api.scene_experiments.roof_transform(bounds, profile, tread)
+    position = api.local_offset([low_edge[0], 0., low_edge[2]], [0., heading - math.pi / 2, 0.], local_pos)
+    return position, [local_rot[0], heading, 0.], scale, fit
+
+
 def shed_walk(config, radii, pond, scene, anchors, tables, resource, raw, api, used):
     name, source = 'LakeHyliaHousing_ShoreShed', config['source_actor']
     output, bounds, meshes = make_runtime_actor(name, source, source + '__Physical',
@@ -268,8 +281,6 @@ def shed_walk(config, radii, pond, scene, anchors, tables, resource, raw, api, u
     start = [end[0] - run * dx, water_y - config['water_entry_depth_m'], end[2] - run * dz]
     approach_span = (run - landing_run) / 2
     heights = [start[1], config['first_join_y'], end[1] - config['riser_m'], end[1]]
-    yaw = heading - math.pi / 2
-    native_rise = (profile['front'][1] - profile['back'][1]) * config['vertical_scale']
     placements = []
     for i, (low_y, high_y) in enumerate(zip(heights, heights[1:])):
         is_landing = i == 2
@@ -278,14 +289,8 @@ def shed_walk(config, radii, pond, scene, anchors, tables, resource, raw, api, u
         low_edge = [start[0] + distance * dx, low_y, start[2] + distance * dz]
         high_edge = [start[0] + (distance + span) * dx, high_y, start[2] + (distance + span) * dz]
         riser = config['riser_m'] if i else 0.
-        roof_rise = high_y - low_y - riser
-        pitch = math.atan2(roof_rise, span) - math.asin(native_rise / math.hypot(span, roof_rise))
-        tread = {'x_span': [0., span], 'z_span': [-width / 2, width / 2],
-                 'pitch_degrees': math.degrees(pitch), 'vertical_scale': config['vertical_scale'],
-                 'start_y': low_edge[1] - 1e-8, 'top_y': high_edge[1]}
-        (local_pos, local_rot, scale), fit = api.scene_experiments.roof_transform(bounds, profile, tread)
-        position = api.local_offset([low_edge[0], 0., low_edge[2]], [0., yaw, 0.], local_pos)
-        rotation = [local_rot[0], heading, 0.]
+        position, rotation, scale, fit = shed_transform(bounds, profile, low_edge, high_edge, heading,
+                                                       span, width, config['vertical_scale'], riser, api)
         label = name + f'_{i}'
         h = api.windmill_elevator.fresh_id(label, used)
         scene['Actors'].append({'Gyaml': name, 'Hash': h, 'Bakeable': False, 'Phive': {'Placement': {'ID': h}},

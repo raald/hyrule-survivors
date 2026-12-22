@@ -14,6 +14,7 @@ import build_row as api
 import character_dialogue as dialogue
 import character_talk as talk
 import cucco_flight
+import island_boat
 import kakariko_zelda as zelda
 import mirage_swim
 import outfit_state as state
@@ -97,18 +98,21 @@ def cards(language):
         '0001': yes, '0002': decline}
 
 
-def only_speaker(event, other):
+def hide_if_loaded(event, other, following, *, label='OtherSpeaker'):
     from light_temple_realm_story import bind_nearest
 
-    entry = event.chart.entry_points[0]
     bind_nearest(event, other)
+    hide = event.action('Hide' + label, other, 'EventTriggerSetModelAlpha', {'Alpha': 0.}, following)
+    return event.switch(label + 'IsLoaded', 'GameSystemActor', 'EventQueryExistActor', {0: hide, 1: following},
+                        {'ActorName': other, 'IsCheckEquippedEnemy': False,
+                         'IsCheckEquippedNPC': False, 'IsCheckLife': False})
+
+
+def only_speaker(event, other):
+    entry = event.chart.entry_points[0]
     keep = event.action('ShowCurrentSpeaker', talk.STARTER, 'EventTriggerSetModelAlpha',
                         {'Alpha': 1.}, entry.main_event.v)
-    hide = event.action('HideOtherSpeaker', other, 'EventTriggerSetModelAlpha', {'Alpha': 0.}, keep)
-    exists = event.switch('OtherSpeakerIsLoaded', 'GameSystemActor', 'EventQueryExistActor', {0: hide, 1: keep},
-                          {'ActorName': other, 'IsCheckEquippedEnemy': False,
-                           'IsCheckEquippedNPC': False, 'IsCheckLife': False})
-    entry.main_event = make_index(exists)
+    entry.main_event = make_index(hide_if_loaded(event, other, keep))
 
 
 def wear(event, name, armor, *, active, before):
@@ -169,7 +173,8 @@ def configure_link(chart):
     from kings_second_helping import flag
 
     card, mission, prepare, different, offer = chart.events
-    talk.name_dialogue(chart, zelda.LINK, cards=(card, mission))
+    talk.name_dialogue(chart, zelda.LINK, cards=(card,))
+    talk.name_dialogue(chart, zelda.SHEIK_SOURCE, cards=(mission,))
     # Use Zelda's own message file, including the three answers. No second
     # interaction with a newly spawned NPC is required after the fade.
     speech = (prepare, different, offer)
@@ -185,11 +190,13 @@ def configure_link(chart):
     direct = state.change_here(event, 'ZeldaToLink', is_child=False, active=False)
     restore = flag(event, 'TravelingAsZelda', state.PLAY_ZELDA, direct, restore)
     pond_round.choice(card, event, {0: restore}, default=1, name='ChooseWhetherToTakeOver')
-    zelda.reunion_choices(event, offer)
-    resume = state.change_here(event, 'RejoinLink', is_child=False, active=False, following=prepare)
+    resume = zelda.reunion(event, prepare, offer, from_sheik=True)
     pond_round.choice(mission, event, {0: resume, 1: restore}, labels=(3, 4, 2), default=2,
-                      name='ContinueOrTakeOver')
-    playing_sheik = flag(event, 'SheikMeetsLink', state.ACTIVE, mission, card)
+                      name='ShareOrTakeOver')
+    # The spell binds Zelda to this event. Hide an already bound model
+    # before the question, even if the player subsequently cancels.
+    ask = hide_if_loaded(event, zelda.ACTOR, mission, label='PorchZelda')
+    playing_sheik = flag(event, 'SheikMeetsLink', state.ACTIVE, ask, card)
     chart.entry_points[0].main_event = make_index(heroes_call.at_reunion(event, playing_sheik, card))
     only_speaker(event, zelda.SHEIK)
 
@@ -479,12 +486,17 @@ def add(package, stock, model=None):
         scheduler = pack[state.SCHEDULER]
         adult_recovery = path != CHILD_PACK
         key = scheduler, pack['AI/' + sheik_blade.DRAWN_DONOR + '.ainb'], adult_recovery
+        player_pack = api.zstool.Sarc(original)
         if key not in schedulers:
-            schedulers[key] = state.scheduler(scheduler, common, temple_cutscenes, api.zstool.Sarc(original),
+            schedulers[key] = state.scheduler(scheduler, common, temple_cutscenes, player_pack,
                                               recovery_slots=combat_slots if adult_recovery else None,
                                               passenger_pack=passenger_pack if adult_recovery else None)
         pack[state.SCHEDULER] = schedulers[key]
         resources.need(state.SCHEDULER, len(pack[state.SCHEDULER]) + 8192)
+        if 'palm_island' in report['sites'].get('lake', {}):
+            walk = island_boat.PLAYER_WALK
+            pack[walk] = island_boat.steady_rider(player_pack, common)
+            resources.need(walk, len(pack[walk]) + 8192)
         if swim is not None:
             if pack[mirage_swim.STOCK] != adult.read(mirage_swim.STOCK):
                 raise ValueError(f'Unexpected Swim override in {path}')

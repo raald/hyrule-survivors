@@ -12,7 +12,6 @@ import pedestal_quest
 
 
 PINK_FLOWERS = 'LakeHyliaHousing_TerraceVaseFlower'
-VASE_WISTERIA = 'LakeHyliaHousing_TerraceWisteria'
 LAKE_LOGIC = 'Logic/HyruleField_LakeHylia_Adult_Prefab_4174.logic.module.ainb'
 
 
@@ -307,39 +306,29 @@ def trim_lake_dressing(edition, config, lake, field, scene_path, api):
 
 
 def replace_vase_flowers(edition, config, lake, field, shared, resource, raw, scene_path, api):
+    """Reuse the two archived terrace roses, including their construction gates."""
+    import island_flowers
+
     byml, fmt = api.byml, api.fmt
-    source = config['source_actor']
-    donor, = [a for a in byml.loads(raw(config['source_scene']))['Actors']
-              if a['Hash'] == config['source_hash'] and a['Gyaml'] == source]
     tables = {path: byml.loads(shared[path]) for path in (fmt.ACTORINFO, fmt.GAMEACTORINFO)}
-    models = {row['__RowId']: row for row in tables[fmt.ACTORINFO]}
-    files, asset = api.static_props.make(VASE_WISTERIA, donor['Gyaml'], None, tables, resource, raw, api,
-                                        radii=lake['radii_m'])
     maps = edition['maps']
-    maps.update(files)
+    assets = island_flowers.install(maps, tables, resource, raw, scene_path, api)
     path = scene_path(field, 'Dynamic')
     scene = byml.loads(maps[path])
-    actors = {actor['Hash']: actor for actor in scene['Actors'] if actor['Gyaml'] == PINK_FLOWERS}
+    actors = {a['Hash']: a for a in scene['Actors'] if a['Gyaml'] == PINK_FLOWERS}
     archived, = [group for group in lake['details']['outdoor_dressing'] if group['actor'] == PINK_FLOWERS]
     placements = []
     for flower in archived['placements']:
-        if flower['id'] not in config['scales']:
-            continue
         actor = actors[api.windmill_elevator.fresh_id(f'{path}/{flower["hash"]}', set())]
-        bounds = api.market_groups.bounds(models[archived['source_actor']], actor['Rotate'], actor['Scale'],
-                                          actor['Translate'], api)
-        center = [(bounds['min'][axis] + bounds['max'][axis]) / 2 for axis in (0, 2)]
-        rotation = [math.pi, actor['Rotate'][1], 0.]
-        scale = [config['scales'][flower['id']]] * 3
-        position = api.static_props.fit(models[source], center, bounds['min'][1], rotation, scale, api)
-        actor.update(Gyaml=VASE_WISTERIA, Translate=position, Rotate=rotation, Scale=scale)
-        placements.append(dict(id=flower['id'], hash=int(actor['Hash']), source_placement=flower['hash'],
-                               position=position, rotation=rotation, scale=scale))
+        rose = config[flower['id']]
+        if rose not in assets:
+            raise ValueError(f'Unknown rose {rose}')
+        actor['Gyaml'] = rose
+        placements.append(dict(id=flower['id'], actor=rose, hash=int(actor['Hash']), source_placement=flower['hash']))
     if len(placements) == len(actors):
         edition['replace'].add(f'Pack/Actor/{PINK_FLOWERS}.pack.zs')
     maps[path] = byml.dumps(scene)
-    edition['report']['vase_wisteria'] = dict(asset, source_scene=config['source_scene'], source_hash=config['source_hash'],
-                                             placements=placements)
+    edition['report']['roses'] = dict(assets=assets, placements=placements)
     for path, rows in tables.items():
         data = byml.dumps(sorted(rows, key=lambda row: row['__RowId']))
         resource.need(path, resource.get(path) + len(data) - len(shared[path]))

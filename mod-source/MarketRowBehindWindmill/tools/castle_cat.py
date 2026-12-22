@@ -114,8 +114,15 @@ TEXT = {
 }
 
 
+def highlight_name(line):
+    from character_dialogue import colored_text
+    if 'Diego' not in line:
+        return line
+    return line.encode('utf-8').replace(b'Diego', colored_text('Diego', 0))
+
+
 def pages(language):
-    return {f'{visit}{i}': fill(line, 38, break_on_hyphens=False)
+    return {f'{visit}{i}': highlight_name(fill(line, 38, break_on_hyphens=False))
             for visit, lines in TEXT.get(language, TEXT['en'])[1].items()
             for i, line in enumerate(lines, 1)}
 
@@ -190,31 +197,39 @@ def install_coat(actor, model_path, texture_path, albedo, channel, maps, tables,
     for own, donor in ((model_path, STOCK_MODEL), (texture_path, STOCK_TEXTURE)):
         resource.need(own, max(resource.get(donor), len(maps[own])) + 65536)
 
-    # Keep the native skeleton and animation bank. Only the copy loads the new coat.
+    bind_model(actor, actor, maps, tables, resource, api)
+
+
+def bind_model(actor, model, maps, tables, resource, api, *, project=SOURCE, source=SOURCE):
+    """Bind a private model in the same project in both the pack and actor registry."""
     path = f'Pack/Actor/{actor}.pack.zs'
     pack = api.zstool.Sarc(maps[path])
     files = {key: pack.read(key) for key in pack.names()}
     key = api.paths(actor)['model']
     info = api.byml.loads(files[key])
-    if (info['ModelProjectName'], info['FmdbName']) != (SOURCE, SOURCE):
-        raise ValueError('Expected the potion shop cat model')
-    info['FmdbName'] = actor
+    if (info['ModelProjectName'], info['FmdbName']) != (project, source):
+        raise ValueError(f'Expected the {project}.{source} model')
+    info['FmdbName'] = model
     files[key] = api.byml.dumps(info)
     maps[path] = api.zsmod.sarc_pack(files, like=maps[path])
     resource.need(key, len(files[key]) + 8192)
     resource.need(path, len(maps[path]) + 65536)
     row, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == actor)
-    row['FmdbName'] = actor
+    row['FmdbName'] = model
 
 
-def install_hall_cat(maps, tables, resource, raw, api):
+def resting_cat(name, maps, tables, resource, raw, api):
     from ainb import AINB
     import character_idle
 
     idle = character_idle.graph('Wait')
-    idle['Filename'] = HALL_CAT + '.root'
-    compiled = {f'AI/{HALL_CAT}.root.ainb': AINB.from_dict(idle).to_binary()}
-    maps.update(make_speaker(HALL_CAT, SOURCE, None, 'Wait', compiled, tables, resource, raw, api, passive=True))
+    idle['Filename'] = name + '.root'
+    compiled = {f'AI/{name}.root.ainb': AINB.from_dict(idle).to_binary()}
+    maps.update(make_speaker(name, SOURCE, None, 'Wait', compiled, tables, resource, raw, api, passive=True))
+
+
+def install_hall_cat(maps, tables, resource, raw, api):
+    resting_cat(HALL_CAT, maps, tables, resource, raw, api)
     # BNTX channel 1 is constant one. Leave the alpha mask in charge of the fur outline.
     install_coat(HALL_CAT, HALL_MODEL, HALL_TEXTURE, WHITE_ALBEDO, 1, maps, tables, resource, raw, api)
 

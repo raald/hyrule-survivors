@@ -7,10 +7,11 @@ PAVING = 'HyruleCastle_Inside_Paving'
 PACK_ACTORS = (SUPPORT, PAVING)
 UNIT = {'min': [-2., 0., -2.], 'max': [2., 4., 2.]}
 THICKNESS = .22
+CALC_RADIUS = 85.
 
 
 def prepare(source, path, source_hash, maps, tables, resource, raw, api):
-    radii = {'calc': 85., 'display': 100., 'load': 125.}
+    radii = {'calc': CALC_RADIUS, 'display': 100., 'load': 125.}
     art, _ = api.static_props.make(PAVING, source, None, tables, resource, raw, api,
                                    radii=radii, instance_headroom=192 * 1024)
     output, _, _ = make_runtime_actor(SUPPORT, source, None, tables, resource, raw, api, radii,

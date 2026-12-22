@@ -143,7 +143,10 @@ def configure(chart):
     def leave_as_link(name, following):
         adult = outfit.clear_departing_costume(event, name + 'LeaveSheik', is_child=False, following=following)
         remember = outfit.remember_adult_tunic(event, name + 'BeforeCheckpoint', following)
-        adult = q.flag(event, name + 'RememberTravelTunic', outfit.ACTIVE, adult, remember)
+        # Adult Zelda uses a separate selection flag. Restore her torso
+        # just as we do for Sheik before changing the era or the quest.
+        link = q.flag(event, name + 'LeaveAdultZelda', outfit.PLAY_ZELDA, adult, remember)
+        adult = q.flag(event, name + 'RememberTravelTunic', outfit.ACTIVE, adult, link)
         child = outfit.clear_departing_costume(event, name + 'LeaveZelda', is_child=True, following=following)
         return event.switch(name + 'LeavingAsChild', 'Player_Event', 'EventQueryPlayerIsChild', {0: child, 1: adult})
 

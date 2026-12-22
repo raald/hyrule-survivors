@@ -22,7 +22,8 @@ WATER_CLEARANCE = -.70
 SLOTS = dict(ceiling=40404., parked=20202.)
 
 
-def steering(node, inp, value, player, body, contact, height, stage, gate, velocity):
+def navigation(node, inp, value, player):
+    """Common facing, collision probes and map limits for rider-driven platforms."""
     zero = [0., 0., 0.]
 
     def query(name, inputs, outputs, *, options=(), snapshot=False):
@@ -50,23 +51,6 @@ def steering(node, inp, value, player, body, contact, height, stage, gate, veloc
     heading = query('MathNormalizeVector', {'Vector3F': [vector('Vector3f', flat)]},
                     {'Float': [output('Magnitude', False)], 'Vector3F': [output('Vector3f')]})
 
-    # Probe just above deck height, starting beyond the rider. At an
-    # obstruction keep sampling facing so turning away releases the brake.
-    origin = query('MathAddVector3f', {'Vector3F': [vector('InputA', player), inp('InputB', [0., .35, 0.])]},
-                   {'Vector3F': [output('Result')]})
-
-    def ahead(distance):
-        return query('MathAddVector3f', {'Vector3F': [vector('InputA', origin),
-                                                     vector('InputB', scale(heading, distance))]},
-                     {'Vector3F': [output('Result')]})
-
-    hit = query('PhysicsRayCastEntity', {
-        'Int': [inp('LayerHitMask', 0), inp('SelfLayer', 4), inp('SelfSubLayer', 44), inp('SubLayerHitMask', 0)],
-        'Bool': [inp('IsSetEnableHitOverlap', False), inp('IsSetSelfLayer', False)],
-        'Vector3F': [vector('EndPos', ahead(2.35)), vector('StartPos', ahead(.55))]},
-        {'Int': [output('HitMaterial', False)], 'Bool': [output('IsHit')], 'Float': [output('Distance', False)],
-         'Vector3F': [output('Normal', False), output('Position', False)]}, options=('DebugDraw',))
-
     def choose(condition, yes, no):
         def arg(key, v):
             return inp(key, v) if isinstance(v, list) else vector(key, v)
@@ -82,6 +66,56 @@ def steering(node, inp, value, player, body, contact, height, stage, gate, veloc
         return query('Logical' + op, {'Bool': [inp('ValueA', False, left), inp('ValueB', False, right)]},
                      {'Bool': [output('Result')]})
 
+    def ahead(origin, distance):
+        return query('MathAddVector3f', {'Vector3F': [vector('InputA', origin),
+                                                     vector('InputB', scale(heading, distance))]},
+                     {'Vector3F': [output('Result')]})
+
+    def obstruction(origin, start, end):
+        return query('PhysicsRayCastEntity', {
+            'Int': [inp('LayerHitMask', 0), inp('SelfLayer', 4), inp('SelfSubLayer', 44), inp('SubLayerHitMask', 0)],
+            'Bool': [inp('IsSetEnableHitOverlap', False), inp('IsSetSelfLayer', False)],
+            'Vector3F': [vector('EndPos', ahead(origin, end)), vector('StartPos', ahead(origin, start))]},
+            {'Int': [output('HitMaterial', False)], 'Bool': [output('IsHit')], 'Float': [output('Distance', False)],
+             'Vector3F': [output('Normal', False), output('Position', False)]}, options=('DebugDraw',))
+
+    def perimeter(point, outline):
+        def within(target, radius):
+            dist = query('MathCalcVectorDistance', {'Vector3F': [vector('FromVector', point), target]},
+                         {'Float': [output('F32')]}, options=('IsCalcSquareDistance', 'IsCalcXZDistance'))
+            return below(dist, radius)
+
+        def wall(a, b):
+            x, z = a
+            u, v = b
+            foot = query('CalcClosestPointToLine', {
+                'Vector3F': [inp('LineA', [x, 0., z]), inp('LineB', [u, 0., v]), vector('Point', point)]},
+                {'Vector3F': [output('Vector')]})
+            # Cap each line at its own ends, including the concave bays.
+            mid = inp('ToVector', [(x + u) / 2, 0., (z + v) / 2])
+            return combine('Conjunction', within(mid, math.dist(a, b) / 2 + 1.45), within(vector('ToVector', foot), 1.45))
+
+        def any_wall(edges):
+            if len(edges) == 1:
+                return edges[0]
+            half = len(edges) // 2
+            return combine('Disjunction', any_wall(edges[:half]), any_wall(edges[half:]))
+
+        return any_wall([wall(a, b) for a, b in zip(outline, outline[1:] + outline[:1])])
+
+    return heading, query, output, vector, scale, choose, below, combine, ahead, obstruction, perimeter
+
+
+def steering(node, inp, value, player, body, contact, height, stage, gate, velocity):
+    zero = [0., 0., 0.]
+    heading, query, output, vector, scale, choose, below, combine, ahead, obstruction, perimeter = navigation(
+        node, inp, value, player)
+    # Probe just above deck height, starting beyond the rider. At an
+    # obstruction keep sampling facing so turning away releases the brake.
+    origin = query('MathAddVector3f', {'Vector3F': [vector('InputA', player), inp('InputB', [0., .35, 0.])]},
+                   {'Vector3F': [output('Result')]})
+
+    hit = obstruction(origin, .55, 2.35)
     # Contact alone can start the lift, even on the sloping tips.
     # Use the same short-range fallback as the windmill boarding pad.
     center = query('ActorGetPosition', {}, {'Vector3F': [output('Position')]})
@@ -95,33 +129,12 @@ def steering(node, inp, value, player, body, contact, height, stage, gate, veloc
     # The perimeter is HitOnlyPlayer. A physics ray from a platform
     # can miss it entirely. Probe the same closed XZ polyline as the
     # collision builder, ahead of the rider at any altitude.
-    point = query('MathMakeXZVector3f', {'Vector3F': [vector('Vector', ahead(1.7))]},
+    point = query('MathMakeXZVector3f', {'Vector3F': [vector('Vector', ahead(origin, 1.7))]},
                   {'Vector3F': [output('Vector')]})
-
-    def within(target, radius):
-        dist = query('MathCalcVectorDistance', {'Vector3F': [vector('FromVector', point), target]},
-                     {'Float': [output('F32')]}, options=('IsCalcSquareDistance', 'IsCalcXZDistance'))
-        return below(dist, radius)
-
-    def wall(a, b):
-        x, z = a
-        u, v = b
-        foot = query('CalcClosestPointToLine', {
-            'Vector3F': [inp('LineA', [x, 0., z]), inp('LineB', [u, 0., v]), vector('Point', point)]},
-            {'Vector3F': [output('Vector')]})
-        # Cap each line at its own ends, including the concave bays.
-        mid = inp('ToVector', [(x + u) / 2, 0., (z + v) / 2])
-        return combine('Conjunction', within(mid, math.dist(a, b) / 2 + 1.45), within(vector('ToVector', foot), 1.45))
-
-    def any_wall(edges):
-        if len(edges) == 1:
-            return edges[0]
-        half = len(edges) // 2
-        return combine('Disjunction', any_wall(edges[:half]), any_wall(edges[half:]))
 
     settings = Path(__file__).resolve().parents[2] / 'LakeHyliaHousing/housing.json'
     outline = json.loads(settings.read_text())['flooded_wasteland']['perimeter_xz']
-    boundary = any_wall([wall(a, b) for a, b in zip(outline, outline[1:] + outline[:1])])
+    boundary = perimeter(point, outline)
 
     # The short ray starts above the hull and excludes GroundObject
     # (the leaf itself). Shorten the probe to settle closer to sand.
@@ -169,6 +182,15 @@ def compile_assets(destination):
     AINB.from_dict(graph).save_ainb(str(destination), RIDE + '.root.ainb')
 
 
+def rider_contact(controller, body, unit):
+    """Collect player contacts on the kinematic deck used by beans and boats."""
+    body.update(EnableLayerHitMask='FilterGroundAndWater', Mass=100000., MotionProperty='NoGravity')
+    controller['CColEntityNamePathAry'] = [{
+        'Name': 'Physical', 'FilePath': 'Work/Phive/ContactCollectionEntityParam/'
+        'HitToCharacterAndObject.phive__ContactCollectionEntityParam.gyml'}]
+    unit['RigidBodyControllerUnitAry'][0].update(ContactCollectionName='Physical', IsSkipTrackingWhenNoHit=False)
+
+
 def private_pack(name, source, tables, resource, raw, api, *, assets=None, deck_y=None, water_y=None, ride_ai=None):
     """Reuse the donor's visual bindings, with private physics and AI paths."""
     byml, fmt = api.byml, api.fmt
@@ -213,11 +235,7 @@ def private_pack(name, source, tables, resource, raw, api, *, assets=None, deck_
         # actor's main body, without the rail's skeleton feedback.
         controller.pop('PathBoneModifier')
         unit['RigidBodyControllerUnitAry'][0]['TrackingBoneName'] = ''
-        body.update(EnableLayerHitMask='FilterGroundAndWater', Mass=100000.)
-        controller['CColEntityNamePathAry'] = [{
-            'Name': 'Physical', 'FilePath': 'Work/Phive/ContactCollectionEntityParam/'
-            'HitToCharacterAndObject.phive__ContactCollectionEntityParam.gyml'}]
-        unit['RigidBodyControllerUnitAry'][0]['ContactCollectionName'] = 'Physical'
+        rider_contact(controller, body, unit)
         if ride_ai is None:
             hull = component(controller['ShapeNamePathAry'][0]['FilePath'])
             deck = hull['AutoCalc']['Max']['Y']

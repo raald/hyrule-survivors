@@ -85,6 +85,7 @@ def hull_collision(data):
     if sections != 19:
         raise ValueError('Unexpected paddle ship sections')
     result = bytearray(data)
+    wheel_faces = [0, 0]
     for i in range(sections):
         sec = 0xd8 + delta + i * 64
         index, count, vertices, size = struct.unpack_from('<4I', data, sec + 8)
@@ -100,9 +101,18 @@ def hull_collision(data):
             # The central stem remains solid. Remove both elevated wings,
             # including the simplified bell shapes at Z +/-5.4 m.
             hands = max(x) < -11.5 and max(y) > 10.9 and max(map(abs, z)) > 1.65
-            if skull or sail or hands:
+            # Each paddle has a tall collision shell with two ridge
+            # vertices shared by six faces. Remove just these shells on
+            # the wreck, keeping the side decks and submerged blades.
+            wheel = any(abs(px - 11.592) < .002 and abs(py - 13.203) < .002 and abs(pz) > 2.5
+                        for px, py, pz in zip(x, y, z))
+            if wheel:
+                wheel_faces[z[0] > 0] += 1
+            if skull or sail or hands or wheel:
                 # A zero-area primitive stays within its original bounding box.
                 result[pos:pos + 4] = data[pos:pos + 1] * 4
+    if wheel_faces != [6, 6]:
+        raise ValueError('Unexpected port or starboard paddle collision')
     return bytes(result)
 
 

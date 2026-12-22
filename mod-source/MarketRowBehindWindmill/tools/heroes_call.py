@@ -32,7 +32,7 @@ JOURNAL = mission.Mission(TAG, "The Heroes' Call", .385, tuple(
         (PLAN, 'Proceed with the Princess’s Plan.',
          'Follow The Princess’s Plan. Play the Song of Time to return to the shelter in Mirage Sea.'),
         (RETURN, 'Let Zelda and Link meet at Mirage Sea.',
-         'Meet by the tent. As Link, speak to Zelda. As Sheik, speak to Link and choose “Continue the Mission.” Be ready to fight.'),
+         'Meet by the tent. As Link, speak to Zelda. As Sheik, speak to Link and choose “Share the plan.” Be ready to fight.'),
         (DUEL, 'Stand against Ganondorf.',
          'Zelda’s light has bought you one more chance. Face Ganondorf together in Desert Province.'),
         (AIM, 'Aim at Ganondorf.',
@@ -55,6 +55,7 @@ AWAKENING = {
     'Offer': 'Link... may I take over from here?',
 }
 REUNION = {
+    'Continue': 'Shall I tell you about my plan?',
     'Prepare': 'I can send you back to that moment in the Temple of Light. Be ready to fight the instant you arrive.',
     'Different': 'I promise you, Link. This time will be different.',
     'Return': 'Shall I send you back?',
@@ -243,7 +244,7 @@ def at_reunion(event, pending, otherwise):
     return flag(event, 'AtSeaShelter', mirage_swim.IN_SEA, adult, otherwise)
 
 
-def rematch(event):
+def rematch(event, *, fade_out=True):
     import light_temple_realm as realm
     import light_temple_finale as finale
     import pond_prize
@@ -252,7 +253,9 @@ def rematch(event):
     from light_temple_realm_story import ensure_one_heart
 
     target = pond_round.change_scene(event, 'ReturnToTheFatalMoment', realm.AREA, realm.START,
-                                     boot=talk.event_name(realm.ARRIVAL))
+                                     boot=talk.event_name(realm.ARRIVAL), fade_out=False)
+    if fade_out:
+        target = white(event, 'ReturnToTheFatalMomentFade', 'Out', target)
     target = ensure_one_heart(event, 'ReadyForTheDuel', target)
     for name in (WOUND_COUNT, HIT_STREAK):
         target = pond_prize.set_int(event, 'Reset' + name, name, 0, target)

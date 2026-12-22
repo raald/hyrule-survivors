@@ -205,7 +205,7 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         offset, size_locations = array(uint(pointer), 0xc1)
         location_members = list(struct.unpack_from(f'>{size_locations}I', data, offset))
         later = {*independent_flags, *final_saved_flags, *append_saved_flags,
-                 *(name for name, donor in append_flags if donor is None)}
+                 *(name for name, donor in (*append_flags, *after_chest_flags) if donor is None)}
         for location in locations:
             name = f'IsVisitLocation.{location}'
             key = name_hash(name)

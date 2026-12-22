@@ -118,11 +118,15 @@ def check(event, name, key, yes, no=None):
     return event.switch(name, 'GameDataActor', 'EventQueryIsGameDataBool', cases, {'GameDataName': key, 'Index': -1})
 
 
-def wallet(event, amount, following):
-    close = event.action('CloseWallet', 'UISystemActor', 'EventCloseRupeeDisplay', {'IsWaitEnd': True}, following)
-    wait = event.action('WaitForWallet', 'UISystemActor', 'EventWaitStableNumDisplay', {'IsWaitEnd': True}, close)
-    change = event.action('ChangeRupees', 'PouchSystemActor', 'EventTriggerIncreaseRupee', {'Value': amount}, wait)
-    return event.action('OpenWallet', 'UISystemActor', 'EventOpenRupeeDisplay',
+def wallet(event, amount, following, *, prefix=''):
+    from pond_prize import capped_reward
+
+    close = event.action(prefix + 'CloseWallet', 'UISystemActor', 'EventCloseRupeeDisplay', {'IsWaitEnd': True}, following)
+    wait = event.action(prefix + 'WaitForWallet', 'UISystemActor', 'EventWaitStableNumDisplay', {'IsWaitEnd': True}, close)
+    change = event.action(prefix + 'ChangeRupees', 'PouchSystemActor', 'EventTriggerIncreaseRupee', {'Value': amount}, wait)
+    if amount > 0:
+        change = capped_reward(event, amount, change, wait)
+    return event.action(prefix + 'OpenWallet', 'UISystemActor', 'EventOpenRupeeDisplay',
                         {'IsWaitEnd': True, 'IsNeedMaxNum': False, 'IsWaitOpenAnim': True, 'IsWaitChoiceBtnIn': False}, change)
 
 
