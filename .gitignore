@@ -3,6 +3,11 @@
 *.zs
 *.ainb
 *.bfevfl
+*.lsmod
+*.lsmod.json
+*.lspatch
+.hs-longshot-*/
+extracted-assets/
 __pycache__/
 *.pyc
 /dist/

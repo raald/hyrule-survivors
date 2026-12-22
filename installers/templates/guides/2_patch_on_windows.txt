@@ -1,0 +1,96 @@
+HYRULE SURVIVORS   /   WINDOWS                        PART 2 OF 3
+Build the mod for Ocarina of Time 1.1.1
+======================================================================
+For the interactive guide, open START_HERE.html in your browser.
+
+In File Explorer, open the folder containing this guide and tools.
+Click the address bar at the top, type cmd and press Enter.
+A window called Command Prompt will open.
+
+QUICK COMMANDS
+----------------------------------------------------------------------
+Paste one command at a time with Ctrl+V. Press Enter after each line.
+
+1. Check Python
+
+py -3.13 -m pip --version
+
+   If you see a line starting with "pip", go to step 2.
+   If you get an error, follow "Install Python" below and repeat step 1.
+
+2. Download the Python packages the patcher needs
+
+py -3.13 -m pip install --only-binary=:all: --target tools/deps -r tools/requirements.txt
+
+   Wait for "Successfully installed" before you continue.
+
+3. Build the mod     EDIT THIS LINE BEFORE RUNNING IT
+
+py -3.13 tools/patch.py --romfs "PATH 1" --output-dir "PATH 2"
+
+   Open Notepad. Copy the line above into a new document.
+   Replace PATH 1 and PATH 2. Keep the quotes around both addresses.
+
+   PATH 1   Open romfs in File Explorer. You should see Pack and RSDB.
+            Press Alt+D, then Ctrl+C to copy the folder's address.
+            Select just PATH 1 in Notepad and press Ctrl+V.
+
+   PATH 2   Open the empty Mod Output folder on your Desktop.
+            Press Alt+D, then Ctrl+C. Select just PATH 2 in Notepad
+            and press Ctrl+V.
+
+   Example for PATH 2     "C:\Users\Sam\Desktop\Mod Output"
+
+   Copy the entire edited line. Paste it into Command Prompt. Press Enter.
+   Leave the window open. The patcher can take several minutes.
+
+   DONE   When you see "Created" followed by the folder name, open
+          3_install_finished_mod.txt.
+
+
+INSTALL PYTHON   If step 1 failed
+----------------------------------------------------------------------
+
+Already have Python 3.12? Change -3.13 to -3.12 in all three commands
+and try step 1 again.
+
+If you need Python, paste this line into Command Prompt and press Enter.
+
+winget install --id Python.Python.3.13 --exact --scope user
+
+Accept the prompts. When installation finishes, close Command Prompt.
+Open it again from the patch folder as shown at the top. Repeat step 1.
+
+If Windows says it cannot find winget
+
+   a) Visit https://www.python.org/downloads/windows/
+   b) Find a Python 3.13 release. Click "Windows installer (64-bit)".
+   c) Open the download. Check "Add python.exe to PATH" and click
+      "Install Now". Keep the Python launcher and pip enabled.
+   d) Close Command Prompt, reopen it from the patch folder and retry
+      step 1.
+
+
+HELP
+----------------------------------------------------------------------
+
+"No module named pip"
+    Run the following command and repeat step 1.
+
+py -3.13 -m ensurepip --upgrade
+
+"Cannot find" tools/requirements.txt or tools/patch.py
+    Right-click the downloaded ZIP and choose "Extract All".
+    Open the folder containing tools and this guide. Open cmd there.
+
+Step 2 cannot download the packages
+    Check your internet connection and repeat step 1 to confirm that
+    Python 3.12 or 3.13 is running. Then retry step 2.
+
+The patcher cannot find romfs
+    Check PATH 1. The address should end in \romfs. Open that folder
+    and check that you can see Pack and RSDB inside it.
+
+"HyruleSurvivors-mod already exists"
+    Create a new empty folder. Use its address for PATH 2 and repeat
+    only step 3.

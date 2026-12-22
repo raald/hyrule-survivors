@@ -1,14 +1,33 @@
-# Hyrule Survivors 4.3.0 installers
+# The Light Between Ages [DLC] Hyrule Survivors
 
-See [Hyrule Survivors on GameBanana](https://gamebanana.com/mods/743269) for
-the mod and release downloads.
+![The Light Between Ages at sunset](installers/templates/mod-info/preview.jpg)
 
-To build a [native Longshot package](BUILDING.md#native-longshot-package)
-from your own RomFS, use the Longshot builder. Players can import the
-resulting `.lsmod` directly in a compatible launcher.
+2 new regions (sea & desert), explorable Hyrule Castle, 1 Dungeon, 2 main and 2 side quests, 3 new playable characters, new mini-games
+
+**Version 4.3.1** requires **Ocarina of Time version 1.1.1**.
+
+To build the [native Longshot release](BUILDING.md#preparing-a-release)
+from your own RomFS, use the Longshot 4.2.0 builder with `--multi-source`.
+Players can import the resulting `.lsmod` directly in the launcher.
+
+To build the [manual patch ZIP](BUILDING.md#manual-patch-zip), run
+`python3 installers/build_patch.py`. Players extract the whole ZIP and
+open **START_HERE.html** in a browser. Choose a computer, tell the guide
+whether you have your game’s `romfs` folder, then choose your launcher.
+The guide prepares commands to copy and run on your computer. The patcher
+builds the mod in a separate folder. Five numbered text guides are also
+included for players who prefer them.
 
 The [installer build guide](BUILDING.md) also covers the Python
 installer, the Windows EXE and the Linux and macOS installers.
+
+## Updates since 4.0.0
+
+- **4.3.1** — Customizable boat
+- **4.3.0** — Your own Island
+- **4.2.0** — Sea & desert map updates
+- **4.1.0** — Sea updates
+- **4.0.1** — Version 4: New regions, better story
 
 ## Credits
 

@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyrule Survivors · Installation guide</title>
+<style>
+:root{--ink:#143e3b;--green:#00695d;--muted:#516762;--gold:#eab65d;--line:#d6ded4;--paper:#fbfaf4;--soft:#eaf3ed;--serif:Georgia,'Times New Roman',serif}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f5f4ec;font:16px/1.55 system-ui,'Segoe UI',sans-serif}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{border:0;background:none;padding:0}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid #cf7514;outline-offset:4px}
+h1,h2,h3,p{margin:0}
+a,.link{color:var(--green);font-weight:650;text-underline-offset:4px;text-decoration:underline}
+a:hover,.link:hover{color:#7b4810}
+.wrap{width:min(960px,92%);margin:auto}
+header{background:#0b3435;color:#fff9e8;position:relative;isolation:isolate;overflow:hidden;border-bottom:3px solid #d5aa5e}
+.art{position:absolute;height:100%;width:100%;inset:0;z-index:-2}
+header:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#082f32 5%,#092f31e8 28%,transparent 68%);z-index:-1}
+@media(min-width:1380px){
+.art{width:1380px;left:50%;transform:translateX(-50%);mask-image:linear-gradient(90deg,transparent,#000 20%,#000 89%,transparent)}
+}
+header .wrap{padding:42px 0 52px}
+.brand{font-size:.77rem;font-weight:760;text-transform:uppercase;letter-spacing:.15em}
+.brand{color:#ffdc91;display:flex;align-items:center;gap:12px}
+.brand svg{height:36px;width:36px}
+.brand span{border-left:1px solid #ffdc9180;padding-left:13px;font-size:.73rem;letter-spacing:.08em}
+h1{font:normal clamp(2.4rem,5.6vw,4.2rem)/1.12 var(--serif);letter-spacing:-.04em;margin:19px 0 15px}
+.requirement{font-size:1.04rem;color:#fcf9eb;max-width:65%;text-shadow:0 1px 5px #072f32}
+.requirement strong{color:#ffda8c}
+nav{display:flex;align-items:center;gap:12px;padding:27px 0}
+#steps{display:flex;align-items:center;flex:1;list-style:none;padding:0;margin:0;gap:12px}
+#steps li{display:flex;align-items:center;gap:9px;color:#62726b;font-size:.91rem;font-weight:600;white-space:nowrap}
+#steps li+li{flex:auto}
+#steps li+li:before{content:"";height:1px;background:#c8d1c6;flex:1;min-width:16px}
+#steps b,.number{border-radius:50%;display:grid;place-items:center;width:30px;height:30px;border:1px solid #bac8bd;font-size:.86rem}
+#steps li[aria-current],#steps li.done{color:var(--green)}
+#steps li[aria-current] b,.number{background:var(--green);border-color:var(--green);color:white}
+#steps li.done b{background:#dcece0;border-color:transparent}
+#steps button:hover{text-decoration:underline}
+#restart,.back{display:inline-flex;gap:7px;align-items:center;font-size:.91rem;font-weight:650;color:var(--green)}
+#restart{margin-left:18px}
+#restart:hover,.back:hover{text-decoration:underline}
+.panel,details.section{background:#fffefa;border:1px solid #d9ded3;box-shadow:0 6px 21px #1a402909;border-radius:16px}
+.panel{padding:clamp(20px,4vw,42px)}
+h2{font:normal clamp(1.75rem,4vw,2.4rem)/1.17 var(--serif);letter-spacing:-.026em}
+h2:focus,summary:focus:not(:focus-visible){outline:none}
+.lead{margin-top:9px;color:var(--muted)}
+.back{margin-bottom:18px}
+.cards{display:grid;grid-template-columns:repeat(var(--count,3),minmax(0,1fr));gap:15px;margin-top:27px}
+.choice{padding:24px 20px;display:flex;align-items:center;gap:15px;text-align:left;background:#fbfcf8;border-radius:12px;border:1px solid #cad6cd;transition:background .15s,box-shadow .15s,border-color .15s}
+.choice:hover,.choice.selected{border-color:var(--green);background:#ebf6ef;box-shadow:0 3px 0 #00695d}
+.choice svg{flex:none;width:40px;height:42px;color:var(--green)}
+.choice span{font-size:1.1rem;font-weight:660;line-height:1.35}
+.choice:after,summary:after{content:"";display:block;width:8px;height:8px;flex:none;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:auto;color:var(--green)}
+.note{display:flex;align-items:flex-start;gap:14px;background:#f8f2df;border:1px solid #e8dfbf;color:#604a25;padding:17px 20px;border-radius:12px;font-size:.94rem;margin-top:24px}
+.note svg{width:24px;flex:none;margin-top:2px}
+.note strong{display:block;color:#533c18}
+footer>p{margin-top:7px}
+footer{padding:26px 0 40px;color:var(--muted);font-size:.88rem}
+summary{display:flex;align-items:center;gap:12px;list-style:none;cursor:pointer;font-weight:650;color:var(--green)}
+summary::-webkit-details-marker{display:none}
+details[open]>summary:after{transform:rotate(135deg)}
+.help{margin-top:22px;border-top:1px solid var(--line);padding-top:16px;font-size:.94rem}
+.help summary,footer summary{width:fit-content}
+details p,details li+li{margin-top:9px}
+details ul,details ol{padding-left:23px;margin:12px 0}
+li::marker{font-weight:bold;color:var(--green)}
+#guide .overview{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 21px}
+.overview p{color:var(--muted);margin-top:6px}
+.section{margin:12px 0;scroll-margin-top:14px}
+.section>summary{padding:19px 24px;color:var(--ink);font-size:1.08rem}
+.section[open]>summary{border-bottom:1px solid var(--line)}
+.section[open]{border-color:#95b9ac}
+.section .body{padding:22px clamp(18px,4vw,34px)}
+.body>:first-child{margin-top:0}
+.number{background:var(--soft);color:var(--green);border:0;flex:none}
+.section[open] .number,.primary{background:var(--green);color:white}
+.primary,.copy{font-weight:650;font-size:.93rem;padding:11px 20px;border-radius:8px}
+.primary{margin-top:20px}
+.primary:hover{background:#064a43}
+h3{font-size:1.05rem;margin:20px 0 6px}
+.command{display:flex;align-items:center;gap:14px;margin:12px 0;padding:14px 14px 14px 19px;background:#123937;color:#fffbea;border-radius:10px}
+.command code{flex:1;min-width:0;user-select:all;white-space:pre-wrap;overflow-wrap:anywhere}
+code,kbd{font: .92em/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+kbd{background:#f6f7f1;border:1px solid #c6d1c9;border-bottom-width:2px;padding:1px 5px;border-radius:4px;white-space:nowrap}
+.copy{background:#ffde98;color:#173330;flex:none;padding:8px 14px}
+.copy:disabled{opacity:.55;cursor:default}
+.copy:not(:disabled):hover{background:#ffedc8}
+.label{font-size:.94rem;font-weight:650;display:block;margin:16px 0 5px}
+input,select{border-radius:7px;border:1px solid #aebfb4;background:white;padding:10px;max-width:100%}
+input{width:100%;font-family:ui-monospace,Consolas,monospace}
+select{margin-left:8px}
+.hint,.status{font-size:.92rem;color:var(--muted)}
+.status:empty{display:none}
+.problem{color:#92370c;font-weight:600}
+.success{color:var(--green);background:var(--soft);padding:13px 17px;border-radius:9px}
+.files{display:flex;gap:10px 24px;flex-wrap:wrap;margin-top:10px}
+@media(max-width:850px){
+.cards{gap:10px}.choice{padding:20px 13px;gap:10px}.choice span{font-size:1rem}.choice svg{width:32px}
+#steps{gap:6px}#steps li{font-size:.83rem;gap:5px}#restart{margin-left:0}
+}
+@media(max-width:720px){
+.cards{grid-template-columns:1fr;margin-top:18px}.choice{padding:15px 20px;gap:16px}.choice svg{height:34px}
+header .wrap{padding:26px 0 33px}.brand{font-size:.68rem;gap:7px}.brand svg{width:25px;height:25px}.brand span{font-size:.63rem;padding-left:8px}
+.art{width:145%;left:-45%}header:before{background:linear-gradient(90deg,#082f32 2%,#092f31ed 33%,#092f3122 98%)}
+h1{font-size:clamp(2rem,7.8vw,3rem);max-width:65%}.requirement{font-size:.9rem;max-width:60%}
+#steps li:not([aria-current]) span,#steps li.done button{display:none}nav{padding:18px 0;gap:8px}#steps li+li:before{min-width:4px}
+#steps b{height:24px;width:24px}#restart{font-size:.8rem}#steps li+li{flex:1}
+.section>summary{padding:15px;font-size:1rem}.command{flex-direction:column;align-items:stretch}
+.copy{align-self:flex-end}.body ol{padding-left:19px}.note{padding:15px;gap:10px}select{display:block;margin:6px 0}
+}
+@media(max-width:395px){#steps li[aria-current] span{font-size:.75rem}#restart{font-size:.75rem}.choice{padding:13px}.note svg{display:none}}
+</style>
+</head>
+<body>
+<header>
+<svg class="art" viewBox="0 0 1440 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#15565c"/><stop offset=".45" stop-color="#66aaa1"/><stop offset=".72" stop-color="#f8ce83"/></linearGradient>
+ <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#408a84"/><stop offset="1" stop-color="#063339"/></linearGradient>
+ <radialGradient id="light"><stop stop-color="#ffdc8a"/><stop offset="1" stop-color="#ebc481" stop-opacity="0"/></radialGradient>
+ <path id="pine" d="M0 0l-2 17 1-1-5 12 3-2-6 13 4-2-8 15 11-2v7h4v-7l10 2-7-15 4 2-6-13 3 2-5-12 1 1z"/>
+ <path id="bird" d="M0 0q5-1 9 5Q15 0 21 2q-7 0-12 6Q6 3 0 0"/>
+ <g id="trees"><use href="#pine" x="0" y="12"/><use href="#pine" x="14"/><use href="#pine" x="28" y="15"/><use href="#pine" x="38" y="7"/><use href="#pine" x="53" y="11"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1440v300H0z"/>
+<ellipse cx="1030" cy="142" rx="340" ry="240" fill="url(#light)"/>
+<circle cx="1030" cy="145" r="75" fill="#ffe4a0"/>
+<g fill="#fbe8b6" opacity=".48"><path d="M730 85l158-4 22 2 21-4 37 2 23 5zM1095 57l68-6 20 2 26-8 31 4 85 1zM890 128l110-8 42 3 28 3zM1065 102l56-3 48 4z"/></g>
+<path fill="#669286" d="M580 200l162-97 15 2 55-42 19 2 84 78 22-4 57 41 74-52 16 6 76-53 53 24 61-28 100 79 66-29v92H580z"/>
+<path fill="#b1b8a0" d="M761 111l51-48 19 2 69 65-48-27-9 4-22-21-19 9 12-20zM1084 134l76-53 53 24-37-4-16-13-4 9-22 8z"/>
+<path fill="#3a7974" d="M500 155l90-57 71 32 16-9 84 34 39-21 49 19 48-5 96 53 74-42 31 4 71-45 75 13 129-59 67 14v141H500z"/>
+<path fill="#18585a" d="M440 101l311 51 24 16 90 9 25 12 48 4 29 18 105-18 83-36 19-4 266-15v82H440z"/>
+<path fill="url(#lake)" d="M0 208h1440v92H0z"/>
+<path fill="#f5d490" opacity=".72" d="M942 209h180l-90 4 51 2-139 3 74 2-46 3 110 1-147 5 88 1-23 3 97 1-88 4 48 1-96 6 56-1 16 2-102 5 67 1-30 4 115 3-130 1 59 3-90 8 127-3-69 7-59 5 120-3-48 6-84 5 160 1-171 10 54-7-145-2 96-3-46-2 53-4-54-4 66-5-18-5 25-2-49-3 54-5-71-3 71-8-63-4 88-5-35-2 27-4-44-2 65-5-59-3 51-6-27-1z"/>
+<g fill="#123f43"><path d="M1020 208l32-9 17-11 38-5 16-21 39-10 14-7 28-1 48 17 31 10 63 8 96 16v14z"/>
+<path d="M1127 169v-37l7-1 2-25-3-1 10-28 8 28-3 1 2 23 10-3v-14l7-9 2-29-4-1 10-35 10 35-3 1 1 26 9 8v-9l7-13 8 13v20h7l1-23-3-2 9-31 10 31-4 2 1 33 8 1 1 30-42-10-25 2z"/>
+<path d="M1174 50V26l-24 3 7 3-7 4 24-2v16M1221 76V51l18 3-18 3z"/>
+<use href="#trees" transform="translate(1078 162) scale(.5)"/><use href="#trees" transform="translate(1234 109) scale(.9)"/><use href="#trees" transform="translate(1276 134) scale(.65)"/>
+<use href="#bird" transform="translate(877 74) rotate(12)"/><use href="#bird" transform="translate(915 46) scale(.8) rotate(-12)"/><use href="#bird" transform="translate(924 85) scale(.6) rotate(-16)"/>
+</g>
+<path fill="#ffdb8d" d="M1142 115h2v7h-2zM1174 82h3v7h-3zM1174 95h3v7h-3zM1219 106h3v8h-3zM1197 113h2v5h-2z"/>
+<g fill="#0c3539"><path d="M0 56L500 0l82 12 59 48 70 45 33 44 31 3 34 44 39 9 26 24H0zM1205 235l68-22 38-45 56-15 73-36v121z"/>
+<use href="#trees" transform="translate(702 75) scale(1.8)"/><use href="#trees" transform="translate(792 150) scale(.9)"/><use href="#trees" transform="translate(1288 112) scale(1.4)"/><use href="#trees" transform="translate(1350 28) scale(2.5)"/></g>
+<g fill="none" stroke="#aad0ad" stroke-width="1.5" opacity=".55"><path d="M750 238l117 1m-28 6h56m-170 24h113m48-56h55m-98 45h34m235-43h76m-89 16h90m-108 18h105m31 24h120m-235-6h89m-93 12h41m-385 10h121"/></g>
+<g transform="translate(946 250) rotate(-4)">
+<path d="M-70 2Q-8 14 69-2L41 6H69L-33 10z" fill="#062f32" opacity=".64"/>
+<path d="M-48-20Q-11-8 54-24L41-4Q8 5-33-4z" fill="#83362a" stroke="#142f2b" stroke-width="3"/>
+<path d="M-46-19Q-11-8 53-23" stroke="#f9c97b" stroke-width="3" fill="none"/>
+<path d="M5-14v-103" stroke="#113e39" stroke-width="4"/><path d="M5-117l-25 3 8 4-8 6 25-3z" fill="#a23b25"/>
+<path d="M2-104Q-44-72-45-31L2-26zM10-95Q34-62 45-33L10-28z" fill="#fff2c4" stroke="#735234" stroke-width="1.5"/>
+<path d="M-2-93Q-30-63-35-36L-2-31M14-78l24 42-24 3" fill="none" stroke="#d9a753" stroke-width="2"/>
+<path d="M-20-58l5-9 6 9-6 10z" fill="#24615a"/>
+</g>
+<path d="M0 243l594 1 101 14 31 23 170 19H0zM1130 300l121-31 32-19 72-20 85-4v74z" fill="#082e33"/>
+</svg>
+<div class="wrap">
+<div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="20" cy="20" r="15"/><path d="M6 6l14 9L34 6l-9 14 9 14-14-9-14 9 9-14Z"/><path fill="#103f3d" d="M20 1l4 15 15 4-15 4-4 15-4-15-15-4 15-4Z"/><path fill="currentColor" d="M20 10l3 10-3 10-3-10Z"/></svg>Hyrule Survivors <span>Mod {{MOD_VERSION}}</span></div>
+<h1>Installation guide</h1>
+<p class="requirement">Requires <b>Ocarina of Time</b> <span style="white-space:nowrap">version <strong>1.1.1</strong></span></p>
+</div>
+</header>
+<main class="wrap">
+<noscript><p class="note">This walkthrough needs JavaScript. You can also use the text guides below. Open part 1, part 2 for your computer and then part 3.</p></noscript>
+<div id="wizard" hidden>
+<nav aria-label="Your choices">
+<ol id="steps"></ol>
+<button id="restart" hidden>↻ Start over</button>
+</nav>
+<section class="panel" id="question">
+<button class="back" hidden>← Back</button>
+<h2 tabindex="-1"></h2>
+<p class="lead"></p>
+<div class="cards"></div>
+<div class="note" id="unpack">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M2 19V5h8l2 3h10v11zM2 11h20"/></svg>
+<div><strong>Extract the entire patch ZIP before you begin.</strong>Open START_HERE.html from the extracted folder. Keep the <b>tools</b> folder there too.</div>
+</div>
+<details class="help" id="extractHelp">
+<summary>How do I extract the ZIP?</summary>
+<p><b>Windows</b> — Right-click the ZIP, choose <b>Extract All</b>, then click <b>Extract</b>.</p>
+<p><b>Linux</b> — Right-click the ZIP and choose <b>Extract Here</b>.</p>
+<p><b>macOS</b> — Double-click the ZIP in Finder.</p>
+<p>Open the extracted <b>HyruleSurvivors-patch</b> folder. Double-click <b>START_HERE.html</b>.</p>
+</details>
+<details class="help" id="identify" hidden>
+<summary>How can I tell if I have the right folder?</summary>
+<p>Open <b>romfs</b>. Look for <b>Event</b>, <b>Model</b>, <b>Pack</b> and <b>RSDB</b>. Inside RSDB, look for a filename starting with <b>ActorInfo.Product.111.</b></p>
+<p>If you only have a .nup file, a mod folder or an incomplete copy, choose <b>No</b>.</p>
+</details>
+</section>
+<section id="guide" hidden>
+<div class="overview">
+<div><h2 tabindex="-1">Your installation steps</h2><p id="summary"></p></div>
+<button class="link" id="edit">Change choices</button>
+</div>
+<details class="section" id="folders">
+<summary><span class="number">1</span><span id="folderTitle">Prepare your folders</span></summary>
+<div class="body">
+<p><b>Close the game.</b> Use your own copy of Ocarina of Time <b>1.1.1</b>.</p>
+<div id="export">
+<p>Allow about <b>25 GB</b> of free space for the game files.</p>
+<ol data-app="longshot">
+<li>Open <b>Longshot Launcher</b>. In <b>Settings</b>, click <b>Game</b> and select your copy of Ocarina of Time.</li>
+<li>Still in Settings, click <b>Mods</b>, then <b>Extract game RomFS</b>.</li>
+<li>Choose an empty folder. Longshot will create <b>romfs</b> inside it.</li>
+<li>Wait for <b>RomFS extracted</b>. Click the path to open the folder.</li>
+</ol>
+<div data-app="fritchii">
+<p>In Fritchii, right-click <b>Ocarina of Time</b>. Open the instructions for the option you see in the menu.</p>
+<details class="help"><summary>I see “Dump NUP...”</summary>
+<ol><li>Click <b>Dump NUP...</b> and choose where to save the copy. Give it a new folder name.</li>
+<li>Wait for <b>Extraction Complete</b>. Open the new folder, then open <b>romfs</b>. Keep the original .nup file.</li></ol></details>
+<details class="help"><summary>I see “Dump RomFS”</summary>
+<ol><li>Open the <b>Dump RomFS</b> menu and click <b>Dump RomFS</b> again. If asked, choose <b>Program</b>.</li>
+<li>Choose <b>Full</b>. Wait for Fritchii to open the folder.</li></ol></details>
+</div>
+<div data-app="other">
+<p>Open your emulator’s game list. Look in the game's menu for <b>Dump RomFS</b> or <b>Extract RomFS</b>. Choose a <b>Full</b> copy of the game files. Open the folder when it finishes.</p>
+<p class="hint">Menu names vary. If your emulator has no export option, use Longshot Launcher to extract your game files first, then return here and choose “Yes, I have it”.</p>
+</div>
+</div>
+<h3>Check the game folder</h3>
+<p>Open the original <b>romfs</b> folder. You should see <b>Event</b>, <b>Model</b>, <b>Pack</b> and <b>RSDB</b> inside it. In RSDB, find a file starting with <b>ActorInfo.Product.111.</b></p>
+<h3>Make an empty folder for the mod</h3>
+<p>On your Desktop, create a folder called <b>Mod Output</b>. Leave it empty. Keep both folders handy for step 4.</p>
+<details class="help"><summary>Some files are missing</summary>
+<p>Check the game version is <b>1.1.1</b>. A mod’s romfs only contains some of the files. Use a fresh, complete copy of the original game files.</p>
+<button class="link" id="needExport">Show me how to get a complete copy</button></details>
+<button class="primary next">Next · Check Python →</button>
+</div>
+</details>
+<details class="section" id="python">
+<summary><span class="number">2</span>Open the patch folder and check Python</summary>
+<div class="body">
+<ol data-os="windows">
+<li>In File Explorer, open the extracted folder containing <b>START_HERE.html</b> and <b>tools</b>.</li>
+<li>Click the address bar at the top. Type <kbd>cmd</kbd> and press <kbd>Enter</kbd>. This opens Command Prompt.</li>
+</ol>
+<p data-os="linux">Open the extracted folder containing <b>START_HERE.html</b> and <b>tools</b>. Right-click an empty area in the window and choose <b>Open in Terminal</b>.</p>
+<p data-os="macos">In Finder, right-click the extracted folder containing <b>START_HERE.html</b> and <b>tools</b>. Choose <b>Services</b>, then <b>New Terminal at Folder</b>.</p>
+<details class="help" data-os="linux macos"><summary>I don’t see that menu option</summary>
+<p>Open Terminal. Type <kbd>cd</kbd> followed by a space. Drag the folder containing <b>START_HERE.html</b> into Terminal. Press <kbd class="enter"></kbd>.</p></details>
+<p>Use <b>Python 3.13</b> or <b>3.12</b>. If you’re unsure which you have, try the command below.</p>
+<label class="label">Python version <select id="version"></select></label>
+<p>Click <b>Copy</b>. In <span class="terminal"></span>, press <kbd class="paste"></kbd>, then <kbd class="enter"></kbd>.</p>
+<div class="command"><code id="check"></code><button class="copy">Copy</button></div>
+<p class="success">If the line starts with <b>pip</b> and ends with <b>(python 3.13)</b> or <b>(python 3.12)</b>, keep the window open and go to step 3.</p>
+<details class="help" id="installPython">
+<summary>How do I install Python or change versions?</summary>
+<div data-os="windows">
+<p>Already have Python 3.12? Select it above and try the check again. Otherwise run this command in Command Prompt to install Python 3.13.</p>
+<div class="command"><code>winget install --id Python.Python.3.13 --exact --scope user</code><button class="copy">Copy</button></div>
+<p>Accept the prompts and wait for installation to finish.</p>
+<details class="help"><summary>Windows can’t find winget</summary>
+<ol><li>Open <a href="https://www.python.org/downloads/windows/" target="_blank" rel="noopener noreferrer">Python for Windows</a>. Find a Python <b>3.13</b> release with a <b>Windows installer (64-bit)</b> and download it.</li>
+<li>Open the installer. Check <b>Add python.exe to PATH</b>. Keep <b>pip</b> and the <b>Python launcher</b> enabled. Click <b>Install Now</b>.</li></ol></details>
+</div>
+<div data-os="macos">
+<p>Already have Python 3.12? Select it above and try the check again. Otherwise install Python 3.13.</p>
+<ol><li>Open <a href="https://www.python.org/downloads/macos/" target="_blank" rel="noopener noreferrer">Python for macOS</a>. Choose a Python <b>3.13</b> release with a <b>macOS universal2 installer</b>.</li>
+<li>Download and open the <b>.pkg</b> file. Follow the prompts.</li>
+<li>In Applications, open <b>Python 3.13</b>. Double-click <b>Install Certificates.command</b> and wait for it to finish.</li></ol>
+</div>
+<div data-os="linux">
+<p>Choose your system. Run its command in Terminal and enter your password if asked.</p>
+<label class="label">Linux distribution <select id="distro"><option value="">Choose one</option><option>Ubuntu or Debian</option><option>Fedora</option><option>Arch</option><option>Other</option></select></label>
+<div class="command" hidden><code id="linuxInstall"></code><button class="copy">Copy</button></div>
+<p>If you have a different distribution or your default Python is the wrong version, install <b>Python 3.13</b> with <b>pip</b> in your software manager. Select Python 3.13 above. Run the three patch commands without <b>sudo</b>.</p>
+</div>
+<p>Close <span class="terminal"></span> and reopen it from the patch folder as shown above. Select the version you installed and run the check again.</p>
+</details>
+<details class="help" data-os="windows macos"><summary>I see “No module named pip”</summary>
+<p>Run this command, then repeat the Python check.</p>
+<div class="command"><code id="ensure"></code><button class="copy">Copy</button></div></details>
+<button class="primary next">Next · Download packages →</button>
+</div>
+</details>
+<details class="section" id="packages">
+<summary><span class="number">3</span>Download the Python packages</summary>
+<div class="body">
+<p>Connect to the internet. Copy this command into the same <span class="terminal"></span> window. Press <kbd class="paste"></kbd>, then <kbd class="enter"></kbd>.</p>
+<div class="command"><code id="download"></code><button class="copy">Copy</button></div>
+<p class="success">Wait for <b>Successfully installed</b>. Leave the window open.</p>
+<details class="help"><summary>The download failed</summary>
+<p>If you see <b>tools/requirements.txt</b> with “No such file”, extract the entire ZIP and open <span class="terminal"></span> in the folder containing <b>tools</b> as shown in step 2.</p>
+<p>For a connection or version error, check your internet connection and confirm Python 3.12 or 3.13 in step 2. Run the download again.</p>
+</details>
+<button class="primary next">Next · Build the mod →</button>
+</div>
+</details>
+<details class="section" id="build">
+<summary><span class="number">4</span>Enter the two folder paths and build the mod</summary>
+<div class="body">
+<p data-os="windows">Open each folder in File Explorer. Press <kbd>Alt+D</kbd>, then <kbd>Ctrl+C</kbd> to copy the address. Click the matching box below and press <kbd>Ctrl+V</kbd>.</p>
+<p data-os="linux">Open each folder in your file manager. Press <kbd>Ctrl+L</kbd>, then <kbd>Ctrl+C</kbd> to copy the path. Click the matching box below and press <kbd>Ctrl+V</kbd>.</p>
+<p data-os="macos">Click each folder once in Finder. Press <kbd>Option+Command+C</kbd> to copy its path. Click the matching box below and press <kbd>Command+V</kbd>.</p>
+<label class="label" for="romfs">Game files · the romfs folder with Pack and RSDB inside</label>
+<input id="romfs" autocomplete="off" spellcheck="false" aria-describedby="pathStatus">
+<label class="label" for="output">Finished mod · the empty Mod Output folder you created</label>
+<input id="output" autocomplete="off" spellcheck="false" aria-describedby="pathStatus">
+<p class="hint">Your paths stay on this page. The patcher checks the files when you run it.</p>
+<h3>Your patch command</h3>
+<p class="status" id="pathStatus" role="status"></p>
+<div class="command"><code id="patch"></code><button class="copy" disabled>Copy</button></div>
+<p>Once you see the command, click <b>Copy</b>. In <span class="terminal"></span>, press <kbd class="paste"></kbd>, then <kbd class="enter"></kbd>. This can take several minutes.</p>
+<p class="success">Wait until you see <b>Created</b> followed by the path to <b>HyruleSurvivors-mod</b>.</p>
+<details class="help"><summary>The patcher stopped with an error</summary>
+<p><b>Can’t find tools/patch.py</b> — Open <span class="terminal"></span> in the folder containing <b>tools</b> as shown in step 2.</p>
+<p><b>Missing game files</b> — Check that the first path opens the folder with Pack and RSDB from version 1.1.1. Revisit step 1 if needed.</p>
+<p><b>Output folder missing or already in use</b> — Create a new empty folder outside romfs. Paste its path in the second box and copy the new command.</p>
+</details>
+<button class="primary next">Next · Enable the mod →</button>
+</div>
+</details>
+<details class="section" id="install">
+<summary><span class="number">5</span><span id="installTitle">Enable the mod</span></summary>
+<div class="body">
+<p>Keep the game closed. <b>Back up your saves</b> and disable any older copy of Hyrule Survivors.</p>
+<p>Open <b>Mod Output</b>. Use the whole <b>HyruleSurvivors-mod</b> folder. It contains <b>mod.toml</b>, <b>preview.jpg</b> and <b>romfs</b>.</p>
+<ol data-app="longshot">
+<li>Open Longshot Launcher. Select the profile you play with.</li>
+<li>Click <b>Mods</b>, then <b>Add mods</b>, then <b>Add a folder</b>.</li>
+<li>In Mod Output, select <b>HyruleSurvivors-mod</b> and confirm the import.</li>
+<li>Find <b>Hyrule Survivors</b> under <b>Your mods</b>. Switch it on.</li>
+</ol>
+<ol data-app="fritchii">
+<li>In Fritchii, right-click Ocarina of Time. Click <b>Open Mod Data Location</b>. Leave that window open.</li>
+<li>If it contains an older Hyrule Survivors folder, move it to a backup location first.</li>
+<li>Go back to Mod Output. Copy the entire <b>HyruleSurvivors-mod</b> folder into the window you opened.</li>
+<li>Right-click the game again. Choose <b>Configure Game</b>, then <b>Add-Ons</b>. Check <b>HyruleSurvivors-mod</b> and click <b>OK</b>.</li>
+</ol>
+<div data-app="other">
+<p>In your emulator, open the <b>mods folder for Ocarina of Time</b>. Menu names vary. For emulators that support RomFS mods, copy the entire <b>HyruleSurvivors-mod</b> folder there. Enable it in the game's mod settings.</p>
+<p>Check that you can open <b>HyruleSurvivors-mod → romfs → Pack</b> from the mods folder. Keep your original game files separate.</p>
+</div>
+<p class="success"><b>Ready to play.</b> Start Ocarina of Time with the mod enabled.</p>
+<details class="help"><summary>I can’t find the mod</summary>
+<p>Look at the line starting with <b>Created</b> in <span class="terminal"></span>. It gives the exact folder path. If you never saw it, check the error in step 4.</p>
+<p>Open <b>HyruleSurvivors-mod</b> once. You should see <b>romfs</b> immediately. If there’s a second HyruleSurvivors-mod folder inside, use that inner folder.</p>
+</details>
+</div>
+</details>
+</section>
+</div>
+<footer>
+<details><summary>Prefer plain text? Open the numbered guides</summary>
+<p>Read part 1, choose part 2 for your computer, then read part 3.</p>
+<div class="files">
+<a href="1_create_romfs_folder.txt">1 · Game files</a>
+<a href="2_patch_on_windows.txt">2 · Windows</a>
+<a href="2_patch_on_linux.txt">2 · Linux</a>
+<a href="2_patch_on_macos.txt">2 · macOS</a>
+<a href="3_install_finished_mod.txt">3 · Enable the mod</a>
+</div>
+</details>
+<p>Works offline. You’ll need internet to download Python and its packages.</p>
+</footer>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const all = selector => [...document.querySelectorAll(selector)];
+const icons = {
+  windows: '<path fill="currentColor" d="M3 7l14-2v14H3zm16-2l18-3v17H19zM3 21h14v14L3 33zm16 0h18v17l-18-3z"/>',
+  macos: '<path fill="currentColor" d="M27 1c0 5-3 9-8 9 0-5 4-9 8-9zM34 14c-6 4-5 12 1 15-2 5-5 10-9 10-3 0-4-2-7-2s-4 2-7 2C5 39-2 20 6 13c4-4 8-3 13-1 6-2 10-4 15 2z"/>',
+  linux: '<path fill="currentColor" d="M20 1c-10 0-8 10-10 15C7 20 3 26 6 32l7 3h14l7-3c3-6-1-12-4-16C28 11 30 1 20 1Z"/><g fill="#fffdf2"><ellipse cx="20" cy="24" rx="9" ry="10"/><ellipse cx="17" cy="11" rx="2.5" ry="3.6"/><ellipse cx="23" cy="11" rx="2.5" ry="3.6"/></g><path fill="#183c37" d="M16 11h2v3h-2zm6 0h2v3h-2z"/><path fill="#dfa245" d="M14 15l6-3 6 3-6 4zm-12 21 3-7 5-1 6 7-2 4zm36 0-3-7-5-1-6 7 2 4z"/>',
+  yes:'<path d="M3 31V8h14l4 4h16v19zM13 21l5 5 10-10"/>',
+  no:'<circle cx="20" cy="20" r="16"/><path d="M14 15c0-9 13-8 12-1 0 5-6 4-6 10m0 5v1"/>',
+  longshot:'<circle cx="20" cy="20" r="15"/><path d="M29 10l-6 13-13 6 6-13zm-13 6 7 7M20 1v6m0 26v6M1 20h6m26 0h6"/>',
+  fritchii:'<path d="M4 33L7 9h26l3 24-10-7H14zM11 18h8m-4-4v8m10-3v1m4-5v1"/>',
+  other:'<rect x="3" y="6" width="34" height="24" rx="3"/><path d="M20 30v5m-8 0h16M15 12l10 6-10 6z"/>'
+};
+const questions = [
+  {step:'Computer', title:'Which computer are you using?', text:'Choose the system you’ll use to build the mod.',
+   options:{windows:'Windows',linux:'Linux',macos:'macOS'}},
+  {step:'Game files', title:'Do you have a romfs folder?', text:'You need the complete game files from Ocarina of Time version 1.1.1.',
+   options:{yes:'Yes, I have it',no:'No, help me make it'}},
+  {step:'Launcher', title:'How do you play Ocarina of Time?', text:'Choose the program you use to start the game.',
+   options:{longshot:'Longshot Launcher',fritchii:'Fritchii',other:'Other emulator'}}
+];
+const platforms = {
+  windows:{terminal:'Command Prompt',paste:'Ctrl+V',enter:'Enter',python:['py -3.13','py -3.12'],
+           game:'C:\\Games\\Ocarina\\romfs',folder:'C:\\Users\\Sam\\Desktop\\Mod Output'},
+  linux:{terminal:'Terminal',paste:'Ctrl+Shift+V',enter:'Enter',python:['python3','python3.13','python3.12'],
+         game:'/home/sam/Game/romfs',folder:'/home/sam/Desktop/Mod Output'},
+  macos:{terminal:'Terminal',paste:'Command+V',enter:'Return',python:['python3.13','python3.12'],
+         game:'/Users/sam/Game/romfs',folder:'/Users/sam/Desktop/Mod Output'}
+};
+const steps = all('.section');
+const answers = [];
+let page = 0;
+const question = byId('question');
+const guide = byId('guide');
+const version = byId('version');
+const romfs = byId('romfs');
+const output = byId('output');
+
+function showPage(index, focus = true) {
+  page = index;
+  byId('restart').hidden = !answers.length;
+  const tracker = byId('steps');
+  tracker.replaceChildren();
+  [...questions.map(q => q.step), 'Your guide'].forEach((label, i) => {
+    const item = document.createElement('li');
+    const number = document.createElement('b');
+    number.textContent = i < page ? '✓' : i+1;
+    const caption = document.createElement(i < page ? 'button' : 'span');
+    caption.textContent = label;
+    if (i === page) item.setAttribute('aria-current','step');
+    if (i < page) {
+      item.className = 'done';
+      caption.onclick = () => showPage(i);
+    }
+    item.append(number,caption);
+    tracker.append(item);
+  });
+  const q = questions[page];
+  question.hidden = !q;
+  guide.hidden = !!q;
+  if (q) {
+    question.querySelector('h2').textContent = q.title;
+    question.querySelector('.lead').textContent = q.text;
+    question.querySelector('.back').hidden = page === 0;
+    byId('unpack').hidden = byId('extractHelp').hidden = page !== 0;
+    byId('identify').hidden = page !== 1;
+    const cards = question.querySelector('.cards');
+    cards.replaceChildren();
+    cards.style.setProperty('--count', Object.keys(q.options).length);
+    for (const [key,label] of Object.entries(q.options)) {
+      const button = document.createElement('button');
+      button.className = 'choice';
+      if (answers[page] === key) button.classList.add('selected');
+      button.innerHTML = '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><g '+(page === 0 ? 'stroke="none"':'')+'>'+icons[key]+'</g></svg><span></span>';
+      button.querySelector('span').textContent = label;
+      button.onclick = () => {
+        if (page === 0 && key !== answers[0]) {
+          romfs.value = output.value = '';
+          version.replaceChildren();
+          for (const exe of platforms[key].python) {
+            version.add(new Option(exe === 'python3' ? 'System default (python3)' : 'Python '+exe.slice(-4), exe));
+          }
+        }
+        answers[page] = key;
+        showPage(page+1);
+      };
+      cards.append(button);
+    }
+  } else {
+    prepareGuide();
+  }
+  if (focus) {
+    const title = (q ? question : guide).querySelector('h2');
+    title.focus({preventScroll:true});
+    document.querySelector('nav').scrollIntoView({block:'nearest'});
+  }
+}
+
+function openStep(step, focus = true) {
+  for (const section of steps) section.open = section === step;
+  if (focus) {
+    step.querySelector('summary').focus({preventScroll:true});
+    step.scrollIntoView({block:'start'});
+  }
+}
+
+function prepareGuide() {
+  const [os,hasFiles,app] = answers;
+  const platform = platforms[os];
+  const launcher = questions[2].options[app];
+  byId('summary').textContent = [questions[0].options[os],hasFiles === 'yes' ? 'Have romfs' : 'Need romfs',launcher].join('  ·  ');
+  for (const el of all('[data-os]')) el.hidden = !el.dataset.os.split(' ').includes(os);
+  for (const el of all('[data-app]')) el.hidden = el.dataset.app !== app;
+  for (const key of ['terminal','paste','enter']) {
+    for (const el of all('.'+key)) el.textContent = platform[key];
+  }
+  byId('folderTitle').textContent = hasFiles === 'yes' ? 'Check your folders' : 'Get your game files and prepare two folders';
+  byId('installTitle').textContent = 'Enable the mod in '+(app === 'other' ? 'your emulator' : launcher);
+  byId('export').hidden = hasFiles === 'yes';
+  romfs.placeholder = 'Example   '+platform.game;
+  output.placeholder = 'Example   '+platform.folder;
+  updateCommands();
+  openStep(steps[0],false);
+}
+
+function cleanPath(raw, windows) {
+  let path = raw.trim();
+  if (path.startsWith('"') && path.endsWith('"')) path = path.slice(1,-1);
+  if (/[\x00-\x1f\x7f]/.test(path)) return '';
+  if (windows) {
+    path = path.replaceAll('/','\\');
+    if (!/^(?:[A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)/.test(path) || /["<>|%!*?]/.test(path) || path.slice(2).includes(':')) return '';
+  } else if (!path.startsWith('/')) return '';
+  // Compare paths with repeated separators folded, retaining a Windows network prefix.
+  path = windows ? path.slice(0,2) + path.slice(2).replace(/\\+/g, '\\') : path.replace(/\/+/g, '/');
+  const parts = path.split(windows ? '\\' : '/');
+  if (parts.some(s => s === '.' || s === '..' || (windows && /[ .]$/.test(s)))) return '';
+  return path.replace(windows ? /\\+$/ : /\/+$/, '');
+}
+
+function quotePath(path, windows) {
+  // Command Prompt uses double quotes. POSIX shells need literal single quotes escaped separately.
+  return windows ? '"' + path + '"' : "'" + path.replaceAll("'", "'\"'\"'") + "'";
+}
+
+function updateCommands() {
+  const exe = version.value;
+  byId('check').textContent = exe+' -m pip --version';
+  byId('ensure').textContent = exe+' -m ensurepip --upgrade';
+  byId('download').textContent = exe+' -m pip install --only-binary=:all: --target tools/deps -r tools/requirements.txt';
+  const windows = answers[0] === 'windows';
+  const sep = windows ? '\\' : '/';
+  const source = cleanPath(romfs.value, windows);
+  const target = cleanPath(output.value, windows);
+  const status = byId('pathStatus');
+  const patch = byId('patch');
+  let error = '';
+  if (!romfs.value.trim() || !output.value.trim()) {
+    error = 'Paste both folder paths above to unlock Copy.';
+  } else if (!source || !target || (windows && /^[A-Za-z]:$/.test(target))) {
+    error = 'Copy the full path of the '+(!source ? 'game' : 'output')+' folder again. '+(windows ? 'Use a drive path such as C:\\Games\\romfs. Avoid % and ! in folder names.' : 'The path must start with /.');
+  } else if (source.split(sep).pop().toLowerCase() !== 'romfs') {
+    error = 'Open the romfs folder itself and copy its path. The first path should end in '+sep+'romfs.';
+  } else if ((target+sep).toLowerCase().startsWith((source+sep).toLowerCase())) {
+    error = 'Create a separate Mod Output folder outside romfs and paste its path in the second box.';
+  }
+  status.classList.toggle('problem', Boolean(error && romfs.value && output.value));
+  status.textContent = error;
+  patch.textContent = error ? 'Waiting for two folder paths…' :
+    exe+' tools/patch.py --romfs '+quotePath(source,windows)+' --output-dir '+quotePath(target,windows);
+  patch.nextElementSibling.disabled = Boolean(error);
+  for (const button of all('.copy')) button.textContent = 'Copy';
+}
+
+async function copyCommand(button) {
+  const code = button.previousElementSibling;
+  const text = code.textContent;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    copied = true;
+  } catch {
+    // Local file pages may lack clipboard permission. Leave the text selected for manual copying.
+    const selection = window.getSelection();
+    selection.selectAllChildren(code);
+    try { copied = document.execCommand('copy'); } catch {}
+    if (copied) selection.removeAllRanges();
+  }
+  if (code.textContent !== text) return;
+  button.textContent = copied ? 'Copied ✓' : (answers[0] === 'macos' ? 'Press Command+C' : 'Press Ctrl+C');
+  clearTimeout(button.resetTimer);
+  button.resetTimer = setTimeout(() => {button.textContent = 'Copy';}, 3200);
+}
+
+byId('distro').onchange = e => {
+  const cmd = ['','sudo apt install python3 python3-pip','sudo dnf install python3 python3-pip','sudo pacman -S python python-pip',''][e.target.selectedIndex];
+  byId('linuxInstall').parentElement.hidden = !cmd;
+  byId('linuxInstall').textContent = cmd;
+  byId('linuxInstall').nextElementSibling.textContent = 'Copy';
+};
+byId('restart').onclick = () => {
+  answers.length = 0;
+  romfs.value = output.value = '';
+  byId('distro').selectedIndex = 0;
+  byId('distro').dispatchEvent(new Event('change'));
+  for (const d of all('details')) d.open = false;
+  updateCommands();
+  showPage(0);
+};
+byId('edit').onclick = () => showPage(0);
+question.querySelector('.back').onclick = () => showPage(page-1);
+byId('needExport').onclick = () => {
+  answers[1] = 'no';
+  byId('needExport').parentElement.open = false;
+  prepareGuide();
+  openStep(steps[0]);
+};
+steps.forEach((section,index) => {
+  const next = section.querySelector('.next');
+  if (next) next.onclick = () => openStep(steps[index+1]);
+});
+for (const button of all('.copy')) {
+  button.setAttribute('aria-live','polite');
+  button.onclick = () => copyCommand(button);
+}
+version.onchange = updateCommands;
+romfs.oninput = output.oninput = updateCommands;
+showPage(0,false);
+byId('wizard').hidden = false;
+</script>
+</body>
+</html>

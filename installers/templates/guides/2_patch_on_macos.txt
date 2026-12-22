@@ -1,0 +1,84 @@
+HYRULE SURVIVORS   /   MAC                            PART 2 OF 3
+Build the mod for Ocarina of Time 1.1.1
+======================================================================
+For the interactive guide, open START_HERE.html in your browser.
+
+In Finder, right-click the folder containing this guide and tools.
+Choose "Services", then "New Terminal at Folder".
+
+QUICK COMMANDS
+----------------------------------------------------------------------
+Paste one command at a time with Command+V. Press Return after each line.
+
+1. Check Python
+
+python3.13 -m pip --version
+
+   If you see a line starting with "pip", go to step 2.
+   If you get an error, follow "Install Python" below and repeat step 1.
+
+2. Download the Python packages the patcher needs
+
+python3.13 -m pip install --only-binary=:all: --target tools/deps -r tools/requirements.txt
+
+   Wait for "Successfully installed" before you continue.
+
+3. Build the mod     EDIT THIS LINE BEFORE RUNNING IT
+
+python3.13 tools/patch.py --romfs "PATH 1" --output-dir "PATH 2"
+
+   Open a new document in TextEdit. Choose "Make Plain Text" in Format
+   if available. Paste the command above. Keep the straight quotes.
+
+   PATH 1   In Finder, click once on the romfs folder from part 1.
+            Press Option+Command+C to copy its location.
+            Select just PATH 1 in TextEdit and press Command+V.
+
+   PATH 2   Click once on the empty Mod Output folder on your Desktop.
+            Press Option+Command+C. Select just PATH 2 in TextEdit
+            and press Command+V.
+
+   Example for PATH 2     "/Users/sam/Desktop/Mod Output"
+
+   Copy the edited line. Paste it into Terminal and press Return.
+   Leave the window open. The patcher can take several minutes.
+
+   DONE   When you see "Created" followed by the folder name, open
+          3_install_finished_mod.txt.
+
+
+INSTALL PYTHON   If step 1 failed
+----------------------------------------------------------------------
+
+Already have Python 3.12? Change python3.13 to python3.12 in all three
+commands and try step 1 again.
+
+If you need Python
+
+   a) Visit https://www.python.org/downloads/macos/
+   b) Find a Python 3.13 release. Download the macOS universal2 installer.
+   c) Open the .pkg file and follow the prompts.
+   d) In Applications, open Python 3.13. Double-click the file named
+      "Install Certificates.command" and wait for it to finish.
+   e) Quit Terminal. Reopen it from the patch folder and repeat step 1.
+
+
+HELP
+----------------------------------------------------------------------
+
+Missing "New Terminal at Folder" or "No such file" for tools/patch.py
+    Open Terminal. Type cd followed by one space. Drag the folder
+    containing this guide and tools into Terminal. Press Return.
+    Run the command again.
+
+Step 2 cannot download the packages
+    Check your internet connection and repeat step 1 to confirm that
+    Python 3.12 or 3.13 is running. Then retry step 2.
+
+The patcher cannot find romfs
+    Check PATH 1. The address should end in /romfs. Open that folder
+    and check that you can see Pack and RSDB inside it.
+
+"HyruleSurvivors-mod already exists"
+    Create a new empty folder. Use its location for PATH 2 and repeat
+    only step 3.

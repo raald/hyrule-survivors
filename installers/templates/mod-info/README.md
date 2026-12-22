@@ -1,19 +1,14 @@
-# Hyrule Survivors
+# The Light Between Ages [DLC] Hyrule Survivors
 
-*The Village and the Temple*
+![The Light Between Ages at sunset](preview.jpg)
 
-![Hyrule Survivors preview](preview.jpg)
+2 new regions (sea & desert), explorable Hyrule Castle, 1 Dungeon, 2 main and 2 side quests, 3 new playable characters, new mini-games
 
-A fan-made expansion for Ocarina of Time on Switch 2. Two new Threads of
-Time quests take you through Kakariko Village and Lake Hylia. Help rebuild
-their communities, uncover the Temple of Light, and unlock playable Sheik
-and Zelda.
+## Getting started
 
-To get started, talk to the carpenter chief at Gerudo Valley after freeing
-the carpenters, or explore Kakariko Village and Lake Hylia. See GameBanana
-for updates, screenshots, and a spoiler-marked guide.
-
-[Hyrule Survivors on GameBanana](https://gamebanana.com/mods/743269)
+Use Ocarina of Time version 1.1.1. After freeing the carpenters, talk to
+the carpenter chief in Gerudo Valley. You can also start by exploring
+Kakariko Village or Lake Hylia.
 
 ## Credits
 

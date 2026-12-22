@@ -16,7 +16,7 @@ final class Setup: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var installing = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window.title = "Hyrule Survivors Setup 4.3.0"
+        window.title = "Hyrule Survivors Setup 4.3.1"
         window.delegate = self
         window.contentMinSize = NSSize(width: 530, height: 300)
         romfs.placeholderString = "Select the complete game romfs folder"

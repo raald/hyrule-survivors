@@ -1,4 +1,4 @@
-# Build Hyrule Survivors 4.3.0
+# Build Hyrule Survivors 4.3.1
 
 Run the matching command from the directory containing this guide
 (`public-git-release` in the development checkout). The builders download their
@@ -8,8 +8,8 @@ For a directly importable `.lsmod`, follow [Native Longshot package](#native-lon
 
 Keep the entire source folder together. Under `mod-source/MarketRowBehindWindmill/tools/`,
 the installers need the four translations in `princess_plan_text/` and the
-five compressed sail and sign designs in `sail_art/`. All four installers
-and the native Longshot package use the same generator.
+five compressed sail and sign designs in `sail_art/`. The patcher, all four
+installers and the native Longshot package use the same generator.
 
 The editable SVGs and `sail_art/bake.py` are included for artists. After
 editing a design, run the script with Inkscape and ImageMagick's `convert`
@@ -18,10 +18,47 @@ on your path. Ordinary installer builds use the prepared `.rgb.z` and
 
 | Target | Requirements | Command | Output |
 | --- | --- | --- | --- |
+| Manual patch ZIP | Python 3.11 or newer on the build machine | `python3 installers/build_patch.py` | `HyruleSurvivors-patch.zip` |
 | Windows x64 executable | x64 Windows, Python 3.11 or newer, .NET Framework C# compiler | `py -3.11 installers/build_windows.py` | `HylianSurvivors-Setup.exe` |
 | Script installer ZIP | Python 3.11 or newer on the build machine | `python3 installers/build_python.py` | `HyruleSurvivors-install.zip` |
 | Linux x86-64 | x86-64 Linux, Python 3.12 or newer | `python3 installers/build_linux.py` | `HylianSurvivors-Setup-linux-x86_64.AppImage` |
 | macOS | Apple Silicon or Intel Mac, Python 3.13, Xcode command-line tools | `python3.13 installers/build_macos.py` | `HylianSurvivors-Setup.app` |
+
+## Manual patch ZIP
+
+Run `python3 installers/build_patch.py` to create
+`dist/HyruleSurvivors-patch.zip`. Use `--out` to choose another ZIP path.
+Distribute this ZIP on its own. It contains the patcher, generator sources,
+artwork, configuration, pinned AINB compiler source, dependency list and
+licenses. It includes no game files, Windows launchers, PowerShell scripts,
+setup app or Python runtime.
+
+Players extract the entire ZIP and open **START_HERE.html** in a browser.
+The offline guide asks for the operating system, whether the player already
+has a complete `romfs` from **Ocarina of Time 1.1.1**, and the launcher.
+It shows the matching steps and formats the commands with the player's
+folder paths. The player runs them manually. The page keeps paths in memory
+and works without a web server. The builder reads the mod version from
+`installers/templates/mod-info/mod.json`.
+
+The five numbered text guides cover the same process without JavaScript.
+
+1. [Copy the original game files](installers/templates/guides/1_create_romfs_folder.txt)
+   from **Ocarina of Time version 1.1.1** using Longshot or Fritchii.
+2. Open the guide for [Windows](installers/templates/guides/2_patch_on_windows.txt),
+   [Linux](installers/templates/guides/2_patch_on_linux.txt) or
+   [macOS](installers/templates/guides/2_patch_on_macos.txt). The three commands
+   check Python and pip, download the pinned packages to `tools/deps`, then build
+   the mod. Replace `PATH 1` with the full path to the game's `romfs` folder
+   and `PATH 2` with the full path to an empty folder for the finished mod.
+   Keep both pairs of double quotes. Use Python 3.12 or 3.13. Only the
+   dependency download needs internet.
+3. [Add the finished folder](installers/templates/guides/3_install_finished_mod.txt)
+   to Longshot or Fritchii. The patcher creates `HyruleSurvivors-mod` in the
+   chosen output directory. It leaves existing copies and profiles alone.
+
+Run `python3 installers/test_build_patch.py` to check the archive and patch
+commands without game files or downloads.
 
 ## Sheik’s tunics and adult Zelda’s dresses
 
@@ -81,13 +118,13 @@ This target builds the mod on the author's machine. Players import one
 `.lsmod` in **Mods → Add mods → Add a file**. They need a compatible
 Longshot build and their own game. Python is only needed to build the package.
 
-Use Python 3.12 or 3.13 in a virtual environment and a Longshot builder
+Use Python 3.12 or 3.13 in a virtual environment, Git and a Longshot builder
 with [content aliases](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/main/docs/modding/content.md#a-game-file-at-another-path-alias)
 and [asset patches](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/main/docs/modding/files.md#asset-patches).
-[Nightly 1539](https://git.magicbean.dev/MagicBeanDev/Longshot/releases/tag/nightly-1539-74de38be)
-supports both. Stable 4.1.0 lacks these features. Use a complete, unmodified
-Longshot export named `romfs` with the Product.111 actor tables. Pass the
-folder itself. The builder reads it through a temporary profile.
+Use [Longshot 4.2.0](https://git.magicbean.dev/MagicBeanDev/Longshot/releases/tag/v4.2.0)
+and a complete, unmodified **1.1.1** game export named `romfs` with the
+Product.111 actor tables. Pass the folder itself. The builder reads it
+through a temporary profile. Run these commands from the repository root.
 
 ```sh
 python -m pip install -r mod-source/MarketRowBehindWindmill/requirements.txt mmh3==5.3.1
@@ -96,7 +133,7 @@ python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder 
 
 On Windows, point `--longshot-builder` at the builder executable. Use
 `--out "path/to/test.lsmod"` to change the default output of
-`dist/local.hyrulesurvivors_4.3.0.lsmod`. The local test uses
+`dist/local.hyrulesurvivors_4.3.1.lsmod`. The local test uses
 `local/hyrulesurvivors` and leaves the license unset. Longshot will flag
 both settings during its checks. Use a separate test
 profile to avoid replacing an existing import with the same ID. Do not
@@ -120,16 +157,58 @@ Run `python installers/test_build_longshot.py` to check the packaging logic
 using small synthetic files. Set the `LONGSHOT_BUILDER` environment variable
 to the builder executable to include the real patch and packaging test.
 
-### Preparing a release
+### Try the multi-source build
 
-Add `--version` to build a release with the project's author and license.
-Use a new three-part version for every published build.
+After installing the dependencies above, run this command to build a separate local test file.
 
 ```sh
-python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder "/path/to/longshot-builder" --version 4.3.0
+python installers/build_longshot.py --multi-source --romfs "/path/to/romfs" --longshot-builder "/path/to/longshot-builder"
 ```
 
-This writes `dist/hyraald.hyrulesurvivors_4.3.0.lsmod` with the ID
+In a separate Longshot 4.2.0 profile, choose **Mods → Add mods → Add a file**
+and select `dist/local.hyrulesurvivors_4.3.1_multi-source.lsmod`. Enable only
+this copy of Hyrule Survivors. It shares the usual local mod ID. Keep the
+adjacent JSON report on the build machine.
+
+1. Check both Cucci boards and the boat rental sign. Board, steer, jump off
+   and reboard at sea and at Outset Islet. Switch sails at the racks.
+2. Check all three tunics on Sheik and adult Zelda, then check young Zelda.
+3. In both Ganondorf fights check running, recovery, attacks and damage effects.
+   Relaunch once and check for missing packs or unapplied patches in the log.
+
+Each binary patch still uses a single original. Longshot copies the original
+to a private path with `alias`, applies the patch there and then assembles
+the actors with `changeActor` component imports. This last step relies on
+Longshot resolving an aliased pack by its existing actor name. Test it in
+the game. The builder compares the reconstructed pack members and runs
+the generated content script in Longshot's headless test engine. It checks
+the alias paths and actor instructions, tests each binary patch at its
+original path and verifies its input and output hashes after moving it.
+
+The two Ganondorf encounters load running and recovery from separate animation
+files. Only the temporary native build changes the resource lists and sizes.
+The normal overlay stays intact. The builder reserves room for these recipes
+and uses any remaining slots in Longshot's 1,024 declarations for actor packs
+with the most shared member data. Other new files can still ship whole.
+
+**Review before distributing.** In the report, `patched_aliases` maps each new
+path to its source. `component_imports` lists the parts each actor needs.
+`patch_bytes` gives the decoded result size and the literal bytes stored
+in each patch before compression. Literal data can include material from
+another game file, especially on fitted outfits. Review it along with
+`whole_files`. Longshot's `package.romfs` warning identifies whole files
+by their format. It cannot determine who authored their contents.
+
+### Preparing a release
+
+Use `--multi-source` for the 4.3.1 release. Add `--version` to include the
+project's author and license. Use a new three-part version for every published build.
+
+```sh
+python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder "/path/to/longshot-builder" --multi-source --version 4.3.1 --out dist/hyraald.hyrulesurvivors_4.3.1.lsmod
+```
+
+This writes `dist/hyraald.hyrulesurvivors_4.3.1.lsmod` with the ID
 `hyraald/hyrulesurvivors` and author `hyraald`. The package includes the
 [GNU GPL version 3](LICENSE) and declares `GPL-3.0-only`. The source link
 defaults to [raald/hyrule-survivors](https://github.com/raald/hyrule-survivors).
@@ -151,8 +230,18 @@ that change the same paths. An asset patch still replaces its target file.
 
 The script never uploads anything. Disable any earlier `local/hyrulesurvivors`
 installation before testing the release because the two IDs are distinct.
-Once ready, host the reviewed `.lsmod` at a permanent public HTTPS URL and
-use [Publish a mod](https://longshot-mods.magicbean.dev/submit/). Check the
-preview against the report. The first release requires review. See the
+
+1. Confirm that the owner in `mod.toml` matches your account or organization
+   on git.magicbean.dev. The published ID is permanent.
+2. Tag the matching source and attach the reviewed `.lsmod` to a public GitHub
+   Release. Keep the game dump, generated overlay and local report private.
+3. Use [Publish a mod](https://longshot-mods.magicbean.dev/submit/). Choose
+   the package option and enter the asset's direct HTTPS download URL.
+   The manifest and game scripts are inside the package.
+4. Compare the preview with the report's `sha256`, the Longshot content hash.
+   The downloaded archive has its own separate file checksum. Submit the
+   listing for review and keep the published asset unchanged.
+
+The first release requires review. See the
 [submission guide](https://git.magicbean.dev/MagicBeanDev/LongshotMods/src/branch/main/docs/submitting.md)
 for the rules on licenses, game files and updates.

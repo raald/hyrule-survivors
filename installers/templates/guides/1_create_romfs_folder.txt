@@ -1,0 +1,81 @@
+HYRULE SURVIVORS                                      PART 1 OF 3
+Prepare your game files
+======================================================================
+For the interactive guide, open START_HERE.html in your browser.
+
+Required game version    Ocarina of Time 1.1.1
+Free space               About 25 GB to copy the game files
+
+QUICK STEPS
+----------------------------------------------------------------------
+
+Close the game. Unpack the Hyrule Survivors patch ZIP.
+
+   Windows     Right-click the ZIP and choose "Extract All".
+   Linux       Right-click the ZIP and choose "Extract Here".
+   Mac         Double-click the ZIP in Finder.
+
+Open the folder containing these five guides and the folder named tools.
+
+1. Get a copy of your game files
+
+   The folder containing the game's files is called romfs. If you already
+   have a complete copy from version 1.1.1, skip to step 2.
+
+   Otherwise, follow the instructions for the program you use.
+
+
+   LONGSHOT LAUNCHER
+
+   a) Open Settings. Click Game and select your copy of Ocarina of Time.
+   b) Still in Settings, click Mods. Click "Extract game RomFS".
+   c) Choose an empty folder. Longshot will create romfs inside it.
+   d) When you see "RomFS extracted", click the path to open romfs.
+
+
+   FRITCHII
+
+   a) Right-click Ocarina of Time in your game list.
+   b) Look for "Dump NUP..." in the menu.
+
+      If you see "Dump NUP..."
+      Click it. Choose where to save the copy and type a new folder name.
+      Wait for "Extraction Complete". Open the new folder, then open romfs.
+      Keep your original .nup file.
+
+      If you only see "Dump RomFS"
+      Open that menu and click "Dump RomFS" again. If asked which files
+      to copy, choose "Program". Choose "Full" so you get all the files.
+      Fritchii will open the finished folder.
+
+
+2. Check the folder you just opened
+
+   You should see all four of these folders directly inside romfs.
+
+       romfs
+           Event
+           Model
+           Pack
+           RSDB
+
+   Open RSDB. Look for a file whose name starts with ActorInfo.Product.111.
+   If it is missing, check that the game is version 1.1.1 and repeat
+   step 1. Use the original game files. A mod's romfs is incomplete.
+
+
+3. Make an empty folder for the finished mod
+
+   On your Desktop, create a new folder called Mod Output. Leave it empty.
+   Keep the two folders separate. You will need both in part 2.
+
+       PATH 1     romfs         The game files you checked in step 2
+       PATH 2     Mod Output    The empty folder on your Desktop
+
+
+NEXT   Open the file that matches your computer
+----------------------------------------------------------------------
+
+   Windows     2_patch_on_windows.txt
+   Linux       2_patch_on_linux.txt
+   Mac         2_patch_on_macos.txt

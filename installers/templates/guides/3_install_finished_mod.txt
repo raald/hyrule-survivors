@@ -1,0 +1,66 @@
+HYRULE SURVIVORS                                      PART 3 OF 3
+Add the finished mod to your game
+======================================================================
+For the interactive guide, open START_HERE.html in your browser.
+
+Close Ocarina of Time 1.1.1 and back up your saves. If you have an older
+copy of Hyrule Survivors, disable it before adding this one.
+
+QUICK STEPS
+----------------------------------------------------------------------
+
+Open Mod Output on your Desktop. Find the folder named HyruleSurvivors-mod.
+Select the whole folder, including everything inside it.
+
+    Mod Output
+        HyruleSurvivors-mod       <--- Use this folder
+            mod.toml
+            preview.jpg
+            romfs
+
+Follow just the section for the program you use.
+
+
+LONGSHOT LAUNCHER
+----------------------------------------------------------------------
+
+1. Open Longshot Launcher. Select the profile you play with.
+
+2. Click "Mods", then "Add mods". Choose "Add a folder".
+
+3. Open Mod Output. Select HyruleSurvivors-mod and confirm the import.
+
+4. Find Hyrule Survivors under "Your mods". Switch it on, then start
+   the game with the same profile.
+
+
+FRITCHII
+----------------------------------------------------------------------
+
+1. Right-click Ocarina of Time in the game list.
+   Click "Open Mod Data Location". Leave the window that opens on screen.
+
+2. If that window already contains an older Hyrule Survivors folder,
+   move the old folder to a separate backup location first.
+
+3. Go back to Mod Output. Copy the entire HyruleSurvivors-mod folder.
+   Paste it into the window you opened in step 1.
+
+4. In Fritchii, right-click the game again. Click "Configure Game".
+   Open "Add-Ons", check the box for HyruleSurvivors-mod and click OK.
+   Start the game.
+
+
+HELP
+----------------------------------------------------------------------
+
+Mod Output is empty
+    Look at the last line starting with "Created" in part 2. It shows
+    exactly where the patcher saved the folder. If you never saw
+    "Created", return to part 2 and check the error in the window.
+
+Fritchii does not list the mod
+    Open Mod Data Location again. Double-click HyruleSurvivors-mod once.
+    You should see romfs immediately. If you see another folder called
+    HyruleSurvivors-mod, move the outer folder to a backup location.
+    Copy the inner folder directly into Mod Data Location.

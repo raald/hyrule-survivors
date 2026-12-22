@@ -33,7 +33,7 @@ exec "$bundle/python/bin/python3.13" -I -B -u -X utf8 "$bundle/SetupLinux.py"
 
 DESKTOP_ENTRY = '''[Desktop Entry]
 Type=Application
-Name=Hyrule Survivors Setup 4.3.0
+Name=Hyrule Survivors Setup 4.3.1
 Exec=AppRun
 Icon=hylian-survivors-setup
 Categories=Utility;

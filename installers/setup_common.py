@@ -71,8 +71,9 @@ def install_wheels(requirements, destination, *, abi, platforms, wheel_hashes=No
         unpack(wheel['url'], digest, destination)
 
 
-def stage_source(payload):
-    for name in ('install.py', 'run_generator.py', 'requirements.txt', 'build-assets.json'):
+def stage_source(payload, *, patch_only=False):
+    entry = 'patch.py' if patch_only else 'install.py'
+    for name in (entry, 'run_generator.py', 'requirements.txt', 'build-assets.json'):
         shutil.copyfile(SOURCE / name, payload / name)
     (payload / 'mod-info').mkdir()
     for name in ('README.md', 'preview.jpg', 'mod.json', 'mod.toml'):
