@@ -17,5 +17,3 @@ Kakariko Village or Lake Hylia.
   We use them to fit Sheik and young Zelda to Link’s skeletons.
 - **z3ph0s** created *Young Link Rides Pony Epona*, as credited in
   [Young Epona Saddle and Riding](https://gamebanana.com/mods/755772).
-- **HumanBean** created [Ride Child Epona](https://git.magicbean.dev/HumanBean/RideChildEpona)
-  for Longshot.

@@ -1,4 +1,4 @@
-# The public repository contains installer sources only.
+# Keep game exports and scratch builds out of the source tree.
 *.bfres
 *.zs
 *.ainb
@@ -9,5 +9,12 @@
 .hs-longshot-*/
 extracted-assets/
 __pycache__/
+.venv/
 *.pyc
 /dist/
+
+# The verified Longshot release includes patches and whole mod resources.
+!/longshot/romfs/**/*.lspatch
+!/longshot/romfs/**/*.zs
+!/longshot/romfs/**/*.ainb
+!/longshot/romfs/**/*.bfevfl

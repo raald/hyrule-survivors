@@ -1,4 +1,4 @@
-"""Build a native Hyrule Survivors .lsmod from an unmodified RomFS. Never install or publish it."""
+"""Build a native .lsmod and, for releases, the matching longshot/ Git folder. Never upload either."""
 
 import argparse
 from collections import defaultdict, deque
@@ -28,6 +28,7 @@ RELEASE_OWNER = 'hyraald'
 RELEASE_LICENSE = 'GPL-3.0-only'
 RELEASE_SOURCE = 'https://github.com/raald/hyrule-survivors'
 LICENSE_FILE = MOD_SOURCE.parent / 'LICENSE'
+RELEASE_FOLDER = MOD_SOURCE.parent / 'longshot'
 
 
 def manifest(owner=None, version=None, license_id=None, source_code=None):
@@ -350,12 +351,48 @@ def verify_archive(path, result, info, changed, added):
         raise ValueError('The archive content hash does not match Longshot.')
 
 
-def build(romfs, builder, info, output, from_build=None, *, multi_source=False):
+def export_release(archive, destination, info):
+    """Export the verified package only. The scratch mod also has Git and extracted game files."""
+    if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
+        raise ValueError(f'Expected a regular release directory at {destination}.')
+    if destination.exists() and any(destination.iterdir()):
+        manifest_path = destination / 'mod.toml'
+        previous = tomllib.loads(manifest_path.read_text(encoding='utf-8')) if manifest_path.is_file() else {}
+        if (previous.get('id') != info['id'] or previous.get('content') != 'src/content.ts'
+                or not (destination / 'src/content.ts').is_file()):
+            raise ValueError(f'Refusing to replace an unrelated folder at {destination}.')
+        # A refresh drops obsolete patches. Protect other files beside the generated tree.
+        allowed = {'mod.toml', 'README.md', 'LICENSE', 'preview.jpg', 'src', 'src/content.ts', 'romfs'}
+        for path in destination.rglob('*'):
+            name = path.relative_to(destination).as_posix()
+            if path.is_symlink() or (name not in allowed and not name.startswith('romfs/')):
+                raise ValueError(f'Unexpected file in the release folder: {path}')
+
+    with tempfile.TemporaryDirectory(dir=destination.parent, prefix='.hs-longshot-') as tmp:
+        staged = Path(tmp) / 'new'
+        backup = Path(tmp) / 'previous'
+        with ZipFile(archive) as package:
+            package.extractall(staged)
+        if destination.exists():
+            destination.rename(backup)
+        try:
+            staged.rename(destination)
+        except OSError:
+            if backup.exists():
+                backup.rename(destination)
+            raise
+
+
+def build(romfs, builder, info, output, from_build=None, *, multi_source=False, release_folder=None):
     if output.suffix.lower() != '.lsmod':
         raise ValueError('Choose a .lsmod filename for --out.')
     report_path = output.with_suffix('.lsmod.json')
     if output.is_relative_to(romfs) or (from_build and output.is_relative_to(from_build)):
         raise ValueError('Choose an output path outside the game and build folders.')
+    if release_folder is not None:
+        for path in (romfs, from_build, output):
+            if path and (release_folder.is_relative_to(path) or path.is_relative_to(release_folder)):
+                raise ValueError('Keep the Git release folder separate from the game, build and package.')
     if romfs.name.lower() != 'romfs':
         raise ValueError('Longshot reads a dump folder containing romfs/. Supply that romfs folder.')
     install.validate_romfs(romfs)
@@ -414,9 +451,13 @@ def build(romfs, builder, info, output, from_build=None, *, multi_source=False):
         audit.update({key: info[key] for key in ('author', 'license', 'sourceCode') if key in info})
         report = work / 'report.json'
         report.write_text(json.dumps(audit, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+        if release_folder is not None:
+            export_release(archive, release_folder, info)
         report.replace(report_path)
         archive.replace(output)
     print(f'Created {output}\nContent SHA-256 {result["sha256"]}')
+    if release_folder is not None:
+        print(f'Generated Git release folder {release_folder}')
     print(f'Review the whole files and {len(diagnostics)} Longshot diagnostics in {report_path}.')
     if multi_source:
         print('Experimental build. Check the component imports in-game and audit the literal patch data before sharing.')
@@ -435,7 +476,8 @@ def main():
                         help='Test Longshot 4.2 alias patches, component imports and split boss animations')
     parser.add_argument('--out', type=Path, help='Output .lsmod path (defaults to dist/)')
     release = parser.add_argument_group('release metadata (omit for a local test build)')
-    release.add_argument('--version', help=f'Build a release for {RELEASE_OWNER} under {RELEASE_LICENSE}, e.g. 1.0.0')
+    release.add_argument('--version', help=f'Build a release for {RELEASE_OWNER} under {RELEASE_LICENSE} and refresh longshot/')
+    release.add_argument('--package-only', action='store_true', help='Leave longshot/ untouched on a release build')
     release.add_argument('--owner', help='Override the MagicBean owner together with --license')
     release.add_argument('--license', help='Override the SPDX license together with --owner')
     release.add_argument('--source-code', help='Public HTTPS source repository URL')
@@ -444,7 +486,8 @@ def main():
     suffix = '_multi-source' if args.multi_source else ''
     output = args.out or DIST / f'{info["id"].replace("/", ".")}_{info["version"]}{suffix}.lsmod'
     build(args.romfs.resolve(), args.longshot_builder.resolve(), info, output.resolve(),
-          args.from_build.resolve() if args.from_build else None, multi_source=args.multi_source)
+          args.from_build.resolve() if args.from_build else None, multi_source=args.multi_source,
+          release_folder=RELEASE_FOLDER if args.version and not args.package_only else None)
 
 
 if __name__ == '__main__':

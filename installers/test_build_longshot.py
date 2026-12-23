@@ -149,6 +149,46 @@ class LongshotBuildTests(unittest.TestCase):
         self.assertEqual(out.read_bytes(), b'previous')
         self.assertEqual(list(self.root.glob('.hs-longshot-*')), [])
 
+    def test_only_release_commands_refresh_the_git_folder(self):
+        argv = ['build_longshot.py', '--romfs', str(self.stock), '--longshot-builder', 'builder']
+        for extra, expected in (([], None), (['--version', '1.0.0'], ls.RELEASE_FOLDER),
+                                (['--version', '1.0.0', '--package-only'], None)):
+            with self.subTest(extra=extra), patch.object(ls.sys, 'argv', argv + extra), patch.object(ls, 'build') as run:
+                ls.main()
+                self.assertEqual(run.call_args.kwargs['release_folder'], expected)
+
+    def test_release_refresh_removes_stale_patches_and_protects_unrelated_files(self):
+        folder = self.root / 'longshot'
+        info = ls.manifest(version='1.0.0')
+        archive = self.root / 'release.lsmod'
+        with ZipFile(archive, 'w') as package:
+            package.writestr('mod.toml', 'id = "hyraald/hyrulesurvivors"\ncontent = "src/content.ts"\n')
+            package.writestr('src/content.ts', 'export {};')
+            package.writestr('romfs/new.lspatch', b'new')
+        folder.mkdir()
+        notes = folder / 'keep.txt'
+        notes.write_bytes(b'keep')
+        with self.assertRaisesRegex(ValueError, 'unrelated'):
+            ls.export_release(archive, folder, info)
+        self.assertEqual(notes.read_bytes(), b'keep')
+        notes.unlink()
+        ls.export_release(archive, folder, info)
+        stale = folder / 'romfs/stale.lspatch'
+        stale.touch()
+        ls.export_release(archive, folder, info)
+        self.assertFalse(stale.exists())
+        self.assertEqual((folder / 'romfs/new.lspatch').read_bytes(), b'new')
+        notes.write_bytes(b'keep')
+        with self.assertRaisesRegex(ValueError, 'Unexpected file'):
+            ls.export_release(archive, folder, info)
+        self.assertEqual(notes.read_bytes(), b'keep')
+
+    def test_release_folder_cannot_overlap_inputs_or_package(self):
+        for target in (self.stock, self.overlay, self.root / 'dist'):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, 'separate'):
+                ls.build(self.stock, None, ls.manifest(version='1.0.0'), self.root / 'dist/test.lsmod',
+                         self.overlay.parent, release_folder=target)
+
     def test_multi_source_requires_actor_support_before_generation(self):
         with (patch.object(ls.install, 'validate_romfs'),
               patch.object(ls, 'longshot', return_value={'features': ['content.alias']}),
@@ -254,18 +294,23 @@ class LongshotBuildTests(unittest.TestCase):
 
     def check_round_trip(self, builder, info):
         out = self.root / 'output directory' / 'test.lsmod'
+        folder = self.root / 'longshot'
         # Only the game-specific input checks and the game's compression dictionary need fixtures.
         with (patch.object(ls.install, 'validate_romfs'), patch.object(ls.install, 'check_package'),
               patch.object(ls.zsmod, 'dicts_by_id', return_value={})):
-            ls.build(self.stock, builder, info, out, self.overlay.parent)
+            ls.build(self.stock, builder, info, out, self.overlay.parent,
+                     release_folder=folder if 'license' in info else None)
         report = json.loads(out.with_suffix('.lsmod.json').read_text(encoding='utf-8'))
         with ZipFile(out) as package:
             packed = tomllib.loads(package.read('mod.toml').decode('utf-8'))
             self.assertEqual(packed, info)
             if 'license' in info:
                 self.assertEqual(package.read('LICENSE'), ls.LICENSE_FILE.read_bytes())
+                actual = {p.relative_to(folder).as_posix(): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+                self.assertEqual(actual, {n: package.read(n) for n in package.namelist()})
             else:
                 self.assertNotIn('LICENSE', package.namelist())
+                self.assertFalse(folder.exists())
         for key in ('id', 'version', 'author', 'license', 'sourceCode'):
             self.assertEqual(report.get(key), packed.get(key))
         self.assertEqual(report['patches'], ['Test/map.bin'])

@@ -1,16 +1,18 @@
 # The Light Between Ages [DLC] Hyrule Survivors
 
-![The Light Between Ages at sunset](installers/templates/mod-info/preview.jpg)
-
 2 new regions (sea & desert), explorable Hyrule Castle, 1 Dungeon, 2 main and 2 side quests, 3 new playable characters, new mini-games
 
 **Version 4.3.1** requires **Ocarina of Time version 1.1.1**.
 
-To build the [native Longshot release](BUILDING.md#preparing-a-release)
-from your own RomFS, use the Longshot 4.2.0 builder with `--multi-source`.
-Players can import the resulting `.lsmod` directly in the launcher.
+The [Longshot mod](longshot/mod.toml) lives in `longshot/`. Longshot reads
+the [content script](longshot/src/content.ts) and applies the asset patches
+to your own game. Players can use the launcher without running Python.
 
-To build the [manual patch ZIP](BUILDING.md#manual-patch-zip), run
+To [rebuild the release](BUILDING.md#longshot), use the Longshot
+4.2.0 builder with `--multi-source --version 4.3.1`. The build refreshes
+`longshot/` and creates the same mod as an importable `.lsmod` in `dist/`.
+
+To build the [manual patch ZIP](BUILDING.md#installers-and-patch-zips), run
 `python3 installers/build_patch.py`. Players extract the whole ZIP and
 open **START_HERE.html** in a browser. Choose a computer, tell the guide
 whether you have your game’s `romfs` folder, then choose your launcher.
@@ -37,8 +39,6 @@ installer, the Windows EXE and the Linux and macOS installers.
   also inspired the original Sheik tunic generator.
 - **z3ph0s** created *Young Link Rides Pony Epona*, as credited in
   [Young Epona Saddle and Riding](https://gamebanana.com/mods/755772).
-- **HumanBean** created [Ride Child Epona](https://git.magicbean.dev/HumanBean/RideChildEpona)
-  for Longshot.
 
 ## License
 
