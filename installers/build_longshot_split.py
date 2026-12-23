@@ -140,7 +140,7 @@ def install_pair(files, output, backup):
         raise
 
 
-def build(romfs, builder, info, output, from_build=None, *, export_folders=False):
+def build(romfs, builder, info, output, from_build=None, *, export_folders=False, shared_outfits=False):
     for source in (romfs, from_build):
         if source and output.is_relative_to(source):
             raise ValueError('Choose an output directory outside the game and build folders.')
@@ -150,6 +150,9 @@ def build(romfs, builder, info, output, from_build=None, *, export_folders=False
         work = Path(temp)
         profile, sources, aliases, changed, added, omitted = ls.prepare_inputs(
             work, romfs, builder, from_build, split=True)
+        if shared_outfits:
+            from longshot_outfits import share
+            share(sources, aliases)
         main_imports = {k: v for k, v in sources.imports.items() if k not in sources.interactions}
         asset_imports = {k: sources.imports[k] for k in sources.interactions}
         main, assets = manifests(info, bool(main_imports), bool(asset_imports))
@@ -181,7 +184,7 @@ def build(romfs, builder, info, output, from_build=None, *, export_folders=False
             (companion / path).parent.mkdir(parents=True, exist_ok=True)
             (core / path).rename(companion / path)
 
-        report = dict(version=info['version'], packages={}, omitted=omitted, patch_bytes=counts,
+        report = dict(version=info['version'], shared_outfits=shared_outfits, packages={}, omitted=omitted, patch_bytes=counts,
                       component_imports=sources.imports, interactions=sources.interactions, whole_files=added,
                       whole_logic=[n for n in added if n.endswith(('.ainb', '.bfevfl'))],
                       whole_member_matches=sources.whole_member_matches,
@@ -221,10 +224,13 @@ def main():
                         help='Directory for both .lsmod files and the local audit report')
     parser.add_argument('--export-folders', action='store_true',
                         help='Also export the verified mod folders under assets/ and main/ in the output directory')
+    parser.add_argument('--shared-outfits', action='store_true',
+                        help='Experimental. Share each adult outfit mesh across its three tunic colors.')
     args = parser.parse_args()
     info = ls.manifest(args.owner, args.version, args.license, args.source_code)
     build(args.romfs.resolve(), args.longshot_builder.resolve(), info, args.out_dir.resolve(),
-          args.from_build.resolve() if args.from_build else None, export_folders=args.export_folders)
+          args.from_build.resolve() if args.from_build else None, export_folders=args.export_folders,
+          shared_outfits=args.shared_outfits)
 
 
 if __name__ == '__main__':

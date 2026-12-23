@@ -375,7 +375,8 @@ def plateau_graph(actor, command, common):
     graph = Graph(data, common)
     if actor == LINK:
         from carpenter_construction import CURRENT_BANC
-        from mansion_garden import AREA
+        from flooded_wasteland import AREA
+        from kings_second_helping import DONE
 
         # Select before preloading, including when Link is the incoming speaker.
         # Registering the reunion first can bind the adult Zelda guide mid-swap.
@@ -385,7 +386,11 @@ def plateau_graph(actor, command, common):
         garden = graph.nodes[children.pop()['Node Index']]
         scene = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
                              GameDataFullName=CURRENT_BANC)
-        interaction = graph.select_text(scene, [(AREA, garden)], ordinary)
+        # Default to the two-person flow even while the scene name is
+        # loading. Only the unfinished sea reunion needs the extra cast.
+        reunion = graph.select(graph.read(heroes_call.STRUCK), garden, ordinary)
+        sea = graph.select(graph.read(DONE), reunion, garden)
+        interaction = graph.select_text(scene, [(AREA, sea)], garden)
         children.append({'Node Index': interaction['Node Index'], 'Name': ''})
     fade = {'Bool': [talk.prop('ExecuteEveryFrame', False)]}
 
@@ -399,6 +404,7 @@ def plateau_graph(actor, command, common):
     else:
         visibility = graph.select(graph.read(outfit_state.ACTIVE), hide, show)
     visibility = graph.select(graph.read(outfit_state.PLAY_ZELDA), show if actor == LINK else hide, visibility)
+    visibility = graph.select(graph.read(outfit_state.SWAPPING), hide, visibility)
     timing = graph.add('UserDefined', 'OneShotChangeModelAlphaDrawTiming', props=fade, inputs={
         'Bool': [talk.input_value('IsPostEffet', True),
                  dict(talk.input_value('IsPreEffect', False), Flags=['Uses Default', 'Is Output'])],
@@ -437,6 +443,7 @@ def compile_assets(romfs, destination):
                        inputs={'Float': [talk.input_value('Alpha', 0.)]})
     porch = graph.select(graph.read(outfit_state.ACTIVE), hidden, solid)
     porch = graph.select(graph.read(outfit_state.PLAY_ZELDA), hidden, porch)
+    porch = graph.select(graph.read(outfit_state.SWAPPING), hidden, porch)
     idle, = [node for node in graph.nodes if node['Name'] == 'ExecuteASPlayByPlug']
     at_sea = graph.parallel(graph.sequence(porch, graph.wait_frames(4), loop=True), idle)
     stage = graph.select(graph.read(mirage_swim.IN_SEA), at_sea, graph.sequence(show, idle))

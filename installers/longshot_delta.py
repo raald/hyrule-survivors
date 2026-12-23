@@ -141,12 +141,19 @@ def refine_patch(path, base, members=()):
         if len(base) != original or hashlib.sha256(base).digest() != before:
             raise ValueError(f'Longshot patch source mismatch for {path}.')
         ops, literals = instructions(stream, size)
+    # Large outfit deltas benefit from a deeper match search. Cap the
+    # window at the v1 reader limit even for a very large input model.
+    outfit = path.name.startswith(('Npc_Hylia_WU_Sheik.', 'Npc_Hylia_WU_Zelda_Adult.',
+                                   'Npc_Hylia_WU_Zelda_Child.')) or (
+        '_Npc_Hylia_WU_' in path.name and path.name.endswith('_Alb.bntx.zs.lspatch'))
     # A heavily interleaved result can hit v1's operation limit. Retry with
     # longer spans, falling back to the original patch without losing any copies.
     for minimum in (1, 2, 4, 8):
         new_ops, added = refine(base, size, ops, literals, minimum, members)
         if len(added) >= len(literals):
-            break
+            if not outfit:
+                break
+            new_ops, added = ops, literals
         if len(new_ops) > size + 64:
             continue
         payload = bytearray()
@@ -154,6 +161,12 @@ def refine_patch(path, base, members=()):
         payload.extend(new_ops)
         payload.extend(added)
         frame = zstd.ZstdCompressor(level=5).compress(payload)
+        if outfit:
+            params = zstd.ZstdCompressionParameters.from_level(19, window_log=23)
+            dense = zstd.ZstdCompressor(compression_params=params).compress(payload)
+            frame = min(frame, dense, key=len)
+            if len(added) == len(literals) and len(frame) >= body:
+                break
         path.write_bytes(HEADER.pack(magic, version, original, size, before, after, len(frame)) + frame)
         return len(literals), len(added)
     return len(literals), len(literals)

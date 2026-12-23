@@ -507,6 +507,12 @@ class Sources:
         for name in ranked[:slots]:
             source = best[name][1]
             actor = Path(name).name.removesuffix('.pack.zs')
+            # The flag wins by whole-member bytes, but leaves most of
+            # Sheik's partially edited physics data in the patch.
+            if split and actor == 'MarketRowWindmill_PostgameSheik':
+                sheik = actor_path('Npc_Hylia_Sheik_Adult')
+                if (self.romfs / sheik).is_file():
+                    source = sheik
             if split and actor in INTERACTIONS:
                 self.interaction(actor, Path(source).name.removesuffix('.pack.zs'), INTERACTIONS[actor])
             elif split and actor in ('PalmIsland_FloatingBarrel', 'PalmIsland_BarrelRupee'):

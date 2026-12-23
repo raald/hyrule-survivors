@@ -111,6 +111,17 @@ def remember_adult_tunic(event, name, following, *, as_sheik=False):
     return current_adult_tunic(event, name, save, as_sheik=as_sheik)
 
 
+def remember_traveler_tunic(event, name, following):
+    # The menu selection wins. If it is unavailable a replacement torso
+    # needs the saved tunic effect, while Link can read his equipped armor.
+    from kings_second_helping import flag
+
+    saved = remember_adult_tunic(event, name + 'Costume', following, as_sheik=True)
+    physical = remember_adult_tunic(event, name, following)
+    link = flag(event, name + 'WearsDress', PLAY_ZELDA, saved, physical)
+    return flag(event, name + 'WearsSheik', ACTIVE, saved, link)
+
+
 def adult_torso(event, name, armors, following):
     finished = event.action(name + 'WaitForOutfit', 'Player_Event', WAIT, {}, following)
     normal, goron, zora = (equip(event, name + armor, armor, finished) for armor in armors)
@@ -132,7 +143,7 @@ def change_under_black(event, name, *, is_child, active, following):
         change = equip(event, name + 'WearHead', ZELDA_MODEL if active else CHILD_HEAD, finished)
     else:
         change = adult_torso(event, name, OUTFITS.values() if active else OUTFITS, selected)
-        change = remember_adult_tunic(event, name, change, as_sheik=not active)
+        change = remember_traveler_tunic(event, name, change)
     return write_flag(event, name + 'Begin', SWAPPING, True, change)
 
 
@@ -152,17 +163,28 @@ def change_here(event, name, *, is_child, active, following=None):
                         {0: blackout, 1: current}, {'GameDataName': PLAY_ZELDA, 'Index': -1})
 
 
-def travel_as_zelda(event):
-    """Save adult Zelda separately from the child Zelda / Sheik toggle."""
+def select_adult_zelda(event, name, following):
+    finish = write_flag(event, name + 'TravelAsZelda', PLAY_ZELDA, True, following)
+    finish = write_flag(event, name + 'TrackZelda', TRACKING, False, finish)
+    return write_flag(event, name + 'LeaveSheik', ACTIVE, False, finish)
+
+
+def travel_as_zelda(event, *, at_stone=False):
+    """Use the adult dress without changing the child Zelda / Sheik toggle."""
+    from light_temple import wait
+
     reveal = event.action('ZeldaReveal', 'UISystemActor', 'EventEventFadeIn', OUTFIT_FADE.copy())
-    finish = write_flag(event, 'TravelAsZelda', PLAY_ZELDA, True, reveal)
-    finish = write_flag(event, 'TrackZelda', TRACKING, False, finish)
-    finish = write_flag(event, 'LeaveSheik', ACTIVE, False, finish)
-    wear = adult_torso(event, 'WearZelda', DRESSES.values(), finish)
-    snapshots = {tunic: remember(event, 'Travel' + tunic, tunic, wear) for tunic in OUTFITS}
-    dress = current_adult_tunic(event, 'FromLink', snapshots)
-    hide = event.action('HideStandingZelda', talk.STARTER, 'EventTriggerSetModelAlpha', {'Alpha': 0.}, dress)
-    return event.action('ZeldaFade', 'UISystemActor', 'EventEventFadeOut', OUTFIT_FADE.copy(), hide)
+    finish = write_flag(event, 'ZeldaFinish', SWAPPING, False, wait(event, 'ZeldaHoldBlack', 60, reveal))
+    wear = adult_torso(event, 'WearZelda', DRESSES.values(), select_adult_zelda(event, '', finish))
+    dress = remember_traveler_tunic(event, 'FromTraveler', wear)
+    begin = write_flag(event, 'ZeldaBegin', SWAPPING, True, dress)
+    if not at_stone:
+        begin = event.action('HideStandingZelda', talk.STARTER, 'EventTriggerSetModelAlpha', {'Alpha': 0.}, begin)
+    fade = event.action('ZeldaFade', 'UISystemActor', 'EventEventFadeOut', OUTFIT_FADE.copy(), begin)
+    if at_stone:
+        return event.switch('ZeldaNeedsChange', 'GameDataActor', 'EventQueryIsGameDataBool',
+                            {1: fade}, {'GameDataName': PLAY_ZELDA, 'Index': -1})
+    return fade
 
 
 def clear_departing_costume(event, name, *, is_child, following):
@@ -474,12 +496,16 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
             requests[melee] = graph.select(big, sheik_blade.sword_visible(graph, True), requests[melee])
         return requests
 
-    # Most main events own their equipment. Link's handoff is the one
-    # exception: remove the outgoing proxy under black, before his dialogue.
+    # Only ordinary switches may fit the new sword during an event.
+    # Story events (especially the reunion) retain control of the slots.
+    import fairy_waystone
     import kakariko_zelda
     fit, remove = sheik_blade.refresh(graph, OUTFITS.values(), zelda_worn, duel_worn, player_pack)
     visible = sheik_blade.outfit_visibility(graph, player_pack, OUTFITS.values(), zelda_worn, duel_worn)
-    equipment = graph.select(event, idle, graph.sequence(fit, visible), hold=True)
+    refresh_gear = graph.sequence(fit, visible)
+    stone = graph.select_text(event, [(talk.event_name(name), refresh_gear)
+                                      for name in (fairy_waystone.STONE, ADULT_ARRIVAL)], idle)
+    equipment = graph.select(event, stone, refresh_gear, hold=True)
     equipment = when_loaded(equipment, equipment)
 
     # Release the slots once, after creation, even if a map load discarded

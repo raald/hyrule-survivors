@@ -127,7 +127,7 @@ def wear(event, name, armor, *, active, before):
     refresh = event.action(f'{name}ReframePlayer', 'EventCamera',
                            'EventTriggerSendReserveCameraResetMessageToPlayerCamera',
                            {'CameraResetPolicy': 1, 'CameraResetInterpolateCountScale': 0.},
-                           wait(event, f'{name}SettleHandoff', 8, show))
+                           wait(event, f'{name}SettleHandoff', 20, show))
     if active:
         import heroes_call
         from kings_second_helping import DONE
@@ -143,12 +143,12 @@ def wear(event, name, armor, *, active, before):
     # a pre-update Sheik who has never been through the new garden event.
     complete = state.write_flag(event, name + 'UnlockCompanions', state.COMPANIONS, True, complete)
     selected = state.write_flag(event, f'{name}SetMode', state.ACTIVE, active, complete)
-    incoming_visible = event.action(f'{name}ShowIncomingSpeaker', incoming, 'EventTriggerSetModelAlpha',
-                                   {'Alpha': 1.}, selected)
+    # The standing actor's visibility loop reveals the incoming partner
+    # after EndSwap. Showing it during the warp overlaps the player.
     alignment = {'PositionOffset': [0., 0., 0.], 'OffsetBase': 1, 'YAngle': 0., 'IsWaitEnd': True}
     take_place = event.action(f'{name}TakeOverAtSpeaker', 'Player_Event', 'EventPlayerWarpToTargetActor',
                               dict(alignment, ActorName=outgoing, InstanceName=outgoing, TargetActorKind=1,
-                                   UseDemoWait=True, ASCommand='EvtWait'), incoming_visible)
+                                   UseDemoWait=True, ASCommand='EvtWait'), selected)
     hide = event.action(f'{name}HideOutgoingSpeaker', talk.STARTER, 'EventTriggerSetModelAlpha',
                          {'Alpha': 0.}, take_place)
     exchange = event.action(f'{name}PlaceOtherAtPlayer', incoming, 'EventWarpToTargetActor',
@@ -165,6 +165,9 @@ def wear(event, name, armor, *, active, before):
     action = state.equip(event, name, armor, finished)
     action = state.remember(event, name, before, action)
     begin = state.write_flag(event, f'{name}BeginSwap', state.SWAPPING, True, action)
+    begin = event.action(f'{name}HideBeforeSwap', talk.STARTER, 'EventTriggerSetModelAlpha',
+                         {'Alpha': 0.}, begin)
+    begin = wait(event, f'{name}WaitForBlack', 4, begin)
     return event.action(f'{name}CoverHandoff', 'UISystemActor', 'EventEventFadeOut', state.OUTFIT_FADE.copy(), begin)
 
 
@@ -174,13 +177,22 @@ def restore_link(event):
     return state.current_adult_tunic(event, 'Restore', outfits, as_sheik=True)
 
 
+def take_over_as_link(event):
+    from kings_second_helping import flag
+
+    # Adult Zelda switches back directly. There is no standing Sheik to
+    # trade places with once the sea quest is complete.
+    direct = state.change_here(event, 'ZeldaToLink', is_child=False, active=False)
+    return flag(event, 'TravelingAsZelda', state.PLAY_ZELDA, direct, restore_link(event))
+
+
 def configure_garden_link(chart):
     # The shelter flow binds its other performers before any dialogue branch runs.
     # The garden has just the two travelers, even while the next speaker loads.
     card, = chart.events
     talk.name_dialogue(chart, zelda.LINK)
     event = EventGraph(chart)
-    pond_round.choice(card, event, {0: restore_link(event)}, default=1, name='ChooseWhetherToTakeOver')
+    pond_round.choice(card, event, {0: take_over_as_link(event)}, default=1, name='ChooseWhetherToTakeOver')
     only_speaker(event, zelda.SHEIK)
 
 
@@ -198,11 +210,7 @@ def configure_link(chart):
     for page, label in zip(speech, zelda.REUNION_CARDS, strict=True):
         page.data.params.data['MessageId'] = f'{talk.message_file(zelda.ACTOR)}:{label}'
     event = EventGraph(chart)
-    restore = restore_link(event)
-    # Postgame Zelda never trades places with the standing Sheik. Keep
-    # Link's handoff direct and let the shelter restore the resting Zelda.
-    direct = state.change_here(event, 'ZeldaToLink', is_child=False, active=False)
-    restore = flag(event, 'TravelingAsZelda', state.PLAY_ZELDA, direct, restore)
+    restore = take_over_as_link(event)
     pond_round.choice(card, event, {0: restore}, default=1, name='ChooseWhetherToTakeOver')
     resume = zelda.reunion(event, prepare, offer, from_sheik=True)
     pond_round.choice(mission, event, {0: resume, 1: restore}, labels=(3, 4, 2), default=2,

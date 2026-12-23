@@ -126,12 +126,24 @@ def offer_time_travel(graph, cards):
             fallback = flag(graph, name + suffix, key, card, fallback)
         return fallback
 
-    def character_choice(label, is_child, as_link, as_companion):
+    def character_choice(label, is_child, as_link, as_companion, as_zelda=None):
+        import heroes_call
+
         card = cards[label]
-        pond_round.choice(card, graph, {0: as_link, 1: as_companion}, name=label + 'Answer',
-                          labels=(LINK_TRAVELER, ZELDA_TRAVELER if is_child else SHEIK_TRAVELER))
+        cases = {0: as_link, 1: as_companion}
+        labels = (LINK_TRAVELER, ZELDA_TRAVELER if is_child else SHEIK_TRAVELER)
+        pond_round.choice(card, graph, cases, name=label + 'Answer', labels=labels)
         card.data.params.data['ChoiceCancelNo'] = -1
-        return card
+        if is_child:
+            return card
+
+        # Use the same localized prompt and the same final seal as the
+        # resting princess at sea. Never add an adult option to a child card.
+        final = graph.action(label + 'WithZelda', talk.STARTER, talk.ACTION, dict(card.data.params.data))
+        pond_round.choice(final, graph, {**cases, 2: as_zelda}, name=label + 'FinalAnswer',
+                          labels=(*labels, ZELDA_TRAVELER))
+        final.data.params.data['ChoiceCancelNo'] = -1
+        return flag(graph, label + 'Sealed', heroes_call.STRUCK, final, card)
 
     def departure(target):
         to_child = target == CHILD
@@ -159,15 +171,21 @@ def offer_time_travel(graph, cards):
         as_link = outfit_state.write_flag(graph, name + 'SelectLink', outfit_state.ACTIVE, False, set_era)
         companion_prefix = name + 'As' + traveler
         companion = outfit_state.write_flag(graph, name + 'Select' + traveler, outfit_state.ACTIVE, True, set_era)
+        as_zelda = None
+        if not to_child:
+            # Remove the child head before committing the new identity. All
+            # three adults share the same era, clock, spawn and arrival event.
+            select = outfit_state.select_adult_zelda(graph, name, set_era)
+            as_zelda = leave(name + 'AsZelda', select)
         age = 'Child' if to_child else 'Adult'
         card = character_choice(f'Choose{age}Traveler', to_child,
-                                leave(name + 'AsLink', as_link), leave(companion_prefix, companion))
+                                leave(name + 'AsLink', as_link), leave(companion_prefix, companion), as_zelda)
         depart = offer_character(name, card, leave(name, set_era))
         if not to_child:
             return depart
         # Child Link can return as Sheik too. Save adult Link's live tunic
         # for either choice, leaving Sheik's own menu selection intact.
-        remember = outfit_state.remember_adult_tunic(graph, name, depart)
+        remember = outfit_state.remember_traveler_tunic(graph, name, depart)
         depart = flag(graph, 'AlreadyTravelingAsSheik', outfit_state.ACTIVE, depart, remember)
         timer = graph.switch('TimeTravelTimerIdle', 'ChallengeSystemActor', 'EventQueryMiniGameTimerIsCounting',
                              {1: depart})
@@ -176,11 +194,15 @@ def offer_time_travel(graph, cards):
             'EventName': 'SubEvent_TimerCheck_ToChild',
         }, timer)
 
+    here_cards = {}
+
     def stay(is_child):
         age = 'Child' if is_child else 'Adult'
         as_link = outfit_state.change_here(graph, f'Stay{age}AsLink', is_child=is_child, active=False)
         as_companion = outfit_state.change_here(graph, f'Stay{age}InCostume', is_child=is_child, active=True)
-        card = character_choice(f'Choose{age}Here', is_child, as_link, as_companion)
+        as_zelda = None if is_child else outfit_state.travel_as_zelda(graph, at_stone=True)
+        card = character_choice(f'Choose{age}Here', is_child, as_link, as_companion, as_zelda)
+        here_cards[is_child] = card
         return offer_character(f'Stay{age}', card)
 
     for card, target in (('BecomeChild', CHILD), ('BecomeAdult', ADULT)):
@@ -190,7 +212,7 @@ def offer_time_travel(graph, cards):
         choice.nxt = make_index(graph.switch(card + 'Answer', 'GameSystemActor', 'EventQueryTalkChoice2',
                                              {0: departure(target), 1: stay(is_child=target == ADULT)}))
     # Before the Forest Temple, allow a same-age change only.
-    here = select_era(graph, 'LockedCurrentEra', cards['ChooseChildHere'], cards['ChooseAdultHere'])
+    here = select_era(graph, 'LockedCurrentEra', here_cards[True], here_cards[False])
     cards['TimeLocked'].data.nxt = make_index(offer_character('Locked', here))
     select_age = select_era(graph, 'CurrentEra', cards['BecomeAdult'], cards['BecomeChild'])
     return graph.switch('TimeTravelUnlocked', 'GameDataActor', 'EventQueryIsGameDataBoolExp',

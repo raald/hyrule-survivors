@@ -259,7 +259,9 @@ def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
         remove = graph.select(actor_is(graph, sword, name), restore_stock, remove, hold=True)
     substitute = equip(ACTOR)
     install = graph.select(actor_is(graph, sword, ACTOR), idle, remove, hold=True)
-    for name in SWORDS:
+    # At the Lake Stone the two adults can exchange proxy weapons
+    # directly. Restoring Link's blade first would show it for one tick.
+    for name in (*SWORDS, *ZELDA_BLADES.values()):
         install = graph.select(actor_is(graph, sword, name), substitute, install, hold=True)
     if_sheik = with_adult_sheik(graph, outfits, with_blade_selected(graph, install, remove), remove)
 
@@ -285,8 +287,10 @@ def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
     ordinary_cases, dream_cases = [], []
     for stock, name in ZELDA_BLADES.items():
         dream = DREAM_BLADES[stock]
-        fit = graph.select(actor_is(graph, sword, dream), equip(name),
-                           graph.select(actor_is(graph, sword, stock), equip(name), remove, hold=True), hold=True)
+        fit = remove
+        replacement = equip(name)
+        for previous in (stock, dream, ACTOR):
+            fit = graph.select(actor_is(graph, sword, previous), replacement, fit, hold=True)
         ordinary = graph.select(actor_is(graph, sword, name), idle, fit, hold=True)
         dream_fit = graph.select(actor_is(graph, sword, dream), idle, equip(dream), hold=True)
         ordinary_cases.append((stock, ordinary))
