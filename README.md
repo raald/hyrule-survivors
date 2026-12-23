@@ -1,5 +1,6 @@
 Python source code files for modifying existing games to create a mod folder.
-See (BUILDING.md) for instructions for all systems.
+
+See [BUILDING.md](BUILDING.md) for instructions for all systems.
 
 ## Credits
 
