@@ -15,14 +15,6 @@ These builders work without game files. On Windows, use `py` in place of `python
 | Linux AppImage | Linux x86-64, Python 3.12+ | `python3 installers/build_linux.py` |
 | macOS app | Mac, Python 3.13, Xcode Command Line Tools | `python3.13 installers/build_macos.py` |
 
-## Longshot
-
-To rebuild the mod, you need Python 3.12 or 3.13, Git, an unmodified
-**Ocarina of Time 1.1.1** `romfs` folder and the
-[Longshot 4.2.0 builder](https://git.magicbean.dev/MagicBeanDev/Longshot/releases/tag/v4.2.0).
-
-Replace the two example paths below. For `--longshot-builder`, use the standalone
-builder or the installed `Longshot.exe` inside your launcher's `versions` folder.
 
 ### Windows PowerShell
 
