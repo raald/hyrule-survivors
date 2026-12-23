@@ -489,8 +489,9 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     arm = graph.select(ready, graph.write(LINK_GEAR_READY, False), idle, hold=True)
     release = graph.sequence(settled, *slots(True), graph.write(sheik_blade.HIDDEN, False),
                              graph.write(LINK_GEAR_READY, True))
-    handoff = graph.select_text(event, [(talk.event_name(kakariko_zelda.LINK), graph.sequence(remove, release))],
-                                idle, output=0)
+    restore_gear = graph.sequence(remove, release)
+    handoff = graph.select_text(event, [(talk.event_name(speaker), restore_gear)
+                                        for speaker in (kakariko_zelda.LINK, heroes_call.GARDEN_LINK)], idle, output=0)
     repair = graph.select(ready, idle, graph.select(event, handoff, release, hold=True), hold=True)
     repair = graph.select(companion, idle, repair, hold=True)
     sheath_flag = graph.read(sheik_blade.HIDE_MASTER_SHEATH)

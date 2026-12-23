@@ -373,6 +373,20 @@ def plateau_graph(actor, command, common):
 
     data = talk.interaction_graph(actor, actor, command=command)
     graph = Graph(data, common)
+    if actor == LINK:
+        from carpenter_construction import CURRENT_BANC
+        from mansion_garden import AREA
+
+        # Select before preloading, including when Link is the incoming speaker.
+        # Registering the reunion first can bind the adult Zelda guide mid-swap.
+        children = data['Nodes'][0]['Plugs']['Child']
+        ordinary = graph.nodes[children.pop()['Node Index']]
+        talk.add_interaction(data, heroes_call.GARDEN_LINK)
+        garden = graph.nodes[children.pop()['Node Index']]
+        scene = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
+                             GameDataFullName=CURRENT_BANC)
+        interaction = graph.select_text(scene, [(AREA, garden)], ordinary)
+        children.append({'Node Index': interaction['Node Index'], 'Name': ''})
     fade = {'Bool': [talk.prop('ExecuteEveryFrame', False)]}
 
     def alpha(value):

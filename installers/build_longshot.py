@@ -1,4 +1,4 @@
-"""Build a native .lsmod and, for releases, the matching longshot/ Git folder. Never upload either."""
+"""Build a single native .lsmod package locally."""
 
 import argparse
 from collections import defaultdict, deque
@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -18,6 +17,7 @@ import zstandard as zstd
 
 from setup_common import DIST, MOD_SOURCE, SOURCE, stage_ainb, stage_source
 from templates import install
+from longshot_delta import HEADER, instructions, refine_patch
 from longshot_sources import DECLARATION_LIMIT, Sources
 
 sys.path.insert(0, str(MOD_SOURCE / 'LakeHyliaHousing' / 'tools'))
@@ -28,7 +28,6 @@ RELEASE_OWNER = 'hyraald'
 RELEASE_LICENSE = 'GPL-3.0-only'
 RELEASE_SOURCE = 'https://github.com/raald/hyrule-survivors'
 LICENSE_FILE = MOD_SOURCE.parent / 'LICENSE'
-RELEASE_FOLDER = MOD_SOURCE.parent / 'longshot'
 
 
 def manifest(owner=None, version=None, license_id=None, source_code=None):
@@ -156,16 +155,19 @@ def classify(romfs, overlay, outputs, dictionaries):
     return aliases, changed, added, sorted(unchanged)
 
 
-def stage_mod(folder, info, aliases, imports=None):
+def stage_mod(folder, info, aliases, imports=None, *, readme=None):
     folder.mkdir()
-    for name in ('README.md', 'preview.jpg'):
-        shutil.copyfile(SOURCE / 'mod-info' / name, folder / name)
+    shutil.copyfile(SOURCE / 'mod-info/preview.jpg', folder / 'preview.jpg')
+    if readme is None:
+        shutil.copyfile(SOURCE / 'mod-info/README.md', folder / 'README.md')
+    else:
+        (folder / 'README.md').write_text(readme, encoding='utf-8', newline='\n')
     if info.get('license') == RELEASE_LICENSE:
         shutil.copyfile(LICENSE_FILE, folder / 'LICENSE')
         if info.get('author') == RELEASE_OWNER:
             with (folder / 'README.md').open('a', encoding='utf-8', newline='\n') as readme:
                 readme.write(f'\n## License and source\n\n{RELEASE_OWNER} licenses the original mod work '
-                             f'under [GNU GPL version 3 only](LICENSE), without warranty. '
+                             f'under [GNU GPL version 3 only]({RELEASE_SOURCE}/blob/main/LICENSE), without warranty. '
                              'Game assets and third-party material retain their own terms.\n\n'
                              f'[Source and build instructions]({info["sourceCode"]})\n')
     # These manifest fields are strings and arrays of strings. JSON quoting is valid TOML here.
@@ -229,9 +231,22 @@ export default {
         test.parent.rmdir()
 
 
-def make_patches(builder, profile, folder, changed, overlay, dictionaries, *, overrides=None):
+def member_offsets(base, target):
+    """Map unchanged relative offsets inside moved SARC members, bounded by both member sizes."""
+    original = zsmod.zstool.Sarc(base).files
+    ranges = []
+    for name, (start, end) in zsmod.zstool.Sarc(target).files.items():
+        if name in original:
+            old, limit = original[name]
+            if old != start:
+                ranges.append((start, min(end, start + limit - old), old - start))
+    return sorted(ranges)
+
+
+def make_patches(builder, profile, folder, changed, overlay, dictionaries, *, romfs, overrides=None, align_members=False):
+    counts = {}
     if not changed:
-        return
+        return counts
     # Longshot checks that extracted-assets is untracked before it reconstructs the files.
     # Give this scratch mod its own empty repository, even when building from a source ZIP.
     if shutil.which('git'):
@@ -244,6 +259,18 @@ def make_patches(builder, profile, folder, changed, overlay, dictionaries, *, ov
     for start in range(0, len(changed), 32):
         batch = changed[start:start + 32]
         asset('to-patch', *batch)
+        for name in batch:
+            data = (romfs / name).read_bytes()
+            if name.endswith('.zs'):
+                data = zsmod.unzs(data, dictionaries)[0]
+            offsets = ()
+            if align_members and data.startswith(b'SARC') and name.endswith('.zs'):
+                target = (overrides or {}).get(name, overlay / name)
+                offsets = member_offsets(data, zsmod.unzs(target.read_bytes(), dictionaries)[0])
+            counts[name] = refine_patch(folder / 'romfs' / (name + '.lspatch'), data, offsets)
+            del data
+        # Ask the official reader to reconstruct the refined patch, including
+        # when the alias destination differs from the original's name.
         asset('edit', *batch)
         for name in batch:
             original = (overrides or {}).get(name, overlay / name)
@@ -255,11 +282,13 @@ def make_patches(builder, profile, folder, changed, overlay, dictionaries, *, ov
     for name in changed:
         if statuses.get(f'romfs/{name}.lspatch') != 'patch: matches your game':
             raise ValueError(f'Longshot could not verify the patch for {name}.')
+    return counts
 
 
-def make_alias_patches(builder, profile, folder, sources):
+def make_alias_patches(builder, profile, folder, sources, *, align_members=False):
     """Run the official tools at the original names, then move verified diffs to alias destinations."""
     queues = defaultdict(deque)
+    counts = {}
     for target, original in sorted(sources.aliases.items()):
         queues[sources.original(original)].append(target)
     # A source can have many independent variants. Never overwrite another variant,
@@ -277,9 +306,10 @@ def make_alias_patches(builder, profile, folder, sources):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 targets[name] = sources.file(dest)
                 shutil.copyfile(targets[name], path)
-            make_patches(builder, profile, scratch, list(batch), sources.overlay, sources.dictionaries,
-                         overrides=targets)
+            verified = make_patches(builder, profile, scratch, list(batch), sources.overlay, sources.dictionaries,
+                                    romfs=sources.romfs, overrides=targets, align_members=align_members)
             for name, dest in batch.items():
+                counts[dest] = verified[name]
                 patch = folder / 'romfs' / (dest + '.lspatch')
                 patch.parent.mkdir(parents=True, exist_ok=True)
                 if patch.exists():
@@ -288,41 +318,29 @@ def make_alias_patches(builder, profile, folder, sources):
         done += len(batch)
         if not queues or done // 100 != (done - len(batch)) // 100:
             print(f'Verified {done} of {len(sources.aliases)} patches for new paths.', flush=True)
+    return counts
 
 
-def patch_bytes(folder, paths, sources):
+def patch_bytes(folder, paths, sources, verified):
     """Audit the final alias mapping and count bytes the v1 diffs supply themselves."""
     counts, originals = {}, {}
-    header = struct.Struct('<8sIQQ32s32sQ')
     for name in paths:
         original = sources.aliases.get(name, name)
         if original not in originals:
             originals[original] = identify(sources.romfs / sources.original(original), sources.dictionaries)
         path = folder / 'romfs' / (name + '.lspatch')
         with path.open('rb') as stream:
-            magic, version, base, size, before, after, body = header.unpack(stream.read(header.size))
-            if magic != b'LSPATCH\0' or version != 1 or body != path.stat().st_size - header.size:
+            magic, version, base, size, before, after, body = HEADER.unpack(stream.read(HEADER.size))
+            if magic != b'LSPATCH\0' or version != 1 or body != path.stat().st_size - HEADER.size:
                 raise ValueError(f'Expected a Longshot v1 patch for {name}.')
             if ((base, before) != originals[original] or
                     (size, after) != identify(sources.file(name), sources.dictionaries)):
                 raise ValueError(f'Patch at {name} does not match the intended source and output.')
-            # The first varint gives the byte length of the instructions. The rest
-            # of the uncompressed body after those instructions is literal data.
-            with zstd.ZstdDecompressor().stream_reader(stream) as plain:
-                ops = 0
-                for shift in range(0, 64, 7):
-                    byte = plain.read(1)
-                    if not byte:
-                        raise ValueError(f'Missing instruction length in {name}.')
-                    ops |= (byte[0] & 127) << shift
-                    if byte[0] < 128:
-                        break
-                else:
-                    raise ValueError(f'Invalid instruction length in {name}.')
-                literal = sum(len(chunk) for chunk in iter(lambda: plain.read(1024 * 1024), b'')) - ops
-                if not 0 <= literal <= size:
-                    raise ValueError(f'Invalid literal data size in {name}.')
-                counts[name] = {'result': size, 'literal': literal}
+            literal = len(instructions(stream, size)[1])
+            initial, final = verified[name]
+            if literal != final or final > initial:
+                raise ValueError(f'Unexpected literal count for {name}.')
+            counts[name] = {'result': size, 'literal': literal, 'original_literal': initial}
     return counts
 
 
@@ -351,8 +369,7 @@ def verify_archive(path, result, info, changed, added):
         raise ValueError('The archive content hash does not match Longshot.')
 
 
-def export_release(archive, destination, info):
-    """Export the verified package only. The scratch mod also has Git and extracted game files."""
+def check_release_folder(destination, info):
     if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
         raise ValueError(f'Expected a regular release directory at {destination}.')
     if destination.exists() and any(destination.iterdir()):
@@ -368,6 +385,10 @@ def export_release(archive, destination, info):
             if path.is_symlink() or (name not in allowed and not name.startswith('romfs/')):
                 raise ValueError(f'Unexpected file in the release folder: {path}')
 
+
+def export_release(archive, destination, info):
+    """Export the verified package only. The scratch mod also has Git and extracted game files."""
+    check_release_folder(destination, info)
     with tempfile.TemporaryDirectory(dir=destination.parent, prefix='.hs-longshot-') as tmp:
         staged = Path(tmp) / 'new'
         backup = Path(tmp) / 'previous'
@@ -383,7 +404,61 @@ def export_release(archive, destination, info):
             raise
 
 
-def build(romfs, builder, info, output, from_build=None, *, multi_source=False, release_folder=None):
+def validate_game(romfs):
+    if romfs.name.lower() != 'romfs':
+        raise ValueError('Longshot reads a dump folder containing romfs/. Supply that romfs folder.')
+    install.validate_romfs(romfs)
+
+
+def prepare_inputs(work, romfs, builder, from_build, *, split=False):
+    """Build and classify the native overlay once, even when producing two mods."""
+    profile = work / 'profile'
+    profile.mkdir()
+    (profile / 'profile.json').write_text(json.dumps({'game': str(romfs.parent)}), encoding='utf-8')
+    version = longshot(builder, profile, 'modpack', 'version-info')
+    if 'content.alias' not in version.get('features', ()):
+        raise ValueError('Use a newer Longshot builder with content.alias and mod asset to-patch.')
+    if 'content.changeActor' not in version['features']:
+        raise ValueError('The builder needs content.changeActor. Use Longshot 4.2.0 or later.')
+    package = from_build or build_overlay(romfs, work)
+    install.check_package(package)
+    overlay = package / 'romfs'
+    outputs = json.loads((package / 'BUILD.json').read_text(encoding='utf-8'))['outputs']
+    dictionaries = zsmod.dicts_by_id(romfs / 'Pack/ZsDic.pack.zs')
+    print('Checking for unchanged game files and aliases...', flush=True)
+    aliases, changed, added, omitted = classify(romfs, overlay, outputs, dictionaries)
+    sources = Sources(romfs, overlay, work / 'prepared', dictionaries)
+    print('Preparing multi-source assets and checking component imports...', flush=True)
+    sources.prepare(added, aliases, split=split)
+    aliases.update(sources.aliases)
+    added = sorted(set(added) - sources.aliases.keys())
+    return profile, sources, aliases, changed, added, omitted
+
+
+def write_assets(builder, profile, folder, sources, changed, added, *, align_members=False):
+    """Write all assets to one staging area and verify every patch before partitioning."""
+    for name in changed + added:
+        target = folder / 'romfs' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(sources.file(name), target)
+    patches = sorted(changed + list(sources.aliases))
+    print(f'{len(added)} whole files. Creating and verifying {len(patches)} patches...', flush=True)
+    verified = make_patches(builder, profile, folder, changed, sources.overlay, sources.dictionaries,
+                            romfs=sources.romfs, overrides=sources.overrides, align_members=align_members)
+    verified.update(make_alias_patches(builder, profile, folder, sources, align_members=align_members))
+    counts = patch_bytes(folder, patches, sources, verified)
+    return patches, counts
+
+
+def pack_checked(builder, profile, folder, archive, info, patches, added):
+    checked = longshot(builder, profile, 'mod', 'check', folder)
+    diagnostics = checked.get('problems', [])
+    result = longshot(builder, profile, 'mod', 'pack', folder, '--out', archive)
+    verify_archive(archive, result, info, patches, added)
+    return result, diagnostics
+
+
+def build(romfs, builder, info, output, from_build=None, *, release_folder=None):
     if output.suffix.lower() != '.lsmod':
         raise ValueError('Choose a .lsmod filename for --out.')
     report_path = output.with_suffix('.lsmod.json')
@@ -393,61 +468,30 @@ def build(romfs, builder, info, output, from_build=None, *, multi_source=False, 
         for path in (romfs, from_build, output):
             if path and (release_folder.is_relative_to(path) or path.is_relative_to(release_folder)):
                 raise ValueError('Keep the Git release folder separate from the game, build and package.')
-    if romfs.name.lower() != 'romfs':
-        raise ValueError('Longshot reads a dump folder containing romfs/. Supply that romfs folder.')
-    install.validate_romfs(romfs)
+    validate_game(romfs)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.hs-longshot-', dir=output.parent) as temp:
         work = Path(temp)
-        profile = work / 'profile'
-        profile.mkdir()
-        (profile / 'profile.json').write_text(json.dumps({'game': str(romfs.parent)}), encoding='utf-8')
-        version = longshot(builder, profile, 'modpack', 'version-info')
-        if 'content.alias' not in version.get('features', ()):
-            raise ValueError('Use a newer Longshot builder with content.alias and mod asset to-patch.')
-        if multi_source and 'content.changeActor' not in version['features']:
-            raise ValueError('The multi-source test needs content.changeActor. Use Longshot 4.2.0 or later.')
-        package = from_build or build_overlay(romfs, work)
-        install.check_package(package)
-        overlay = package / 'romfs'
-        outputs = json.loads((package / 'BUILD.json').read_text(encoding='utf-8'))['outputs']
-        dictionaries = zsmod.dicts_by_id(romfs / 'Pack/ZsDic.pack.zs')
-        print('Checking for unchanged game files and aliases...', flush=True)
-        aliases, changed, added, omitted = classify(romfs, overlay, outputs, dictionaries)
-        sources = Sources(romfs, overlay, work / 'prepared', dictionaries)
-        if multi_source:
-            print('Preparing multi-source assets and checking component imports...', flush=True)
-            sources.prepare(added, aliases)
-            aliases.update(sources.aliases)
-            added = sorted(set(added) - sources.aliases.keys())
-            if sources.imports:
-                info = dict(info, requires=[*info['requires'], 'content.changeActor'])
+        profile, sources, aliases, changed, added, omitted = prepare_inputs(work, romfs, builder, from_build)
+        if sources.imports:
+            info = dict(info, requires=[*info['requires'], 'content.changeActor'])
         folder = work / 'mod'
         stage_mod(folder, info, aliases, sources.imports)
-        if multi_source:
-            check_content_plan(builder, profile, folder, aliases, sources.imports)
-            print('Content plan verified by Longshot in its headless test engine.', flush=True)
-        for name in changed + added:
-            target = folder / 'romfs' / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(sources.file(name), target)
-        patches = sorted(changed + list(sources.aliases))
-        print(f'{len(aliases)} aliases, {len(added)} whole files, {len(omitted)} unchanged files omitted. '
-              f'Creating and verifying {len(patches)} patches...', flush=True)
-        make_patches(builder, profile, folder, changed, overlay, dictionaries, overrides=sources.overrides)
-        make_alias_patches(builder, profile, folder, sources)
-        counts = patch_bytes(folder, patches, sources) if multi_source else None
-        checked = longshot(builder, profile, 'mod', 'check', folder)
-        diagnostics = checked.get('problems', [])
+        check_content_plan(builder, profile, folder, aliases, sources.imports)
+        print('Content plan verified by Longshot in its headless test engine.', flush=True)
+        patches, counts = write_assets(builder, profile, folder, sources, changed, added)
         archive = work / 'package.lsmod'
-        result = longshot(builder, profile, 'mod', 'pack', folder, '--out', archive)
-        verify_archive(archive, result, info, patches, added)
+        result, diagnostics = pack_checked(builder, profile, folder, archive, info, patches, added)
         audit = dict(id=info['id'], version=info['version'], sha256=result['sha256'],
                      patches=patches, aliases=aliases, omitted=omitted, whole_files=added, diagnostics=diagnostics,
-                     multi_source=multi_source, patched_aliases=sources.aliases, component_imports=sources.imports,
+                     multi_source=True, patched_aliases=sources.aliases, component_imports=sources.imports,
                      declarations=len(aliases) + len(sources.imports))
-        if counts is not None:
-            audit['patch_bytes'] = counts
+        audit['patch_bytes'] = counts
+        audit['additional_bytes_from_game'] = sum(row['original_literal'] - row['literal'] for row in counts.values())
+        audit['whole_logic'] = [name for name in added if name.endswith(('.ainb', '.bfevfl'))]
+        audit['whole_member_matches'] = sources.whole_member_matches
+        audit['deferred_aliases'] = sources.deferred_aliases
+        audit['declarations_with_deferred_aliases'] = audit['declarations'] + len(sources.deferred_aliases)
         audit.update({key: info[key] for key in ('author', 'license', 'sourceCode') if key in info})
         report = work / 'report.json'
         report.write_text(json.dumps(audit, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
@@ -458,36 +502,43 @@ def build(romfs, builder, info, output, from_build=None, *, multi_source=False, 
     print(f'Created {output}\nContent SHA-256 {result["sha256"]}')
     if release_folder is not None:
         print(f'Generated Git release folder {release_folder}')
-    print(f'Review the whole files and {len(diagnostics)} Longshot diagnostics in {report_path}.')
-    if multi_source:
-        print('Experimental build. Check the component imports in-game and audit the literal patch data before sharing.')
+    print(f"Copied {audit['additional_bytes_from_game']:,} additional bytes from the player's game.")
+    if sources.deferred_aliases:
+        print(f"{len(sources.deferred_aliases)} more aliases would require "
+              f"{audit['declarations_with_deferred_aliases']:,} declarations in total.")
+    print(f'Review the whole files, component matches and {len(diagnostics)} Longshot diagnostics in {report_path}.')
+    print('For a source ZIP without generated assets or patches, run installers/build_source.py.')
+    print('Check component imports in-game. Patches can still contain game-derived data.')
     if 'license' not in info:
         print('Local test build only. No public owner or license was specified.')
     elif info.get('author') == RELEASE_OWNER:
         print(f'Before publishing, verify that {info["sourceCode"]} provides the matching source.')
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def builder_parser(description):
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--romfs', type=Path, required=True, help='Complete unmodified romfs folder')
     parser.add_argument('--longshot-builder', type=Path, required=True, help='Longshot builder executable')
     parser.add_argument('--from-build', type=Path, help='Reuse a trusted build with BUILD.json for this RomFS')
-    parser.add_argument('--multi-source', action='store_true',
-                        help='Test Longshot 4.2 alias patches, component imports and split boss animations')
-    parser.add_argument('--out', type=Path, help='Output .lsmod path (defaults to dist/)')
     release = parser.add_argument_group('release metadata (omit for a local test build)')
-    release.add_argument('--version', help=f'Build a release for {RELEASE_OWNER} under {RELEASE_LICENSE} and refresh longshot/')
-    release.add_argument('--package-only', action='store_true', help='Leave longshot/ untouched on a release build')
+    release.add_argument('--version', help=f'Build a release for {RELEASE_OWNER} under {RELEASE_LICENSE}')
     release.add_argument('--owner', help='Override the MagicBean owner together with --license')
     release.add_argument('--license', help='Override the SPDX license together with --owner')
     release.add_argument('--source-code', help='Public HTTPS source repository URL')
+    return parser
+
+
+def main():
+    parser = builder_parser(__doc__)
+    parser.add_argument('--multi-source', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--out', type=Path, help='Output .lsmod path (defaults to dist/)')
+    parser.add_argument('--package-only', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     info = manifest(args.owner, args.version, args.license, args.source_code)
     suffix = '_multi-source' if args.multi_source else ''
     output = args.out or DIST / f'{info["id"].replace("/", ".")}_{info["version"]}{suffix}.lsmod'
     build(args.romfs.resolve(), args.longshot_builder.resolve(), info, output.resolve(),
-          args.from_build.resolve() if args.from_build else None, multi_source=args.multi_source,
-          release_folder=RELEASE_FOLDER if args.version and not args.package_only else None)
+          args.from_build.resolve() if args.from_build else None)
 
 
 if __name__ == '__main__':

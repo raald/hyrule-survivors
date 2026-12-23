@@ -42,7 +42,8 @@ JOURNAL = mission.Mission(TAG, "The Heroes' Call", .385, tuple(
 WAKE = TAG + '_Wake'
 IGNITE = TAG + '_Light'
 MODULE = 'Logic/HeroesCall_Garden.logic.module.ainb'
-FLOWS = (WAKE, IGNITE)
+GARDEN_LINK = 'HeroesCall_GardenLink'
+FLOWS = (WAKE, IGNITE, GARDEN_LINK)
 DONORS = {talk.event_name(WAKE): 'FaroreWindArrive', talk.event_name(IGNITE): 'ShadowTemple_Gimmick_Departure'}
 AWAKENING = {
     'Link': 'Link? Oh, thank the goddesses. I was beginning to think I’d brought you back too late.',
@@ -158,11 +159,14 @@ def configure_wake(chart):
 
 def compile_assets(romfs, destination):
     import kakariko_zelda as guide
+    from playable_sheik import configure_garden_link
     from light_temple import FINISHED_ONCE
     import light_temple_finale as finale
     from mansion_garden_sages import PORTAL_OPEN, ROCK, UNCOVERED
     for flow, cards, configure in ((WAKE, tuple(AWAKENING), configure_wake), (IGNITE, ('Unused',), configure_ignite)):
         talk.compile_assets(flow, destination, talk.message_file(flow), cards, configure=configure)
+    talk.compile_assets(GARDEN_LINK, destination, talk.message_file(guide.LINK), ('Restore',),
+                        configure=configure_garden_link)
     logic = finale.MapLogic(romfs, MODULE)
     lit = logic.flag(PORTAL_OPEN)
     _, dark = logic.gate(lit, lit)

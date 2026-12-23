@@ -15,13 +15,16 @@ These builders work without game files. On Windows, use `py` in place of `python
 | Linux AppImage | Linux x86-64, Python 3.12+ | `python3 installers/build_linux.py` |
 | macOS app | Mac, Python 3.13, Xcode Command Line Tools | `python3.13 installers/build_macos.py` |
 
+## Longshot 4.2.0
+
+Use an unmodified Ocarina of Time 1.1.1 `romfs` folder and the [Longshot builder](https://git.magicbean.dev/MagicBeanDev/Longshot/releases/tag/v4.2.0). Replace the two paths below.
 
 ### Windows PowerShell
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r mod-source\MarketRowBehindWindmill\requirements.txt mmh3==5.3.1
-.\.venv\Scripts\python.exe installers\build_longshot.py --romfs "D:\Game\romfs" --longshot-builder "D:\Tools\longshot-builder-v4.2.0-windows-x64.exe" --multi-source --version 4.3.1
+.\.venv\Scripts\python.exe installers\build_longshot_split.py --romfs "D:\Game\romfs" --longshot-builder "D:\Tools\longshot-builder-v4.2.0-windows-x64.exe" --version 4.3.1
 ```
 
 ### Linux
@@ -29,9 +32,8 @@ py -3.12 -m venv .venv
 ```sh
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r mod-source/MarketRowBehindWindmill/requirements.txt mmh3==5.3.1
-.venv/bin/python installers/build_longshot.py --romfs "/path/to/romfs" --longshot-builder "/path/to/longshot-builder" --multi-source --version 4.3.1
+.venv/bin/python installers/build_longshot_split.py --romfs "/path/to/romfs" --longshot-builder "/path/to/longshot-builder" --version 4.3.1
 ```
 
-For later builds, repeat the last command. It writes the `.lsmod` to `dist/`
-and replaces the generated `longshot/` folder. Add `--package-only` to keep
-that folder unchanged.
+Add and enable both files from `dist/longshot-split/` in Longshot, Assets first.
+Disable the old single-package edition. For later builds, repeat the last command.

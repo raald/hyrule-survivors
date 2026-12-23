@@ -24,6 +24,49 @@ BOSSES = ('LightTemple_GroundedPhantomGanon', 'LightTemple_GardenGanondorf')
 BOATS = tuple(site + sail for site in ('MirageSea_IslandBoat', 'PalmIsland_ReturnBoat')
               for sail in ('Free', 'Wind', 'Twilight', 'Majora', 'Diego', 'Bare'))
 BOARDS = ('MirageSea_IslandBoat', 'MirageSea_RugSign', 'LakeHyliaHousing_SightseeingCuccoSign')
+TABLET = 'Obj_LakeHrl_StoneTablet_A_01'
+
+# Audited single-client packs whose normal donor left stock interaction data in
+# their patch. Each keeps its original primary donor for every other component.
+INTERACTIONS = {
+    f'{prefix}_{suffix}': verb
+    for verb, prefix, names in (
+        ('Talk', 'HountedWasteland_Flooded',
+            'ZoraDiver ZoraDrummer ZoraGardener ZoraGreen ZoraKeeper ZoraRed ZoraRoofer ZoraSinger'),
+        ('Talk', 'HousingEncounter', 'ArcheryHost'),
+        ('Talk', 'HyruleCastle_Inside',
+            'Cook VisitorHammerHost VisitorHistorian VisitorHistorianBefore VisitorMadam VisitorMadamBefore '
+            'VisitorPatron VisitorPatronBefore'),
+        ('Talk', 'HyruleCastle_KingsSecondHelping',
+            'Audience Bram BramSeated Eda GateGuard Holt Impa Kit Len Lysa Mae MaeSeated Mare Noll Orla Pell '
+            'Rook Scientist Sela Tess Toma Vara VaraPatrolling'),
+        ('Talk', 'LakeHyliaHousing',
+            'Carpenter DaruniaJr GerudoCampGuest GerudoEntranceGuard GerudoHallGuard HallGuest_ForestBoy '
+            'HallGuest_ForestGirl HallGuest_GoronCook HallGuest_GoronGuest HallGuest_MarketMan '
+            'HallGuest_MarketWoman MaskHintMan Mido PlayAreaHost SilverTowerKokiri'),
+        ('Talk', 'LightTemple',
+            'FinalAdultLink FinalChildLink GoronMemory001 GoronMemory003 GoronMemory004 GoronMemory005 '
+            'GoronMemory011_Shop GuestDampe GuestIngo GuestMalon GuestMalonAdult GuestRunningMan GuestTalon '
+            'KokiriMemory003 KokiriMemory012 KokiriMemoryFado KokiriMemoryMido KokiriMemorySprout Memory001 '
+            'Memory005 Memory007 Memory008 Memory012 Sheik ZeldaAdult ZeldaChild'),
+        ('Talk', 'MansionGarden',
+            'Darunia Nabooru Ruto Saria TrueDarunia TrueImpa TrueNabooru TrueRuto TrueSaria'),
+        ('Talk', 'MarketRowWindmill',
+            'FortressCaptainChild GoronNeighbor GoronVisitor PostgameLink PostgameSheik PrototypeCarpenter '
+            'TreasureOwner ZeldaGuide'),
+        ('Talk', 'MirageSea', 'CourtyardImpa IslandSeller LanternRunHost YoungPrincess'),
+        ('Check', 'DesertProvince', 'PassCarpet SeaSign'),
+        ('Check', 'HyruleCastle_KingsSecondHelping', 'KakarikoSleep'),
+        ('Check', 'InsideGanonCastle', 'OrganRoomExplore_ReturnPot'),
+        ('Check', 'LakeHyliaHousing', 'CuccoCompanion_Barrel FairyWaystone SilverTowerExitDoor'),
+        ('Check', 'LightTemple', '02_TravelPot 03_TravelPot 04_TravelPot Cauldron SagePortraitHint'),
+        ('Check', 'MansionGarden', 'ResetPot'),
+        ('Check', 'MirageDesert', 'ReturnCarpet'),
+        ('Check', 'MirageSea', 'BeanSign CliffGuide LakeSign TrailSign'),
+        ('Check', 'PalmIsland', 'Bed CatRack SailRack'),
+    )
+    for suffix in names.split()
+}
 
 
 def actor_path(name):
@@ -32,6 +75,97 @@ def actor_path(name):
 
 def animation(project):
     return f'Model/{project}.anim.bfres.zs'
+
+
+def logic_template(name):
+    """Original graphs retained by shadow_ferry, sea_shelter and the field entrance builders."""
+    suffix = '.logic.module.ainb'
+    if not name.startswith('Logic/') or not name.endswith(suffix):
+        return None
+    stem = name[6:-len(suffix)]
+    source = {
+        'MarketRowWindmill_ShadowFerryShip': 'ShadowTemple_Level_Room_B3FB4F_J_Prefab_0d87',
+        'MarketRowWindmill_ShadowFerryBlock': 'ShadowTemple_Level_Room_B3FB4F_J_Prefab_8554',
+        'MirageSea_ShelterShade': 'HountedWasteland_Common_c69a',
+    }.get(stem)
+    if stem in {
+        'GerudoFortress_DesertExit', 'GerudoFortress_TrainingEntrance', 'GerudoFortress_ValleyExit',
+        'GerudoValley_ChildFortressEntrance', 'LakeHyliaHousing_SpiritPedestalKnown',
+        'MarketRowWindmill_ForestPedestalKnown', 'MarketRowWindmill_TestPedestal',
+    } or re.fullmatch(r'MarketRowWindmill_Farore(?:FireUnlocked|(?:Shadow|Spirit)Unlocked_(?:Adult|Child)'
+                      r'|(?:Deku|Well)Unlocked_Adult)', stem):
+        source = 'Common_FieldDungeonEntranceSet_bad1'
+    return 'Logic/' + source + suffix if source else None
+
+
+# Same format, same layer, from scenes used in the map generators.
+# Synthetic layouts (including the Temple) keep their own placements.
+SPLIT_LAYERS = {
+    'InsideGanonCastle_OrganRoomExplore': ('InsideGanonCastle', 'InsideGanonCastle'),
+    'LakeHyliaHousing_PlayArea': ('Market/Market_Child', 'HyruleField/HyruleField_Adult'),
+    'LakeHyliaHousing_SilverTower': ('ShadowTemple', 'HyruleField/HyruleField_Adult'),
+    'LightAges_DesertProvince': (None, 'HountedWasteland/HountedWasteland_Adult'),
+    'LightAges_PalmIsland': (None, 'HyruleField/HyruleField_Adult'),
+    'LightTemple_GardenFinale': (None, 'HountedWasteland/HountedWasteland_Adult'),
+    'LightTemple_SacredRealm': ('SageRoom', 'SageRoom'),
+}
+
+
+def layer_or_light_template(name):
+    p = Path(name)
+    if name.startswith('Banc/') and name.endswith('.bcett.byml.zs'):
+        scene, _, layer = p.name.removesuffix('.bcett.byml.zs').rpartition('_')
+        if layer not in ('Dynamic', 'Static'):
+            return
+        if re.fullmatch('LightTemple_0[1-6]', scene):
+            base = 'ForestTemple'
+        elif scene in SPLIT_LAYERS:
+            base = SPLIT_LAYERS[scene][layer == 'Dynamic']
+        else:
+            return
+        if not base:
+            return
+        if '/' not in base:
+            base += '/' + base
+        return 'Banc/' + base + '_' + layer + '.bcett.byml.zs'
+    if name.startswith('System/GameGraphics/'):
+        # Reuse the game's point-light keys and DoorLight group structure.
+        # The patch supplies each fixture's private settings and placement data.
+        label, sep, suffix = p.name.partition('.')
+        if suffix == 'game__gfx__LocationalLightPointSetting.bgyml' and label in (
+                'IslandViolet', 'MansionGarden_HedgeLeaf', 'MirageSea_TentFill', 'ReefAmber'):
+            return str(p.with_name('26030215_MWXLWEDB.' + suffix))
+        if suffix == 'game__gfx__LocationalLightScenePlacement.bgyml' and label == 'LightTemple_GardenFinale':
+            return str(p.with_name('Market_Adult.' + suffix))
+
+
+# Some generated props and locators rename every member, so exact member
+# matching cannot find their stock template. Limit this to our own recipes.
+PROJECT_BASES = {
+    'Land_GreatFairyFountain_Flower_A': 'Land_GreatFairyFountain_Flower_A_01',
+    'Land_HrlCity_PotsRoom': 'Land_HrlCity_PotsRoom',
+    'Land_HrlCity_ShopMedicine_Inside': 'Land_HrlCity_Shop_Inside_C',
+    'Land_HrlCity_ShopAnything_Inside': 'Land_HrlCity_Shop_Inside_D',
+    'Land_Kakariko_Building_A': 'Land_Kakariko_ImpaProp_A_01',
+    'Land_HrlCity_madamHouse_Inside': 'Land_HrlCity_House_Inside_G',
+    'Obj_Flag_A': 'Obj_Flag_A_01',
+}
+
+
+def map_template(name):
+    """Keep the original static/dynamic layer for maps that retain stock placements."""
+    if not name.startswith('Banc/') or not name.endswith('.bcett.byml.zs'):
+        return None
+    scene, _, layer = Path(name).name.removesuffix('.bcett.byml.zs').rpartition('_')
+    if layer not in ('Static', 'Dynamic'):
+        return None
+    if (scene in ('LightAges_CommunityHall', 'LightAges_MansionGarden', 'LightAges_MansionGardenSealed')
+            or scene.startswith('LightAges_RoyalResidence')):
+        return f'Banc/HyruleCastle/HyruleCastle_{layer}.bcett.byml.zs'
+    if scene == 'LightAges_MirageSea' or (layer == 'Static' and scene in (
+            'LightAges_PalmIsland', 'LightAges_DesertProvince', 'LightTemple_GardenFinale')):
+        return f'Banc/HountedWasteland/HountedWasteland_Adult_{layer}.bcett.byml.zs'
+    return None
 
 
 def template(name):
@@ -185,7 +319,12 @@ class Sources:
         self.dictionaries = dictionaries
         self.aliases = {}
         self.imports = {}
+        self.interactions = {}
         self.overrides = {}
+        self.helpers = {}
+        self.reused_helpers = 0
+        self.whole_member_matches = {}
+        self.deferred_aliases = {}
 
     def raw(self, path):
         return fmt.zsmod.unzs(path.read_bytes(), self.dictionaries)[0]
@@ -220,19 +359,28 @@ class Sources:
         data = fmt.byml.loads(files[root])
         donors, additions = {}, []
         for i, (stock, refs, keep) in enumerate(groups):
-            donor = f'HS_Part{i}_{actor}'
-            target = actor_path(donor)
-            if (self.overlay / target).exists():
-                raise ValueError(f'Duplicate helper pack {target}.')
             components = {ref: data['Components'].pop(ref) for ref in refs}
             pieces = {}
-            for ref, pointer in components.items():
+            for pointer in components.values():
                 dependencies(files, pointer.removeprefix('?'), pieces)
-                additions.append({'ref': ref, 'from': donor})
             selected = {k: base.pop(k) for k in pieces if not keep(k)}
-            selected[fmt.actor_path(donor)] = fmt.byml.dumps({'Components': components})
-            self.use(target, actor_path(stock))
-            self.put(target, fmt.zsmod.sarc_pack(selected))
+            root_data = fmt.byml.dumps({'Components': components})
+            # The two boss fights use identical components. Share only if
+            # every reference, dependency path and payload agrees.
+            key = stock, root_data, tuple(sorted(selected.items()))
+            donor = self.helpers.get(key)
+            if donor is None:
+                donor = f'HS_Part{i}_{actor}'
+                target = actor_path(donor)
+                if (self.overlay / target).exists():
+                    raise ValueError(f'Duplicate helper pack {target}.')
+                self.use(target, actor_path(stock))
+                self.put(target, fmt.zsmod.sarc_pack({**selected, fmt.actor_path(donor): root_data}))
+                self.helpers[key] = donor
+            else:
+                self.reused_helpers += 1
+            additions.extend({'ref': ref, 'from': donor} for ref in refs)
+            target = actor_path(donor)
             donors[donor] = members(self.raw(self.file(target)))
         for donor, refs in direct:
             donors[donor] = members(self.raw(self.romfs / actor_path(donor)))
@@ -251,13 +399,14 @@ class Sources:
 
     def harbor(self, actor):
         sign = actor in BOARDS
-        source = 'Obj_LakeHrl_SignBoard_A_01' if sign else 'Land_LakeHrl_FarmBoat_A_01'
+        # Skiff geometry and behavior are custom. Keep the LOD component
+        # in the base pack and patch against its actual source. A separate
+        # farm-boat alias supplied no intact members of the finished pack.
+        source = 'Obj_LakeHrl_SignBoard_A_01' if sign else 'EnvironmentalAnimal_Bird_Single'
         groups = [
             ('Obj_Flag_A_01', ['PhysicsRef'], lambda p: sign and p.startswith('Phive/ShapeParam/')),
-            ('Obj_LakeHrl_StoneTablet_A_01', ['AttentionSenderRef', 'EventPerformerRef'], lambda p: False),
+            (TABLET, ['AttentionSenderRef', 'EventPerformerRef'], lambda p: False),
         ]
-        if not sign:
-            groups.append(('EnvironmentalAnimal_Bird_Single', ['LODRef'], lambda p: False))
         self.compose(actor, members(self.raw(self.overlay / actor_path(actor))), source, groups,
                      [('EventRequestActor', ['BeforehandLoadEventRef'])])
 
@@ -319,31 +468,105 @@ class Sources:
             best, _ = scores[name].most_common(1)[0]
             self.use(name, 'AS/' + best)
 
-    def actor_bases(self, names, slots):
+    def interaction(self, actor, source, verb):
+        """Only split off the native sender and its client. Keep event logic on the actor."""
+        files = members(self.raw(self.overlay / actor_path(actor)))
+        data = fmt.byml.loads(files[fmt.actor_path(actor)])
+        sender = data.get('Components', {}).get('AttentionSenderRef', '').removeprefix('?')
+        client = f'Attention/ClientParam/{actor}_{verb}.game__attention__ClientParam.bgyml'
+        if (sender not in files or client not in files or
+                fmt.byml.loads(files[sender]).get('ClientList') != [fmt.work(client)]):
+            raise ValueError(f'Unexpected {verb} client for {actor}. Review the interaction recipe.')
+        # compose also rehearses the import and compares every rebuilt member.
+        self.compose(actor, files, source, [(TABLET, ['AttentionSenderRef'], lambda p: False)], [])
+        self.interactions[actor] = verb
+
+    def actor_bases(self, names, slots, *, split=False):
         """Spend remaining declarations on the packs with the most unchanged member bytes."""
         wanted = defaultdict(list)
         for name in names:
-            counts = Counter(hashlib.sha256(v).digest() for v in members(self.raw(self.overlay / name)).values())
-            for digest, count in counts.items():
-                wanted[digest].append((name, count))
-        if not wanted or not slots:
+            for member, data in members(self.raw(self.overlay / name)).items():
+                wanted[hashlib.sha256(data).digest()].append((name, member))
+        if not wanted:
             return
         # A common parameter file may appear in thousands of packs. Only keep each
         # candidate's score while reading it, and each target's best match to date.
         best = {}
+        matched = defaultdict(dict)
         for path in sorted((self.romfs / 'Pack/Actor').glob('*.pack.zs')):
             score = Counter()
             payloads = {hashlib.sha256(v).digest(): len(v) for v in members(self.raw(path)).values()}
             for digest, size in payloads.items():
-                for name, count in wanted.get(digest, ()):
-                    score[name] += size * count
+                for name, member in wanted.get(digest, ()):
+                    score[name] += size
+                    matched[name].setdefault(member, {'bytes': size, 'example_source': path.name})
             for name, size in score.items():
                 if size > best.get(name, (0,))[0]:
                     best[name] = (size, 'Pack/Actor/' + path.name)
-        for name in sorted(best, key=lambda n: (-best[n][0], n))[:slots]:
-            self.use(name, best[name][1])
+        ranked = sorted(best, key=lambda n: (-best[n][0], n))
+        for name in ranked[:slots]:
+            source = best[name][1]
+            actor = Path(name).name.removesuffix('.pack.zs')
+            if split and actor in INTERACTIONS:
+                self.interaction(actor, Path(source).name.removesuffix('.pack.zs'), INTERACTIONS[actor])
+            elif split and actor in ('PalmIsland_FloatingBarrel', 'PalmIsland_BarrelRupee'):
+                self.compose(actor, members(self.raw(self.file(name))), Path(source).name.removesuffix('.pack.zs'),
+                             [('EnvironmentalAnimal_Bird_Single', ['LODRef'], lambda p: False),
+                              ('Obj_Flag_A_01', ['PhysicsRef'], lambda p: False)], [])
+            else:
+                self.use(name, source)
+        # A new actor name is not proof every component is original. Keep
+        # the remaining exact matches visible in the local report only.
+        self.whole_member_matches = {name: matched[name] for name in ranked[slots:]}
+        self.deferred_aliases.update({name: best[name][1] for name in ranked[slots:]})
 
-    def prepare(self, added, exact):
+    def generated_props(self, names):
+        for name in sorted(names):
+            actor = Path(name).name.removesuffix('.pack.zs')
+            if (actor.startswith(('EftLoc_DesertSeal_', 'EftLoc_SeaMark_', 'EftLoc_SealOrb_'))
+                    or actor == 'MirageSea_LanternRunChime'):
+                self.use(name, actor_path('EftLoc_FinalBattleField_ZeldaMagic_00'))
+            elif (actor.startswith(('HousingScenery_', 'HyruleCastle_Inside_'))
+                  or actor == 'LakeHyliaHousing_HallSign'
+                  or (actor.startswith('PalmIsland_') and actor.endswith('Cloth'))):
+                files = members(self.raw(self.file(name)))
+                projects = [fmt.byml.loads(d).get('ModelProjectName') for k, d in files.items()
+                            if k.startswith('Component/ModelInfo/')]
+                if len(projects) == 1 and projects[0] in PROJECT_BASES:
+                    self.use(name, actor_path(PROJECT_BASES[projects[0]]))
+
+    def setting_bases(self, names):
+        """Find shared data within the same BYML setting type. Leave new layouts alone."""
+        groups = defaultdict(list)
+        for name in names:
+            if name.startswith(('Banc/GameBancParam/', 'WorldMgr/WorldParam/', 'System/GameGraphics/',
+                                'System/CombinationDataTableData/', 'Game/LocationalLightAmplifierSetting/')):
+                path = Path(name)
+                if path.suffix == '.bgyml' and path.name.count('.') >= 2:
+                    groups[path.parent, path.name.split('.', 1)[1]].append(name)
+
+        def blocks(data, step):
+            # Ignore the BYML header, repeated padding and very short coincidences.
+            return {block for i in range(16, len(data) - 31, step)
+                    if len(set(block := data[i:i+32])) >= 8}
+
+        for (directory, suffix), targets in sorted(groups.items()):
+            wanted = defaultdict(list)
+            for name in targets:
+                for block in blocks(self.file(name).read_bytes(), 16):
+                    wanted[block].append(name)
+            best = {}
+            for path in sorted((self.romfs / directory).glob('*.' + suffix)):
+                scores = Counter()
+                for block in blocks(path.read_bytes(), 4):
+                    scores.update(wanted.get(block, ()))
+                for name, count in scores.items():
+                    if count >= 3 and count > best.get(name, (0,))[0]:
+                        best[name] = count, path.relative_to(self.romfs).as_posix()
+            for name, (_, source) in sorted(best.items()):
+                self.use(name, source)
+
+    def prepare(self, added, exact, *, split=False):
         """Reserve aliases for all fixed recipes before matching extra actor packs."""
         names = set(added)
         for actor in BOATS + BOARDS:
@@ -355,7 +578,36 @@ class Sources:
             if source := template(name):
                 self.use(name, source)
         self.animation_bases(sorted(n for n in names if n.startswith('AS/') and n.endswith('.root.asb.zs')))
+        actors = sorted(n for n in names - self.aliases.keys() if n.startswith('Pack/Actor/'))
+        suffix = '_ChildVisit.logic.module.ainb'
+        visits = [n for n in names if n.startswith('Logic/') and n.endswith(suffix)]
+        if split:
+            # The split builder enforces the cap separately for each content module.
+            self.actor_bases(actors, len(actors), split=True)
+            for name in sorted(visits):
+                self.use(name, name.removesuffix(suffix) + '.logic.module.ainb')
+            for name in sorted(names - self.aliases.keys()):
+                if source := logic_template(name) or map_template(name):
+                    self.use(name, source)
+            self.generated_props(set(actors) - self.aliases.keys())
+            self.setting_bases(sorted(names - self.aliases.keys()))
+            for name in sorted(names - self.aliases.keys()):
+                if source := layer_or_light_template(name):
+                    self.use(name, source)
+            return
         remaining = DECLARATION_LIMIT - len(exact) - len(self.aliases) - len(self.imports)
         if remaining < 0:
             raise ValueError(f'This build exceeds Longshot’s {DECLARATION_LIMIT} content declarations.')
-        self.actor_bases(sorted(n for n in names - self.aliases.keys() if n.startswith('Pack/Actor/')), remaining)
+        # Spend recovered slots on the largest fortress_visit.guard_paths
+        # clones first, without displacing existing actor dependencies.
+        freed = self.reused_helpers + sum(actor in self.imports for actor in BOATS)
+        visits.sort(key=lambda n: (-(self.overlay / n).stat().st_size, n))
+        reserved = min(remaining, freed, len(visits))
+        self.actor_bases(actors, remaining - reserved)
+        available = DECLARATION_LIMIT - len(exact) - len(self.aliases) - len(self.imports)
+        for i, name in enumerate(visits):
+            source = name.removesuffix(suffix) + '.logic.module.ainb'
+            if i < available:
+                self.use(name, source)
+            else:
+                self.deferred_aliases[name] = source

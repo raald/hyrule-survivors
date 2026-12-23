@@ -168,6 +168,22 @@ def wear(event, name, armor, *, active, before):
     return event.action(f'{name}CoverHandoff', 'UISystemActor', 'EventEventFadeOut', state.OUTFIT_FADE.copy(), begin)
 
 
+def restore_link(event):
+    outfits = {tunic: wear(event, 'Restore' + tunic.rsplit('_', 1)[-1] + 'Tunic', tunic,
+                           active=False, before=tunic) for tunic in OUTFITS}
+    return state.current_adult_tunic(event, 'Restore', outfits, as_sheik=True)
+
+
+def configure_garden_link(chart):
+    # The shelter flow binds its other performers before any dialogue branch runs.
+    # The garden has just the two travelers, even while the next speaker loads.
+    card, = chart.events
+    talk.name_dialogue(chart, zelda.LINK)
+    event = EventGraph(chart)
+    pond_round.choice(card, event, {0: restore_link(event)}, default=1, name='ChooseWhetherToTakeOver')
+    only_speaker(event, zelda.SHEIK)
+
+
 def configure_link(chart):
     import heroes_call
     from kings_second_helping import flag
@@ -182,9 +198,7 @@ def configure_link(chart):
     for page, label in zip(speech, zelda.REUNION_CARDS, strict=True):
         page.data.params.data['MessageId'] = f'{talk.message_file(zelda.ACTOR)}:{label}'
     event = EventGraph(chart)
-    outfits = {tunic: wear(event, 'Restore' + tunic.rsplit('_', 1)[-1] + 'Tunic', tunic,
-                           active=False, before=tunic) for tunic in OUTFITS}
-    restore = state.current_adult_tunic(event, 'Restore', outfits, as_sheik=True)
+    restore = restore_link(event)
     # Postgame Zelda never trades places with the standing Sheik. Keep
     # Link's handoff direct and let the shelter restore the resting Zelda.
     direct = state.change_here(event, 'ZeldaToLink', is_child=False, active=False)

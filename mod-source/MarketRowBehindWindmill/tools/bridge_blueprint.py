@@ -19,7 +19,7 @@ MESSAGES = {f'{reward}_{label}': value for reward, name, caption in (
 ) for label, value in {'Name': name, 'Caption': caption, 'GetMessage': f'You found {name}!',
                        'GetCaption': caption}.items()}
 MESSAGES[KEY + '_GetMessage'] = b'You found a ' + dialogue.colored_text('small key', 3) + b'!'
-MESSAGES[KEY + '_GetCaption'] = "It's tag says: Lakeside Chest."
+MESSAGES[KEY + '_GetCaption'] = "Its tag says: Lakeside Chest."
 
 
 def records():
