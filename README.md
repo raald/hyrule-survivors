@@ -1,35 +1,5 @@
-# The Light Between Ages [DLC] Hyrule Survivors
-
-2 new regions (sea & desert), explorable Hyrule Castle, 1 Dungeon, 2 main and 2 side quests, 3 new playable characters, new mini-games
-
-**Version 4.3.1** requires **Ocarina of Time version 1.1.1**.
-
-The [Longshot mod](longshot/mod.toml) lives in `longshot/`. Longshot reads
-the [content script](longshot/src/content.ts) and applies the asset patches
-to your own game. Players can use the launcher without running Python.
-
-To [rebuild the release](BUILDING.md#longshot), use the Longshot
-4.2.0 builder with `--multi-source --version 4.3.1`. The build refreshes
-`longshot/` and creates the same mod as an importable `.lsmod` in `dist/`.
-
-To build the [manual patch ZIP](BUILDING.md#installers-and-patch-zips), run
-`python3 installers/build_patch.py`. Players extract the whole ZIP and
-open **START_HERE.html** in a browser. Choose a computer, tell the guide
-whether you have your game’s `romfs` folder, then choose your launcher.
-The guide prepares commands to copy and run on your computer. The patcher
-builds the mod in a separate folder. Five numbered text guides are also
-included for players who prefer them.
-
-The [installer build guide](BUILDING.md) also covers the Python
-installer, the Windows EXE and the Linux and macOS installers.
-
-## Updates since 4.0.0
-
-- **4.3.1** — Customizable boat
-- **4.3.0** — Your own Island
-- **4.2.0** — Sea & desert map updates
-- **4.1.0** — Sea updates
-- **4.0.1** — Version 4: New regions, better story
+Python source code files for modifying existing games to create a mod folder.
+See (BUILDING.md) for instructions for all systems.
 
 ## Credits
 
