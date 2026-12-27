@@ -12,6 +12,7 @@ DEPTH = 1.8
 VISITS = ('Default', 'A', 'B', 'C', 'D')
 MODULES = {visit: f'Logic/{bedroom.TAG}BedLight{visit}.logic.module.ainb' for visit in VISITS}
 TENT_MODULE = 'Logic/MirageSea_ShelterBedLight.logic.module.ainb'
+HOUSE_MODULE = 'Logic/Kakariko_ImpaBedLight.logic.module.ainb'
 REVEAL = bedroom.TAG + 'BedLightReveal'
 SHOWN = {visit: REVEAL + visit + 'Seen' for visit in VISITS[1:]}
 PRESENTING = REVEAL + 'Presenting'
@@ -153,14 +154,17 @@ def compile_tent(romfs, destination):
     from light_temple_finale import MapLogic
 
     logic = MapLogic(romfs, TENT_MODULE)
-    # The fountain prologue opens the journal before the first castle
-    # visit. Older castle saves can still have STARTED without BEGUN.
-    opened, _ = logic.gate(logic.flag(q.plan.BEGUN), logic.flag(q.STARTED), either=True)
+    logic.controller(BINDING, *logic.gate(logic.flag(heroes_call.RESCUING)), respawn=True)
+    logic.write(destination / Path(TENT_MODULE).name)
+
+    # READY covers the first visit and STARTED covers older castle saves.
+    logic = MapLogic(romfs, HOUSE_MODULE)
+    opened, _ = logic.gate(logic.flag(q.plan.READY), logic.flag(q.STARTED), either=True)
     _, allowed = logic.gate(*(logic.flag(key) for key in (
-        q.DONE, q.travel.ERA, q.outfit.PLAY_ZELDA, q.outfit.SWAPPING, heroes_call.RESCUING)), either=True)
+        q.DONE, q.travel.ERA, q.outfit.PLAY_ZELDA, q.outfit.SWAPPING)), either=True)
     visible = logic.gate(opened, allowed, logic.flag(q.outfit.ACTIVE))
     logic.controller(BINDING, *visible, respawn=True)
-    logic.write(destination / Path(TENT_MODULE).name)
+    logic.write(destination / Path(HOUSE_MODULE).name)
 
 
 def at_mattress(scene, plan, used, srts, api, *, binding=BINDING):

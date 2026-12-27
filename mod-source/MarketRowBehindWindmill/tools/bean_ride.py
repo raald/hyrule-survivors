@@ -66,16 +66,16 @@ def navigation(node, inp, value, player):
         return query('Logical' + op, {'Bool': [inp('ValueA', False, left), inp('ValueB', False, right)]},
                      {'Bool': [output('Result')]})
 
-    def ahead(origin, distance):
+    def ahead(origin, distance, direction=heading):
         return query('MathAddVector3f', {'Vector3F': [vector('InputA', origin),
-                                                     vector('InputB', scale(heading, distance))]},
+                                                     vector('InputB', scale(direction, distance))]},
                      {'Vector3F': [output('Result')]})
 
-    def obstruction(origin, start, end):
+    def obstruction(origin, start, end, *, direction=heading):
         return query('PhysicsRayCastEntity', {
             'Int': [inp('LayerHitMask', 0), inp('SelfLayer', 4), inp('SelfSubLayer', 44), inp('SubLayerHitMask', 0)],
             'Bool': [inp('IsSetEnableHitOverlap', False), inp('IsSetSelfLayer', False)],
-            'Vector3F': [vector('EndPos', ahead(origin, end)), vector('StartPos', ahead(origin, start))]},
+            'Vector3F': [vector('EndPos', ahead(origin, end, direction)), vector('StartPos', ahead(origin, start, direction))]},
             {'Int': [output('HitMaterial', False)], 'Bool': [output('IsHit')], 'Float': [output('Distance', False)],
              'Vector3F': [output('Normal', False), output('Position', False)]}, options=('DebugDraw',))
 

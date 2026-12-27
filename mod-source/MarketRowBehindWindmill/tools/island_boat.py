@@ -400,9 +400,11 @@ def rocking_root(name, settings, common, *, home, launched):
                           for i in range(4)]
             else:
                 import sea_crossings
+                import dusk_island
                 import sea_shelter
 
                 banks.append((*patch['second_boat_xz'], 3.1))
+                banks += [(x, z, 3.8) for x, z in dusk_island.BEACONS]
                 banks += [(x, z, 2.4) for leg in sea_crossings.LONGSHOT_LEGS
                           for x, z, _ in sea_crossings.hook_landings(*leg)]
                 coords = query('MathVector3fGetElements', {'Vector3F': [vector('Vector', probe)]},
@@ -603,8 +605,9 @@ def rocking_root(name, settings, common, *, home, launched):
     return data
 
 
-def add_guard(name, controller, body, unit, files, raw, resource, api):
-    """Four open-topped sides in boat space, tracked by a single secondary body."""
+def add_guard(name, controller, body, unit, files, raw, resource, api, *,
+              half_x=GUARD_X, half_z=GUARD_Z, top=DECK_Y, height=GUARD_HEIGHT / SKIFF_SCALE[1]):
+    """Open-topped sides in local space, tracked by a single secondary body."""
     import ferry_witches
 
     physical, = unit['RigidBodyControllerUnitAry']
@@ -615,9 +618,9 @@ def add_guard(name, controller, body, unit, files, raw, resource, api):
     donor = api.zstool.Sarc(raw(f'Pack/Actor/{ferry_witches.WALL_DONOR}.pack.zs'))
     shape = api.byml.loads(donor.read(ferry_witches.WALL_SHAPE))
     panel, = shape['Box']
-    w, d, rim = GUARD_X, GUARD_Z, .075
-    h = GUARD_HEIGHT / SKIFF_SCALE[1] / 2
-    y = DECK_Y + h
+    w, d, rim = half_x, half_z, .075
+    h = height / 2
+    y = top + h
     f3 = api.fmt.f3
     shape['Box'] = [dict(panel, OffsetTranslation=f3(at), HalfExtents=f3(half),
                          MaterialPresets=panel['MaterialPresets'] + ['Unridable'])
@@ -629,7 +632,7 @@ def add_guard(name, controller, body, unit, files, raw, resource, api):
         return (outer * (half+rim)**2 - inner * (half-rim)**2) / (3 * (outer-inner))
 
     xx, yy, zz = moment(w), h*h/3, moment(d)
-    shape['AutoCalc'].update(Min=f3([-w-rim, DECK_Y, -d-rim]), Max=f3([w+rim, y+h, d+rim]),
+    shape['AutoCalc'].update(Min=f3([-w-rim, top, -d-rim]), Max=f3([w+rim, y+h, d+rim]),
                              Center=f3([0., y, 0.]), Volume=8 * h * (outer-inner),
                              Tensor=f3([yy+zz, xx+zz, xx+yy]))
     for kind, data in (('RigidBodyEntity', guard), ('Shape', shape)):

@@ -408,7 +408,7 @@ def configure_future_hint(chart):
         return q.plan.checked_step(event, 'Resume' + step, call.JOURNAL, step, done, notify=True)
 
     helping = resume(call.PLAN)
-    early = q.plan.at_objective(event, 'Legacy', (q.plan.MEET, *q.plan.SCORE, q.plan.TRAVEL),
+    early = q.plan.at_objective(event, 'Legacy', (q.plan.MEET, q.plan.HUNT, q.plan.REPORT, q.plan.SEARCH, q.plan.DECODE, *q.plan.SCORE, q.plan.TRAVEL),
                                 helping, resume(call.SEA))
     early = q.flag(event, 'LegacyLesson', q.plan.READY, helping, early)
     early = q.flag(event, 'LegacyCastleStarted', q.STARTED, helping, early)

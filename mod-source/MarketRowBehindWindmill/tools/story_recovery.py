@@ -8,6 +8,7 @@ def install(nodes, read, add, branch, boolean, end):
     import light_temple as temple
     import mansion_garden_sages as sages
     import outfit_state as outfit
+    import mountain_book
 
     plan = q.plan
     # Stock AfterLoadSaveData repairs the save first, then syncs the
@@ -92,7 +93,9 @@ def install(nodes, read, add, branch, boolean, end):
     for clear in reversed(clears):
         scores = [when(clear, yes, no) for no, yes in zip(scores, scores[1:])]
     springs = sequence(enable(plan.LESSON), scores[0])
-    prologue = any_of((plan.LESSON, *clears), springs, write(q.JOURNAL, plan.MEET))
+    book = when(mountain_book.CARRIED, write(q.JOURNAL, plan.DECODE), write(q.JOURNAL, plan.SEARCH))
+    invited = when(plan.SENT, book, write(q.JOURNAL, plan.MEET))
+    prologue = any_of((plan.LESSON, *clears), springs, invited)
     prologue = when(plan.READY, write(q.JOURNAL, plan.TRAVEL), prologue)
     unfinished = when(q.STARTED, choose['Node Index'], prologue)
     princess = when(q.DONE, write(q.JOURNAL, mission.COMPLETE), unfinished)
@@ -103,11 +106,15 @@ def install(nodes, read, add, branch, boolean, end):
     began = enable(plan.BEGUN)
     story = [
         objective(q.JOURNAL, mission.COMPLETE, finish),
+        objective(q.JOURNAL, plan.HUNT, began),
+        objective(q.JOURNAL, plan.REPORT, began),
+        objective(q.JOURNAL, plan.SEARCH, enable(plan.SENT)),
+        objective(q.JOURNAL, plan.DECODE, enable(plan.SENT)),
         objective(q.JOURNAL, plan.TRAVEL, enable(plan.READY, plan.LESSON)),
         objective(call.JOURNAL, call.RETURN, finish, objective(call.JOURNAL, call.PLAN, began)),
         when(call.STRUCK, finish),
         any_of((*q.PHASES.values(), q.PUMPKIN_CLUE, q.PLAN), enable(q.STARTED)),
-        any_of((q.STARTED, q.DONE, plan.READY, plan.LESSON, *clears), began),
+        any_of((q.STARTED, q.DONE, plan.READY, plan.LESSON, plan.SENT, *clears), began),
         missing(q.JOURNAL, end, began),
         # Older players already wearing the alternate outfit after Floor 7
         # had accepted the handoff. A current, declined rescue stays at SEA.

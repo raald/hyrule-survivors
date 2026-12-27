@@ -5,6 +5,7 @@ import bridge_blueprint as bridges
 from pedestal_quest import presence
 import character_talk as talk
 import valley_bean
+import stone_passage as stone
 import waystone_travel as travel
 
 DEPART = 'LakeHylia_ToMirageSea'
@@ -50,7 +51,6 @@ def clear_path(area, static, dynamic, report, api):
     """Continue the bridge line on the rim in both eras, even before construction."""
     from farore_well import identity
     from lake_details import place
-    from nowhere_terrace import ARCH
 
     ids = CLEARING[area]
     used, srts = identity((static, dynamic))
@@ -71,7 +71,7 @@ def clear_path(area, static, dynamic, report, api):
             entry, = (row for row in report['scenes'][area] if row['path'].endswith(f'_{layer}.bcett.byml.zs'))
             entry['removed_stock_actor_hashes'].extend(keys)
             if layer == 'Dynamic':
-                entry['added'] += 2
+                entry['added'] += 3
     ground = removed[ids[0]]['Translate'][1]
     if area == travel.ADULT:
         # Local +X continues the first span. Stand 65 cm inside the far
@@ -87,11 +87,14 @@ def clear_path(area, static, dynamic, report, api):
     dynamic['Actors'][-1].pop('Bakeable', None)
     if area == travel.ADULT:
         dynamic['Actors'][-1]['Presence'] = presence(bridges.BUILT)
-    # Raise the small arch 2.5 m independently of the bridge.
-    x, _, z = api.local_offset(span['end'], span['rotation'], [0., 0., 8.])
-    arch = place(dynamic, ARCH, area + '/CliffArch', [x, ground + 2.35, z],
-                 span['rotation'], [.48] * 3, used, srts, api)
-    bridge['path'][area] = dict(sign=sign, arch=arch, removed=ids)
+    # A smaller second opening carries the sightline beyond the crest.
+    def arch(label, distance, size, lift=0.):
+        x, _, z = api.local_offset(span['end'], span['rotation'], [0., 0., distance])
+        return place(dynamic, stone.ARCH, area + '/' + label, [x, ground + 2.35 + lift, z],
+                     span['rotation'], size, used, srts, api)
+    bridge['path'][area] = dict(sign=sign, removed=ids,
+                                arch=arch('CliffArch', 8., [1.18, 1.17, .56]),
+                                far_arch=arch('CliffArchFar', 17., [1.01, 1.02, .48], lift=.30))
 
 
 def add(config, static, dynamic, lake, tables, resource, raw, path, api):
@@ -100,7 +103,11 @@ def add(config, static, dynamic, lake, tables, resource, raw, path, api):
     from lake_details import make_runtime_actor, place
     from pond_zora import add_presence
 
+    import snow_models
     maps, report = lake['maps'], lake['report']
+    archway = snow_models.install(stone.ARCH, *stone.masonry(through=True), maps, tables, resource, raw, api,
+                                  atlas=stone.ATLAS, painter=stone.paint, far=True)
+    snow_models.camera_collision((stone.ARCH,), maps, resource, api)
     used, srts = identity((static, dynamic))
     placements = []
 
@@ -247,7 +254,7 @@ def add(config, static, dynamic, lake, tables, resource, raw, path, api):
     layer, = (row for row in report['scenes'][travel.ADULT] if row['path'] == path)
     layer['added'] += len(placements) + 2
     report['cliff_bridge'] = dict(blueprint_chest=chest, built_flag=bridges.BUILT,
-                                  junction=JUNCTION, ridge_tree=RIDGE_TREE, path={}, sources=sources, placements=placements,
+                                  junction=JUNCTION, ridge_tree=RIDGE_TREE, path={}, archway=archway, sources=sources, placements=placements,
                                   spans=[first, second], rise_m=rise, landing_heights=[lower, upper],
                                   landings=landings, ladder=ladder, piles=piles, sensor=sensor, request=request,
                                   event=event, logic=valley_bean.LOGIC)

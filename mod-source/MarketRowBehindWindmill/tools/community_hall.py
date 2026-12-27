@@ -365,9 +365,11 @@ def scene_migrations():
 
 def unmapped_location(settings, marker, scene):
     """Keep the entry banner and save title separate from the stock world map."""
+    import dusk_island
     import palm_island
 
-    if scene != palm_island.AREA and scene not in location_labels().values():
+    import snow_mountain
+    if scene not in (dusk_island.AREA, palm_island.AREA, snow_mountain.AREA, snow_mountain.burnt.AREA) and scene not in location_labels().values():
         raise ValueError(f'Unregistered custom location {scene}')
     label = scene
     location = f'Work/Location/{label}.game__location__Location.gyml'

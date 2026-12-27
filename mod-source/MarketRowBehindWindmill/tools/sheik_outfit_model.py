@@ -201,12 +201,13 @@ def zelda_skin_plan(zelda, link, zelda_frames, link_frames):
     return target_bones, bakes
 
 
-def adult_dress_weights(link):
+def dress_weights(link, *, child):
     """Share some of the long dress and the legs' motion with the waist."""
     waist = next(i for i, bone in enumerate(link.bones) if bone.name == 'Waist')
     share = {}
+    skirt = 'Ph_Skirt_' if child else 'Ph_SkirtAdult_'
     for i, bone in enumerate(link.bones):
-        if bone.name.startswith('Ph_SkirtAdult_'):
+        if bone.name.startswith(skirt):
             # The last short tunic ring drives almost the whole hem. Ease
             # into the same restraint on the satin, trim and petticoat.
             ring = int(bone.name.split('_')[2])
@@ -507,7 +508,9 @@ def build(sheik, link, *, name=NAME, plan=skin_plan):
     inverses = [inverse(frame) for frame in target_frames]
     mapped, bakes = plan(sheik, link, source_frames, target_frames)
     matrices, smooth_slots = write_skeleton(sheik, link, mapped, inverses)
-    adjust = adult_dress_weights(link) if sheik.name == ADULT_ZELDA else None
+    adjust = None
+    if sheik.name in (ADULT_ZELDA, ZELDA_MODEL):
+        adjust = dress_weights(link, child=sheik.name == ZELDA_MODEL)
     shape_bounds = []
     for shape in sheik.shapes:
         vertices = ShapeVertices(sheik, shape)

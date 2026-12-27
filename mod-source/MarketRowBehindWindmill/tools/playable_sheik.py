@@ -133,9 +133,18 @@ def wear(event, name, armor, *, active, before):
         from kings_second_helping import DONE
         from princess_plan import BEGUN
         accept = begin(event, heroes_call.step(event, heroes_call.PLAN, refresh), prefix=name)
+        # Link can now accept the errand himself before the first
+        # handoff. Advance his journal too, keeping the Cipher objective.
+        started = event.switch(name+'StillAtShelter', 'GameDataActor', 'EventQueryIsGameDataEnum',
+                               {0: accept, 1: refresh},
+                               {'GameDataName': heroes_call.JOURNAL.step_flag,
+                                'Value': heroes_call.SEA, 'Index': -1})
         first = flag(event, name + 'AfterHomecoming', DONE, refresh,
-                     flag(event, name + 'HasPlan', BEGUN, refresh, accept))
-        refresh = flag(event, name + 'AtShelter', mirage_swim.IN_SEA, first, refresh)
+                     flag(event, name + 'HasPlan', BEGUN, started, accept))
+        # Link can accept Impa's errand at sea and hand it over in
+        # Kakariko. Only the shelter can initiate the plan from scratch.
+        away = flag(event, name + 'PlanInProgress', BEGUN, first, refresh)
+        refresh = flag(event, name + 'AtShelter', mirage_swim.IN_SEA, first, away)
     complete = state.write_flag(event, f'{name}EndSwap', state.SWAPPING, False, refresh)
     complete = state.write_flag(event, f'{name}ResetOutfitTracking', state.TRACKING, False, complete)
     complete = state.write_flag(event, f'{name}EndZeldaTravel', state.PLAY_ZELDA, False, complete)
@@ -161,6 +170,11 @@ def wear(event, name, armor, *, active, before):
                           'IsCheckEquippedNPC': False, 'IsCheckLife': False})
     ready = event.action(f'{name}LoadOtherActor', 'GameSystemActor', 'EventTraverseAroundAndWaitCreateActor',
                          {'IsFastLoad': True, 'IsWaitEnd': True}, ready)
+    # At sea leave the standby actor on its own porch mark, even when
+    # the player started the conversation between the torch and the tent.
+    from sea_shelter import centre_player
+    ready = flag(event, name+'OnDeck', mirage_swim.IN_SEA,
+                 centre_player(event, name+'CentrePlayer', selected), ready)
     finished = event.action(f'{name}WaitForOutfit', 'Player_Event', WAIT, {}, ready)
     action = state.equip(event, name, armor, finished)
     action = state.remember(event, name, before, action)
@@ -182,7 +196,7 @@ def take_over_as_link(event):
 
     # Adult Zelda switches back directly. There is no standing Sheik to
     # trade places with once the sea quest is complete.
-    direct = state.change_here(event, 'ZeldaToLink', is_child=False, active=False)
+    direct = state.change_here(event, 'ZeldaToLink', is_child=False, active=False, centre_at_sea=True)
     return flag(event, 'TravelingAsZelda', state.PLAY_ZELDA, direct, restore_link(event))
 
 
@@ -225,6 +239,7 @@ def configure_link(chart):
 
 def configure(chart):
     from carpenter_construction import CURRENT_BANC
+    from kings_second_helping import DONE
     from mansion_garden import AREA
 
     import heroes_call
@@ -243,7 +258,8 @@ def configure(chart):
     pond_round.choice(peace, event, {0: enter}, default=1, name='ChoosePeaceHandoff')
     arrow.data.nxt = make_index(offer)
     hint = pond_prize.check_flag(event, 'OwnsLightArrows', zelda.LIGHT_ARROWS, arrow, light)
-    house = pond_prize.check_flag(event, 'AtPeace', heroes_call.STRUCK, peace, entry.main_event.v)
+    home = pond_prize.check_flag(event, 'BackFromCastle', DONE, entry.main_event.v, explore)
+    house = pond_prize.check_flag(event, 'AtPeace', heroes_call.STRUCK, peace, home)
     other = pond_prize.check_flag(event, 'AtShelter', mirage_swim.IN_SEA, explore, house)
     entry.main_event = make_index(event.switch('InGarden', 'GameDataActor', 'EventQueryIsGameDataString64',
                                                {0: hint, 1: other},

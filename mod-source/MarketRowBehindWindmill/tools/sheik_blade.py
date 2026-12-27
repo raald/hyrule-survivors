@@ -235,6 +235,19 @@ def sword_visible(graph, visible):
                         DynamicEquipmentSlot=SWORD_SLOT, IsVisible=visible)
 
 
+def pedestal(graph, remove):
+    """Yield the melee slot to the real Master Sword for the native ceremony."""
+    idle = graph.dummy()
+    show = graph.sequence(sword_visible(graph, True), graph.write(HIDDEN, False))
+    # The draw can replace a hidden Kokiri sword partway through the event.
+    # Leave that sword, the two-handed sword and empty slots to the game.
+    selected = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
+                            GameDataFullName=travel.EQUIPPED_SWORD)
+    release_proxy = graph.select_text(selected, [(travel.MASTER_SWORD, remove)], idle)
+    master = actor_is(graph, current_sword(graph), travel.MASTER_SWORD)
+    return graph.select(master, show, release_proxy)
+
+
 def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
     """Fit the live melee slot to the outfit and restore the pouch selection on exit."""
     from carpenter_construction import CURRENT_BANC

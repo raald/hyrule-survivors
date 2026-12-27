@@ -29,6 +29,7 @@ TITLE = "The Princess's Plan"
 TIME1, TIME2, TIME3, TIME4 = TIMES = tuple(f'LightAges_RoyalResidence_Time{i:02}' for i in range(2, 6))
 CASTLE_BED = TAG + 'Bed'
 KAKARIKO_BED = TAG + 'KakarikoSleep'
+TENT_BED = TAG + 'TentBed'
 QUEST_EXIT = TAG + 'CastleExit'
 ZELDA_ARRIVAL = TAG + 'ZeldaArrival'
 SHEIK_RETURN = TAG + 'SheikReturn'
@@ -81,11 +82,12 @@ NEW_SAVED_FLAGS = (*NEW_FLAGS, patrols.SPICE, patrols.CAUGHT, PUMPKIN_CLUE, *bed
                    *dreams.EXTRA_FLAGS, REPORTED_TO_MAE, *plan.SAVED, *dreams.REDEAD_EXTRA_FLAGS, patrols.WARNED,
                    bedroom.TRAVEL_READY, plan.SHORTCUT, ASIDE_SEEN)
 SAVED_FLAGS = (*OLD_SAVED_FLAGS, *NEW_SAVED_FLAGS)
-SYSTEM_FLOWS = (CASTLE_BED, KAKARIKO_BED, QUEST_EXIT, ZELDA_ARRIVAL, SHEIK_RETURN, EPILOGUE, FUTURE_HINT, ROOK_INTRO, PASSAGE,
+SYSTEM_FLOWS = (CASTLE_BED, KAKARIKO_BED, TENT_BED, QUEST_EXIT, ZELDA_ARRIVAL, SHEIK_RETURN, EPILOGUE, FUTURE_HINT, ROOK_INTRO, PASSAGE,
                 *CRATES, *dreams.FLOWS, *plan.FLOWS,
                 patrols.FLOW, bed_glow.REVEAL, bed_glow.RETURN_FLOW, patrols.WARNING)
 EVENT_DONORS = {
-    talk.event_name(KAKARIKO_BED): 'FaroreWindArrive',
+    talk.event_name(KAKARIKO_BED): NATIVE_SLEEP,
+    talk.event_name(TENT_BED): 'FaroreWindArrive',
     **{talk.event_name(key): 'FaroreWindArrive' for key in (QUEST_EXIT, ZELDA_ARRIVAL, SHEIK_RETURN, EPILOGUE, FUTURE_HINT, ROOK_INTRO, PASSAGE)},
     **dreams.EVENT_DONORS,
     **plan.event_donors(),
@@ -291,18 +293,18 @@ def messages(language):
     destinations = {f'{i:04}': f'Day {i - 2}.' for i, _ in enumerate(TIMES, 3)}
     opening = script_pages({'Opening': copy.OPENING})
     # The first opening's one answer occupies label 1 in the Kakariko flow.
-    pages[KAKARIKO_BED] = dict(opening, ChildCozy='Looks cozy.', Cozy='Looks cozy.\nLet Sheik handle this mission.',
-                               RematchLink='Zelda is waiting outside the tent.\nSpeak to her when you’re ready.',
-                               RematchSheik='Your work at the castle is done.\nShare the plan with Link outside\nthe tent.',
-                               Resume='Which day should Zelda return to?',
+    pages[TENT_BED] = dict(ChildCozy='Looks cozy.', Cozy='Looks cozy.\nLet Sheik handle this mission.',
+                           RematchLink='Zelda is waiting outside the tent.\nSpeak to her when you’re ready.',
+                           RematchSheik='Your work at the castle is done.\nShare the plan with Link outside\nthe tent.')
+    pages[KAKARIKO_BED] = dict(opening, Resume='Which day should Zelda return to?',
                                Locked=plan.BED_HINT, Trials=plan.BED_TRIALS, TalkToImpa=plan.BED_RETURN, **{
-        '0002': 'Stay in Mirage Sea.', **destinations,
+        '0002': 'Stay in Kakariko.', **destinations,
     })
     pages[CASTLE_BED] = {
         'Hint': 'Play Zelda’s Lullaby at the Triforce\nto open the way, Princess.',
         'Leave': 'Zelda can travel through time here.\nWhere should she go?',
         'Wait': 'Zelda can travel through time here.\nThere’s still something to do today.',
-        '0001': 'Return to Mirage Sea.', '0002': 'Cancel.', **destinations,
+        '0001': 'Return to Kakariko.', '0002': 'Cancel.', **destinations,
     }
     pages |= dreams.wrap_pages() | plan.messages() | {
         patrols.FLOW: patrols.CARDS,
@@ -312,6 +314,7 @@ def messages(language):
     }
 
     pages = locale.dialogue(language, pages)
+    plan.highlight_impa(language, pages[plan.IMPA])
     # Stock MSBT size tag (group 0, type 2). Only Sela's aside is whispered.
     aside = pages[actor('Sela')]
     words = aside['Feast1'] if locale.catalog(language) else textwrap.fill(aside['Feast1'], width=38)
@@ -659,17 +662,7 @@ def configure_castle_bed(chart):
 
     def depart(name, destination):
         return time_transition(event, name, destination)
-    import flooded_wasteland as sea
-    from light_temple import wait
-
-    shelter = pond_round.change_scene(event, 'ReturnToMirageSea', sea.AREA, sea.shelter.CASTLE_START,
-                                      boot=talk.event_name(SHEIK_RETURN), fade_out=False)
-    shelter = outfit.write_flag(event, 'BecomeAdult', travel.ERA, False, wait(event, 'CommitAdultAge', 2, shelter))
-    shelter = set_flag(event, 'BecomeSheik', outfit.ACTIVE, shelter)
-    shelter = outfit.clear_departing_costume(event, 'LeaveAsZelda', is_child=True, following=shelter)
-    for switch in (ORGAN_RETURN, OUTSIDE):
-        shelter = set_flag(event, 'Clear' + switch, switch, shelter, value=False)
-    back = depart('Back', shelter)
+    back = depart('Back', to_kakariko(event))
     pond_round.choice(hint, event, {0: back}, labels=(1, 2), default=1, name='BeforeLullaby')
     pond_round.choice(leave, event, {0: back}, labels=(1, 2), default=1, name='LeaveChoice')
     pond_round.choice(unfinished, event, {0: back}, labels=(1, 2), default=1, name='UnfinishedChoice')
@@ -700,8 +693,7 @@ def configure_kakariko_bed(chart):
 
     event = travel.EventGraph(chart)
     cards = {card.data.params.data['MessageId'].rsplit(':', 1)[1]: card for card in chart.events}
-    # The shelter has no native sleep setup. Never delegate to CommonBed here.
-    cozy = link(cards['Cozy'])
+    native = event.call('OrdinaryBed', 'LinkSleepInBed', 'CommonBed', {})
     pond_round.system_speaker(chart)
     episodes = {'Opening': copy.OPENING}
     named(chart, cards, spoken_labels(labels(episodes), reply_slots(episodes)))
@@ -735,7 +727,7 @@ def configure_kakariko_bed(chart):
             next_only = choice('OfferPending' + visit, visit, depart('Progress' + visit, visit, progressing=True))
             next_only = flag(event, 'PlayedBeforeLeaving' + here, bedroom.TRAVEL_READY, next_only, current)
         else:
-            next_only = cozy
+            next_only = native
         reentry[here] = completed(event, 'BackFrom' + here, here, next_only, current)
     entered = start(event, depart('FirstVisit', 'A'))
     first = opening(event, cards, set_flag(event, 'BringImpasLightToTheCastle', bedroom.UNLOCKED, entered))
@@ -746,15 +738,27 @@ def configure_kakariko_bed(chart):
     learn = flag(event, 'HeardImpaYet', plan.LESSON, lesson, cards['Locked'])
     unlocked = flag(event, 'ImpaTaughtTimeTravel', plan.READY, first, learn)
     quest = flag(event, 'AlreadyHasVisit', STARTED, resume, unlocked)
-    finished = flag(event, 'CompletedFeast', DONE, cozy, quest)
-    adult = plan.adult_sheik(event, 'RequireAdultSheik', finished, cozy)
+    finished = flag(event, 'CompletedFeast', DONE, native, quest)
+    adult = plan.adult_sheik(event, 'RequireAdultSheik', finished, native)
+    chart.entry_points[0].main_event = make_index(adult)
+
+
+def configure_tent_bed(chart):
+    from evfl.util import make_index
     import heroes_call
-    reunion = flag(event, 'NextAtTheTent', outfit.ACTIVE, link(cards['RematchSheik']), link(cards['RematchLink']))
-    # Childhood shares the shelter, even after the adult ending. Stop
-    # before reading the rematch, costume or castle visit flags.
-    adult = heroes_call.at_reunion(event, reunion, adult)
-    age = event.switch('ShelterBedAge', 'Player_Event', 'EventQueryPlayerIsChild',
-                       {0: link(cards['ChildCozy']), 1: adult})
+    from light_temple import FINISHED_ONCE
+
+    pond_round.system_speaker(chart)
+    graph = travel.EventGraph(chart)
+    cozy, child, link_hint, sheik_hint = map(link, chart.events)
+    reunion = flag(graph, 'NextAtTheTent', outfit.ACTIVE, sheik_hint, link_hint)
+    rest = flag(graph, 'SheikAtTent', outfit.ACTIVE, child, cozy)
+    adult = heroes_call.at_reunion(graph, reunion, rest)
+    # The desert crossing is open before the rescue. Match the outdoor
+    # speakers and use the neutral bed line until they can appear.
+    adult = flag(graph, 'RescuedAtSea', FINISHED_ONCE, adult,
+                 flag(graph, 'AlreadyHasPlan', plan.BEGUN, adult, child))
+    age = graph.switch('ShelterBedAge', 'Player_Event', 'EventQueryPlayerIsChild', {0: child, 1: adult})
     chart.entry_points[0].main_event = make_index(age)
 
 
@@ -788,10 +792,15 @@ def register_event_dependencies(name, row, donor):
         row['SubFlowList'] = ['Dm_SY_Get']
     elif name in {talk.event_name(trial.song) for trial in plan.TRIALS}:
         row['SubFlowList'] = donor['SubFlowList']
+    elif name == talk.event_name(KAKARIKO_BED):
+        row['SubFlowList'] = ['LinkSleepInBed', *donor['SubFlowList']]
+        row['BgmNameList'] = donor['BgmNameList']
 
 
 def add_kakariko(village, scene_path, resource, api):
-    # Keep both house beds native. The shelter owns the travel event.
+    # The stock Impa-house bed already has a reservation, bed anchors and
+    # ReturnFromDreamWorld entry in both adult maps. Redirect only its
+    # request; the new event delegates all ordinary sleep to the stock flow.
     placements = {}
     for area in KAKARIKO_VARIANTS:
         path = scene_path(area, 'Static')
@@ -800,7 +809,11 @@ def add_kakariko(village, scene_path, resource, api):
         requests = [item for item in scene['Actors'] if item['Gyaml'] == 'EventRequestActor'
                     and item.get('Dynamic', {}).get('RequestEventName') == NATIVE_SLEEP]
         request, = requests
-        placements[area] = dict(request_hash=request['Hash'], event=NATIVE_SLEEP,
+        request['Dynamic']['RequestEventName'] = talk.event_name(KAKARIKO_BED)
+        binary = api.byml.dumps(scene)
+        village['maps'][path] = binary
+        resource.need(path, resource.get(path) + max(0, len(binary) - len(original)) + 8192)
+        placements[area] = dict(request_hash=request['Hash'], event=talk.event_name(KAKARIKO_BED),
                                 start=KAKARIKO_START)
     village['report']['kings_second_helping_bed'] = placements
 
@@ -841,9 +854,10 @@ def compile_assets(destination):
                         tuple(spoken_labels(labels(opening_pages), reply_slots(opening_pages))),
                         configure=intro.configure)
     hall.compile_door(CASTLE_BED, destination, ('Hint', 'Leave', 'Wait'), configure_castle_bed, check=True)
-    bed_cards = ('Resume', 'Opening1', 'Locked', 'Trials', 'TalkToImpa', 'Cozy', 'RematchLink', 'RematchSheik',
-                 'ChildCozy')
-    hall.compile_door(KAKARIKO_BED, destination, bed_cards, configure_kakariko_bed, check=True)
+    talk.compile_assets(KAKARIKO_BED, destination, talk.message_file(KAKARIKO_BED),
+                        ('Resume', 'Opening1', 'Locked', 'Trials', 'TalkToImpa'), configure=configure_kakariko_bed)
+    hall.compile_door(TENT_BED, destination, ('Cozy', 'ChildCozy', 'RematchLink', 'RematchSheik'),
+                      configure_tent_bed, check=True)
     bed_glow.compile_flow(destination)
     hall.compile_door(PUMPKIN_CRATE, destination, tuple(FRUIT_CARDS), configure_crate, check=True)
     talk.compile_assets(EPILOGUE, destination, talk.message_file(EPILOGUE), tuple(finale.HOMECOMING),

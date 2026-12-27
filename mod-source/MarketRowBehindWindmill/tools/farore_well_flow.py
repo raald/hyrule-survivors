@@ -529,6 +529,7 @@ def compile_arrival_sequence(romfs, courtyard_room):
     import inside_hyrule_castle
     import lake_cucco_companion
     import organ_room_explore
+    import snow_mountain
     import flooded_wasteland
     import light_temple
     import mansion_garden
@@ -566,7 +567,8 @@ def compile_arrival_sequence(romfs, courtyard_room):
                                no_autosave=(mansion_garden.AREA, community_hall.AREA,
                                             *light_temple.AREAS, light_temple.realm.AREA, mansion_garden.finale.AREA,
                                             organ_room_explore.AREA, flooded_wasteland.AREA, flooded_wasteland.NOWHERE,
-                                            flooded_wasteland.island.AREA, *inside_hyrule_castle.AREAS))
+                                            flooded_wasteland.island.AREA, flooded_wasteland.dusk.AREA, *inside_hyrule_castle.AREAS,
+                                            snow_mountain.AREA, snow_mountain.burnt.AREA))
 
 
 def compile_assets(romfs, source):
@@ -576,6 +578,7 @@ def compile_assets(romfs, source):
     import bowling_schedule
     import inside_hyrule_castle
     import organ_room_explore
+    import snow_mountain
     import flooded_wasteland
     import carpenter_tent
     import fortress_visit
@@ -601,6 +604,7 @@ def compile_assets(romfs, source):
     lake_config = json.loads((api.MOD.parent / 'LakeHyliaHousing/housing.json').read_text())
     pond_playarea.compile_assets(romfs, talk.ASSETS)
     organ_room_explore.compile_assets(talk.ASSETS)
+    snow_mountain.compile_assets(romfs, talk.ASSETS)
     flooded_wasteland.compile_assets(romfs, talk.ASSETS)
     flooded_wasteland.shelter.compile_shade(romfs, talk.ASSETS)
     flooded_wasteland.valley_bean.compile_assets(romfs, talk.ASSETS)

@@ -68,6 +68,7 @@ def append_save_checks(graph, root, romfs, areas):
     from light_temple_finale import AREA as finale_garden, RECOVER as finale_recovery
     import inside_hyrule_castle
     import organ_room_explore
+    import snow_mountain
     import flooded_wasteland
     import mansion_garden as garden
 
@@ -78,7 +79,10 @@ def append_save_checks(graph, root, romfs, areas):
     checks[flooded_wasteland.AREA] = flooded_wasteland.ARRIVE
     checks[flooded_wasteland.NOWHERE] = flooded_wasteland.ARRIVE
     checks[flooded_wasteland.island.AREA] = flooded_wasteland.ARRIVE
+    checks[flooded_wasteland.dusk.AREA] = flooded_wasteland.ARRIVE
     checks.update(dict.fromkeys(inside_hyrule_castle.AREAS, inside_hyrule_castle.ARRIVE))
+    checks[snow_mountain.AREA] = snow_mountain.ARRIVE
+    checks[snow_mountain.burnt.AREA] = snow_mountain.ARRIVE
     for area, flow in checks.items():
         reserve = add_node(graph, native[15])
         reserve['Parameters']['Inputs']['String'][1]['Default Value'] = talk.event_name(flow)

@@ -53,6 +53,15 @@ def checkpoint_flags(stage):
              outfit.PLAY_ZELDA: False, outfit.SWAPPING: False, outfit.TRACKING: False, outfit.TRACKING_CHILD: False,
              call.RETURNING: False, call.RESCUING: rescue, call.STRUCK: False, call.WON: False,
              q.bedroom.TRAVEL_READY: False, q.HOLDING_PUMPKIN: False, q.plan.SHORTCUT: False}
+    if rescue:
+        import carpenter_flags as storage
+        import snow_mountain as snow
+        # Both item presentations use NotPushToPouch. Ownership is stored
+        # in these two flags and reasserted by each chest's OpenState.
+        # Clear both sources on departure and again on checkpoint arrival.
+        flags.update(dict.fromkeys((q.plan.dusk.CARRIED, q.plan.mountain_book.CARRIED,
+                                    f'{storage.CHEST_OPEN}.{q.plan.dusk.chest_id()}',
+                                    f'{storage.CHEST_OPEN}.{snow.treasure_ids()[-1]}', snow.THAWED), False))
     flags[garden.sages.UNCOVERED] = past
     if not past:
         # Verify the six meetings again at garden arrival. Owning the arrows
@@ -61,7 +70,7 @@ def checkpoint_flags(stage):
                                     garden.finale.PORTAL_HIT), False))
     # Day 2 is visit A. Credit the fountains, but leave the warning,
     # deliveries, later phases and the conversation with Rook unplayed.
-    flags.update(dict.fromkeys((*q.plan.SAVED, q.bedroom.UNLOCKED, q.STARTED), castle))
+    flags.update(dict.fromkeys((*q.plan.SAVED, q.plan.SENT, q.bedroom.UNLOCKED, q.STARTED), castle))
     flags.update(dict.fromkeys((*q.PHASES.values(), q.ROOK_SEEN, q.PUMPKIN_CLUE, q.PLAN, q.PUMPKIN,
                                 q.APPROVAL, q.PASS, q.ADMITTED, q.STEW, q.REPORTED_TO_MAE,
                                 *(q.bed_glow.SHOWN[v] for v in 'ABC'), *q.VISITS['D'][1], q.ATE,

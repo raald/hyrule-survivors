@@ -31,6 +31,17 @@ SHADE_SOURCE = 'Logic/HountedWasteland_Common_c69a.logic.module.ainb'
 TIME_BLOCK = TAG + '_TimeBlock'
 PORCH = (18.926424, 106.209564, -81.517063)  # Tent entrance shared by the outdoor speakers.
 PORCH_YAW = -.9
+# Centre of the 3.13 m stair landing, with Impa on the left and the
+# resting companion on the right. Face straight down the steps.
+PLAYER_MARK = (15.926424, 106.28, -81.05)
+
+
+def centre_player(event, name, following):
+    from light_temple_finale import warp_player
+    return warp_player(event, name, list(PLAYER_MARK), 0., following)
+
+
+
 TIME_BLOCK_TOP = (15.926424, 104.55, -70.802819)
 TENT_TILE = (15.926424, 104.55, -74.236943)
 DECK_FRONT_Z = -79.717063
@@ -75,7 +86,7 @@ def shade_palettes(members, sky, api):
             base = api.byml.loads(members[parent])
         name = f"{TAG}_{slot['Name']}"
         path = f'WorldMgr/ResEnvPalette/{name}.game__wm__ResEnvPalette.bgyml'
-        shade.update(Name=name, ExposureValue=base['ExposureValue'] + 1.5,
+        shade.update(Name=name, ExposureValue=base['ExposureValue'] + .75,
                      ExposureShadowCorrect=0., ExposureBakeLightCorrect=0.,
                      BloomIntensity=min(base['BloomIntensity'], .005))
         members[path] = api.byml.dumps(shade)
@@ -276,7 +287,7 @@ def furnish(center, static, ids, starts, dynamic, maps, tables, resource, raw, s
     add_presence(static, light.TENT_MODULE, [(light.BINDING, glow)], ids[0], maps, resource, api)
     # A single Check target owns the whole interaction, including Link's
     # one-line reply. Never run ActorLogicBed or request the sleep event.
-    check = quest.KAKARIKO_BED
+    check = quest.TENT_BED
     maps.update(pond_playarea.door_pack(check, tables, resource, raw, api, dict(calc=60., display=50., load=85.),
                                         check=True, invisible=True,
                                         talk_area=((-1.65, -1., -.9), (1.65, 1., 1.35))))

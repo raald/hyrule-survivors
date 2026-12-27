@@ -12,6 +12,7 @@ import island_garden
 import island_hut
 import island_crest
 
+SOUND_SCENE = 'ZoraFountain_Child'
 AREA = 'LightAges_PalmIsland'
 VISITED = 'IsVisitLocation.' + AREA
 START = 'PalmBeach'
@@ -222,7 +223,7 @@ def messages(language):
             WELCOME: island_crest.return_messages(language),
             BOAT: beach,
             HOME_BOAT: {**boat, '0002': back},
-            SKIFFS[0]: dict(beach), SKIFFS[1]: {**boat, '0002': back},
+            SKIFFS[0]: {**boat, 'Locked': locked, '0002': visit}, SKIFFS[1]: {**boat, '0002': back},
             BED: {'Rest': REST.get(language, REST['en']), '0001': yes, '0002': stay},
             **racks,
             island_hut.DIEGO: island_hut.cat_pages(language)}
@@ -356,6 +357,10 @@ def launch_skiff(event, dock, home, deck, start_ride, lend):
     if home:
         return embark
 
+    # Actor binding happens when the check starts, even on Cancel. Only
+    # the shore sign can safely ask for the seller and frame his loan.
+    if lend is None:
+        return race.flag(event, 'LentOnce', island_boat.LENT, True, embark)
     bind_nearest(event, SELLER)
     lend.data.actor, lend.data.actor_action = event.command(SELLER, talk.ACTION, 'actions')
     lend.data.nxt = make_index(race.flag(event, 'LentOnce', island_boat.LENT, True, embark))
@@ -400,7 +405,7 @@ def configure_trip(chart):
         if not home:
             # Start the same loan as the sign, but never recall a skiff
             # that the player is boarding out on the water.
-            launch = launch_skiff(event, BOAT, False, deck, start_ride, locked[1])
+            launch = launch_skiff(event, BOAT, False, deck, start_ride, None)
             ride = race.check(event, 'AlreadyAfloat', island_boat.LAUNCHED, ride, launch)
     else:
         ride = launch_skiff(event, chart.name, home, deck, start_ride, None if home else locked[1])
@@ -946,7 +951,8 @@ def add(config, source, marker, template, water, starts, registry, reference, ma
     maps[banc_path(AREA)] = api.byml.dumps(settings)
     for layer, scene in (('Static', static), ('Dynamic', dynamic)):
         maps[scene_path(AREA, layer)] = api.byml.dumps(scene)
-    return dict(area=AREA, location=location, landing=landing, arrival=arrival, hill=hill, foundation=foundation,
+    return dict(area=AREA, sound_scene=SOUND_SCENE, location=location, landing=landing,
+                arrival=arrival, hill=hill, foundation=foundation,
                 islets=islets, pier=pier, sail_racks=racks, hut=hut, palm=palm, boat=vessel, barrels=barrels, garden=garden,
                 water=ocean, floor=floor, camera_floor=camera, boundary=boundary, enemy_exclusion=quiet,
                 white_guays=gulls)

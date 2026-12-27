@@ -406,7 +406,7 @@ def patch_song(stock, message, *, child_arrival_event='', adult_arrival_event=''
     # Earlier releases started The Princess's Plan before the rescue
     # existed. The saved objective alone is enough, even before Day 2.
     plan = castle.plan
-    objectives = plan.at_objective(graph, 'TimeSong', (plan.TRAVEL, plan.MEET, *plan.SCORE,
+    objectives = plan.at_objective(graph, 'TimeSong', (plan.TRAVEL, plan.MEET, plan.HUNT, plan.REPORT, plan.SEARCH, plan.DECODE, *plan.SCORE,
                                                         castle.mission.COMPLETE), prompt, resume)
     lesson = castle.flag(graph, 'TimeSongLesson', plan.READY, prompt, objectives)
     begun = castle.flag(graph, 'TimeSongPlan', plan.BEGUN, prompt, lesson)

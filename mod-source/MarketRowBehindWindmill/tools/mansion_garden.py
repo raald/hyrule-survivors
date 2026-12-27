@@ -46,6 +46,7 @@ EVENT_DONORS = {**heroes_call.DONORS, talk.event_name(EXIT): 'ShadowTemple_Gimmi
                 **{flow: donor for flow, donor in finale.EVENT_DONORS.items() if flow != talk.event_name(finale.ESCAPE)}}
 ADULT_SCENE = dict(IsForceSwitchChildOrAdult=True, IsChildWhenChangeBanc=False,
                    IsChildWhenInitializingScene=False)
+MANSION = 'MansionGarden_House'
 PLAYER_WALL = 'MansionGarden_PlayerBarrier'
 PLAYER_WALL_SOURCE = 'FldObj_AirWall_Player'
 PLAYER_WALL_SHAPE = 'FldObj_AirWall_Base_Body_0'
@@ -466,6 +467,10 @@ def add_hedges(scene, config, models, maps, tables, radii, resource, raw, source
             assets[native] = asset
 
         position, rotation, scale = source['Translate'], source.get('Rotate', [0.] * 3), source.get('Scale', [1.] * 3)
+        # Trim the north bed beside the alley. Leave the path past Impa
+        # open down to the centre walk. The hedge's native body scales too.
+        if hash_ == 13789889331039864713:
+            scale = [.60, 1., 1.]
         collision = place(scene, collider, f'{TAG}/HedgeCollision/{hash_}', position, rotation, scale, used, srts, api)
         bounds = api.market_groups.bounds(models[native], rotation, scale, position, api)
         hedges.append(dict(collision, **assets[native], source_scene=source_scene, source_hash=hash_,
@@ -727,18 +732,31 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
     relative = [a - b for a, b in zip(row['Translate'], source[door_name]['Translate'], strict=True)]
     row_position = api.local_offset(sill, half_turn, relative)
 
-    def building(name, label, position, rotation):
+    def building(name, label, position, rotation, *, instance=None):
         actor = source[name]
         scale = actor.get('Scale', [1.] * 3)
-        placed = place(dynamic, name, f'{TAG}/{label}', position, rotation, scale, used, srts, api)
-        return dict(placed, actor=name, source_scene=source_path, source_hash=actor['Hash'],
+        placed = place(dynamic, instance or name, f'{TAG}/{label}', position, rotation, scale, used, srts, api)
+        return dict(placed, actor=instance or name, source_scene=source_path, source_hash=actor['Hash'],
                     bounds=api.market_groups.bounds(models[name], rotation, scale, position, api))
+
+    import stone_passage
 
     houses = building(row_name, 'HousingRow', row_position, row_rotation)
     dynamic['Actors'][-1]['Presence'] = quest.presence(flags.LOADED['B'])
     leaf = building(door_name, 'ReturnDoor', sill, row_rotation)
     door = dynamic['Actors'][-1]
+    # The handle inherits the finished house's presence. The bare arch
+    # uses the same trip, requested by walking into the opening.
+    door['Presence'] = quest.presence(flags.LOADED['B'])
     handle = play_area.place_door_check(dynamic, EXIT, f'{TAG}/OpenGardenDoor', door, door_model, used, srts, api)
+    arch_pos = [sill[0], floor, handle['position'][2]]
+    arch = place(dynamic, stone_passage.ACTOR, f'{TAG}/ReturnArch', arch_pos, row_rotation,
+                 [.82]*3, used, srts, api)
+    dynamic['Actors'][-1]['Presence'] = quest.presence(flags.LOADED['B'], negated=True)
+    mouth = stone_passage.Portal(*arch_pos, row_rotation[1], .82)
+    arch.update(stone_passage.walk_sensor(dynamic, TAG+'/ReturnArch', mouth, EXIT, stone_passage.RETURN_LOGIC,
+                                          (used, srts), maps, resource, api,
+                                          approach=(mouth.local(y=1.3,z=.86), [1.04,1.8,.85])))
     mansion_source = source[mansion_name]
     turn = [0., math.radians(config['mansion_yaw_delta_degrees']), 0.]
     mansion_rotation = api.matrix_euler(api.matmul(api.euler_matrix(turn),
@@ -746,7 +764,21 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
     mansion_position = api.static_props.fit(models[mansion_name], config['mansion_center_xz'],
                                            floor - config['mansion_sink_m'],
                                            mansion_rotation, mansion_source.get('Scale', [1.] * 3), api)
-    mansion = building(mansion_name, 'Mansion', mansion_position, mansion_rotation)
+    # The village backdrop filters camera hits. Give the garden its own
+    # binding to the same house and physical mesh. The roof and hanging
+    # banners overhang the walkable sides, so never block the render bounds.
+    import snow_models
+    donor_house = json.loads((api.MOD / 'row.json').read_text())['backdrop_house']
+    house_model = donor_house['source_actor']
+    house_pack, asset = api.static_props.make(MANSION, house_model, house_model+'__Physical', tables, resource, raw, api)
+    maps.update(house_pack)
+    mansion = building(mansion_name, 'Mansion', mansion_position, mansion_rotation, instance=MANSION)
+    mansion.update(asset, model_scene=api.MARKET.format('Dynamic'), model_hash=donor_house['source_hash'])
+    pack = api.zstool.Sarc(house_pack[f'Pack/Actor/{MANSION}.pack.zs'])
+    shape = byml.loads(pack.read(api.paths(MANSION)['shape']))['AutoCalc']
+    bounds = {'ModelAabb'+key: shape[key] for key in ('Min', 'Max')}
+    mansion['physical_bounds'] = api.market_groups.bounds(bounds, mansion_rotation, mansion['scale'],
+                                                          mansion_position, api)
     village_houses = align_village_backdrop(village, variants, mansion_name, models[mansion_name],
                                            mansion_rotation, config, scene_path, api)
 
@@ -759,7 +791,7 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
     donor, = [a for a in byml.loads(raw(wall_source_scene))['Actors'] if a['Hash'] == wall_hash]
     wall_asset, _ = api.static_props.make(WINDMILL_WALL, donor['Gyaml'], None, tables, resource, raw, api)
     maps.update(wall_asset)
-    cameras = place_camera_blocks(dynamic, config, floor, sill, houses, mansion, walls, used, srts, api)
+    cameras = place_camera_blocks(dynamic, config, floor, sill, houses, walls, used, srts, api)
     ivy = native[config['entrance_ivy_hash']]
     castle_dynamic_path = scene_path(hall.CASTLE, 'Dynamic')
     castle_dynamic = castle_dynamic['Actors']
@@ -769,7 +801,7 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
         raise ValueError('Expected the two castle climb walls to the left of the courtyard entrance')
     limits = place_player_blocks(dynamic, config, floor, leaf, mansion, ivy, used, srts, api)
     limits.append(place_climb_block(dynamic, config, floor, climb_walls, castle_dynamic_path, used, srts, api))
-    facade_names = {'HousingFrontNorth', 'HousingFrontSouth', 'MansionNorthWing', 'MansionSouthSide'}
+    facade_names = {'HousingFrontNorth', 'HousingFrontSouth'}
     facade_bounds = {part['name']: (part['bounds']['min'], part['bounds']['max']) for part in limits
                      if part['name'] in facade_names}
     cameras.update(hall.place_camera_walls(dynamic, facade_bounds, used, srts, api, scene=TAG))
@@ -780,6 +812,11 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
     lo, hi = return_bounds['min'], return_bounds['max']
     garden_edge = windmill_walls['SouthWall']['bounds']['max'][2]
     bounds = ([lo[0], floor - .4, lo[2]], [hi[0], hi[1], garden_edge])
+    # The decorative masonry is slightly in front of the solid stone
+    # panels. Meet the visible face on both sides, including the corners.
+    for name in ('NorthWall', 'SouthWall'):
+        face = windmill_walls[name]['bounds']
+        limits.append(place_player_block(dynamic, name, (face['min'], face['max']), used, srts, api))
     limits.append(place_player_block(dynamic, 'MansionReturn', bounds, used, srts, api))
     cameras.update(hall.place_camera_walls(dynamic, {'MansionReturn': bounds}, used, srts, api, scene=TAG))
 
@@ -825,6 +862,11 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
                       maps, tables, radii, resource, raw, scene_path, api)
     hedge_scene = scene_path(hall.CASTLE, 'Dynamic')
     hedges = add_hedges(dynamic, config, models, maps, tables, radii, resource, raw, hedge_scene, used, srts, api)
+    # Limit the change to the private house and the beds that border it.
+    adjacent = sorted({h['actor'] for h in hedges
+                       if h['bounds']['max'][0] >= mansion['bounds']['min'][0]
+                       and h['bounds']['max'][2] >= config['wall_z'][0]})
+    mansion['camera_meshes'] = snow_models.camera_collision([MANSION, *adjacent], maps, resource, api)
     spirits = sages.place_spirits(dynamic, lake['report']['light_temple'], config['sage_positions_xz'], floor,
                                   courtyard_fountain['Translate'], used, srts, scene_path, api)
     light_spirits_and_portal(dynamic, portal, spirits, floor, config['sage_light_height_m'], used, srts, maps,
@@ -865,7 +907,7 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
     # original six summonable spirits in those same pools of light.
     for actor in dynamic['Actors']:
         if actor['Gyaml'] in sages.ACTORS:
-            actor['Presence'] = quest.presence(FINISHED_ONCE, negated=True)
+            actor['Presence'] = quest.presence(sages.PRESENT[actor['Gyaml']])
     portal['real_sages'] = epilogue.add_summons(dynamic, AREA, AREA, finale_layout(config, floor),
                                                 portal['position'], spirits, used, srts, api, scene_path)
     path = scene_path(AREA, 'Dynamic')
@@ -887,7 +929,7 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
         light_arrow_check=portal['dark'], rock=rock,
         entry_event=talk.event_name(ENTRY), exit_event=talk.event_name(EXIT), returns=returns,
         arrival=dict(name=ARRIVAL, hash=arrival_id, position=arrival, rotation=row_rotation),
-        houses=houses, mansion=mansion, village_backdrop=village_houses, return_door=leaf, return_prompt=handle,
+        houses=houses, mansion=mansion, village_backdrop=village_houses, return_door=leaf, return_arch=arch, return_prompt=handle,
         walls=walls, windmill_walls=windmill_walls, camera_walls=cameras, player_limits=limits,
         hedges=hedges, hedge_lights=hedge_lights, removed_hall_placements=removed_hall,
         epilogue=sealed_garden,
@@ -896,16 +938,13 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
                          scene=scene_path('ShadowTemple', 'Dynamic'), hash=play_area.FLOOR_HASH))
 
 
-def place_camera_blocks(scene, config, floor, sill, houses, mansion, walls, used, srts, api):
+def place_camera_blocks(scene, config, floor, sill, houses, walls, used, srts, api):
     depth = config['camera_wall_depth_m']
     bottom, top = floor - .35, floor + config['camera_wall_height_m']
     house_lo, house_hi = (houses['bounds'][edge] for edge in ('min', 'max'))
-    mansion_lo, mansion_hi = (mansion['bounds'][edge] for edge in ('min', 'max'))
     bounds = {
         'HousingRow': ([house_lo[0] + .25, bottom, house_lo[2] + .35],
                        [sill[0] - .4, house_hi[1] + .15, house_hi[2] - .35]),
-        'Mansion': ([mansion_lo[0] + config['mansion_front_inset_m'], bottom, mansion_lo[2] + .4],
-                    [mansion_hi[0] - .4, mansion_hi[1] + .15, mansion_hi[2] - .4]),
     }
     left, right = config['wall_x_span']
     inset = config['side_camera_inset_m']
@@ -954,26 +993,20 @@ def place_player_blocks(scene, config, floor, door, mansion, ivy, used, srts, ap
     bottom = floor - .4
     top = floor + config['camera_wall_height_m']
     door_lo, door_hi = (door['bounds'][edge][2] for edge in ('min', 'max'))
-    lo, hi = (mansion['bounds'][edge] for edge in ('min', 'max'))
-    front = lo[0] + config['mansion_front_inset_m']
-    side_north, side_south = lo[2] + 1.1, hi[2] - 1.1
     ivy_z = ivy['Translate'][2]
     ivy_start = max(door_hi + .48, ivy_z - 4.3)
     ivy_bottom = floor - 3.
-    wing_front = lo[0] - .22
 
-    # Keep the right-side box behind the front face so the approach stays walkable.
+    # The east stop sits behind the facade. End it at the physical north
+    # face so the narrow walk under the eaves stays open in both states.
+    house_edge = mansion['physical_bounds']['min'][2]
     boxes = {
         'West': ([-23., bottom, north - .3], [west - 1., top, south + .3]),
-        'East': ([east - .24, bottom, north - .3], [east + .24, top, south + .3]),
+        'East': ([east - .24, bottom, house_edge], [east + .24, top, south + .3]),
         'HousingFrontNorth': ([west - .12, bottom, north], [west + .36, top, door_lo - .42]),
         'HousingFrontSouth': ([west - .12, bottom, door_hi + .42], [west + .36, top, south]),
         'HousingNorthReturn': ([west - 1.25, bottom, north - .20], [west + .55, top, north + .28]),
         'HousingSouthReturn': ([west - 1.25, bottom, south - .28], [west + .55, top, south + .20]),
-        'MansionFront': ([front - .24, bottom, side_north], [front + .24, top, side_south]),
-        'MansionNorthSide': ([wing_front, bottom, north - .22], [east + .12, top, side_north + .50]),
-        'MansionSouthSide': ([front - .24, bottom, side_south - .25], [east + .12, top, hi[2]]),
-        'MansionNorthWing': ([wing_front, bottom, north + .20], [front + .06, top, side_north + .95]),
         'IvyBacking': ([west - 3., ivy_bottom, ivy_start], [west + .78, top, ivy_z + 5.]),
         'IvyFront': ([west + .54, ivy_bottom, ivy_start], [west + 1.95, top, south + .35]),
         'IvyCornerReturn': ([west - 3., ivy_bottom, south - 1.20], [west + 2.15, top, south + .35]),

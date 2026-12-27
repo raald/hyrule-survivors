@@ -76,7 +76,10 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         saved_ints=(), defeat_counters=(), locations=(), independent_flags=(), transient_vectors=(),
         mirror_ids=(), late_upgrades=(), transient_ints=(), trailing_saved_flags=(), trailing_transient_flags=(),
         final_saved_flags=(), final_transient_flags=(), append_saved_flags=(), append_flags=(), append_chests=(),
-        after_chest_flags=(), final_chest_ids=(), post_chest_transients=(), location_aliases=None):
+        after_chest_flags=(), final_chest_ids=(), post_chest_transients=(), location_aliases=None,
+        new_locations=(), passage_flags=(), mountain_chests=(), mountain_flags=(), mountain_rewards=(),
+        mountain_transients=(), story_flags=(), supply_chests=(), island_location=None, island_flags=(), visit_chests=(),
+        visit_flags=()):
     independent_flags = tuple(independent_flags)
     final_saved_flags = tuple(final_saved_flags)
     if data[:4] != b'BY\x00\x07':
@@ -198,7 +201,7 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         if chest_id is not None:
             add_chest(chest_id)
         add_flag(name_hash(name), 8)
-    if locations:
+    if locations or new_locations or island_location:
         entry, = [fields(p) for p in struct.unpack_from(f'>{struct_count}I', data, struct_pointers)
                   if uint(fields(p)['Hash']) == name_hash('IsVisitLocation')]
         pointer = entry['DefaultValue']
@@ -219,6 +222,11 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
                 raise ValueError(f'No visit flag for location alias {scene}')
             key = name_hash(f'IsVisitLocation.{scene}')
             location_members.append(append_record(location_members[0], Hash=name_hash(label), Value=key))
+        # Add new scenes after the existing members and their aliases. Their
+        # visit flags follow the last shipped Boolean, including transients.
+        for scene in (*new_locations, *((island_location,) if island_location else ())):
+            location_members.append(append_record(location_members[0], Hash=name_hash(scene),
+                                                  Value=name_hash(f'IsVisitLocation.{scene}')))
         append_array(pointer, location_members)
     for name in independent_flags:
         add_flag(name_hash(name), 8)
@@ -273,6 +281,41 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         saved_bools += 1
     for name, donor in post_chest_transients:
         append_transient(name, donor)
+    # A passage can introduce a new area after previously shipped door
+    # flags. Keep its visit bit in the explicit save order in that case.
+    append_group((f'IsVisitLocation.{scene}', None) for scene in new_locations
+                 if f'IsVisitLocation.{scene}' not in passage_flags)
+    append_group((name, None) for name in passage_flags)
+    # Independent native rupee chests come after all existing progress.
+    for chest_id in mountain_chests:
+        add_chest(chest_id)
+        saved_bools += 1
+    append_group((name, None) for name in mountain_flags)
+    for chest_id, item_flag in mountain_rewards:
+        add_chest(chest_id)
+        saved_bools += 1
+        append_group(((item_flag, None),))
+    for name, donor in mountain_transients:
+        append_transient(name, donor)
+    append_group((name, None) for name in story_flags)
+    for chest_id, thawed in supply_chests:
+        add_chest(chest_id)
+        saved_bools += 1
+        if thawed:
+            append_group(((thawed, None),))
+    # Island progress must follow the shipped mountain supply records.
+    append_group(island_flags)
+    # A replay chest needs a native struct member, but its open state
+    # lasts only for this map. Use the same transient donor as fights.
+    for chest_id, donor in visit_chests:
+        member = name_hash(str(chest_id))
+        if member in member_names:
+            raise ValueError('Duplicate visit chest')
+        member_names.add(member)
+        name = f'{CHEST_OPEN}.{chest_id}'
+        append_transient(name, donor)
+        members.append(append_record(members[0], Hash=member, Value=name_hash(name)))
+    append_group(visit_flags)
     append_array(member_pointer, members)
 
     # Preserve the stock Boolean record order and append the new flags.

@@ -55,6 +55,7 @@ def cross(a, b):
 class Mesh:
     def __init__(self):
         self.vertices = []
+        self.wind = {}  # Optional flag shader weights, indexed by cloth vertex.
         self.indices = [[], [], []]
 
     def quad(self, p, q, r, s, fabric, detail=0, *, uv=None, flip=False):
@@ -321,12 +322,12 @@ def build_model(template, mesh, model_name=MODEL, *, atlas=None):
     if (model.name, shape.weights, shape.meshes, f.u32(f.u64(v+56)), f.u32(v+80)) != (
             PROJECT+'_01', 0, 3, 28, 1779) or len(mesh.vertices) > f.u32(v+80):
         raise ValueError('Skiff does not fit the rigid flag template')
-    # The flagpole's zero wind weights keep every vertex rigid in boat space.
+    # Keep the zero wind weights of the pole everywhere except marked cloth.
     pool = f.sections[1]['pos']
     start = pool + f.u32(v+72)
     f.data[start:start+28*f.u32(v+80)] = bytes(28*f.u32(v+80))
     for i, (point, normal, tangent, flip, tex) in enumerate(mesh.vertices):
-        struct.pack_into('<8eIIHH', f.data, start+28*i, *point, 1., 0., 0., 0., 1.,
+        struct.pack_into('<8eIIHH', f.data, start+28*i, *point, 1., *mesh.wind.get(i, (0., 0., 0., 1.)),
                          packed(normal), packed(tangent, 3 if flip else 1),
                          *(round(c/512*65535) for c in tex))
     # Replace the submesh ranges and their culling boxes at every distance.
@@ -390,20 +391,28 @@ def bind_rewards(rewards, tables, resource, api):
     # Keep the native item animation and pouch components. Only the model
     # changes. The rack samples register the shared geometry and textures.
     for rig, actor in ib.ITEMS.items():
-        path = f'Pack/Actor/{actor}.pack.zs'
-        packed = rewards[actor][path]
-        archive = api.zstool.Sarc(packed)
-        files = {k: archive.read(k) for k in archive.names()}
-        key = api.paths(actor)['actor']
-        data = api.byml.loads(files[key])
-        model = api.paths(actor)['model']
-        files[model] = files.pop(data['Components']['ModelInfoRef'].lstrip('?'))
-        data['Components']['ModelInfoRef'] = '?' + model
-        files[key] = api.byml.dumps(data)
-        resource.need(key, len(files[key])+8192)
-        bind_info(actor, SAMPLE_MODELS[rig], sample(rig), tables, files, resource, api)
-        rewards[actor][path] = api.zsmod.sarc_pack(files, like=packed)
-        resource.need(path, len(rewards[actor][path])+65536)
+        bind_item(actor, rewards[actor], SAMPLE_MODELS[rig], sample(rig), tables, resource, api)
+
+
+def bind_item(actor, output, model_name, mesh, tables, resource, api, *, raw=None, atlas=None, paint=None):
+    """Sails share their rack models. Standalone rewards install their own art."""
+    path = f'Pack/Actor/{actor}.pack.zs'
+    packed = output[path]
+    archive = api.zstool.Sarc(packed)
+    files = {k: archive.read(k) for k in archive.names()}
+    key = api.paths(actor)['actor']
+    data = api.byml.loads(files[key])
+    model = api.paths(actor)['model']
+    files[model] = files.pop(data['Components']['ModelInfoRef'].lstrip('?'))
+    data['Components']['ModelInfoRef'] = '?' + model
+    files[key] = api.byml.dumps(data)
+    resource.need(key, len(files[key])+8192)
+    if raw is None:
+        bind_info(actor, model_name, mesh, tables, files, resource, api)
+    else:
+        bind_model(actor, model_name, mesh, output, tables, files, resource, raw, api, atlas=atlas, paint=paint)
+    output[path] = api.zsmod.sarc_pack(files, like=packed)
+    resource.need(path, len(output[path])+65536)
 
 
 def bind_info(actor, model_name, mesh, tables, files, resource, api):

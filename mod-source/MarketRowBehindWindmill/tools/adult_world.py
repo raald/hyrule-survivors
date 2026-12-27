@@ -545,6 +545,7 @@ def build(romfs, out, *, require_lakeside_song=False):
     import inside_hyrule_castle
     import mansion_garden
     import organ_room_explore
+    import snow_mountain
     import flooded_wasteland
     import desert_seal
     import encounters
@@ -622,6 +623,7 @@ def build(romfs, out, *, require_lakeside_song=False):
     speaker_pages.update(light_temple.messages('en'))
     speaker_pages.update(mansion_garden.messages('en'))
     speaker_pages.update(organ_room_explore.messages('en'))
+    speaker_pages.update(snow_mountain.messages('en'))
     speaker_pages.update(flooded_wasteland.messages('en'))
     speaker_pages.update(inside_hyrule_castle.messages('en'))
     speaker_pages[lake_cucco_companion.ACTOR] = lake_cucco_companion.messages('en')
@@ -661,6 +663,7 @@ def build(romfs, out, *, require_lakeside_song=False):
                         **community_hall.EVENT_DONORS,
                         **mansion_garden.EVENT_DONORS,
                         **organ_room_explore.EVENT_DONORS,
+                        character_talk.event_name(snow_mountain.ARRIVE): 'FaroreWindArrive',
                         character_talk.event_name(flooded_wasteland.ARRIVE): 'FaroreWindArrive',
                         character_talk.event_name(flooded_wasteland.island.WELCOME): 'FaroreWindArrive',
                         character_talk.event_name(flooded_wasteland.island.SUNSET): 'FaroreWindArrive',
@@ -669,7 +672,8 @@ def build(romfs, out, *, require_lakeside_song=False):
                         **inside_hyrule_castle.EVENT_DONORS,
                         **lake_cucco_companion.EVENT_DONORS,
                         **{character_talk.event_name(sign): lake_cucco_companion.STOCK_CHECK_EVENT
-                           for sign in (*flooded_wasteland.CHECK_SIGNS, *flooded_wasteland.island.CHECKS)},
+                           for sign in (*flooded_wasteland.CHECK_SIGNS, *flooded_wasteland.island.CHECKS,
+                                        *snow_mountain.book.STONES)},
                         **lake_gerudo.EVENT_DONORS,
                     })
     neighborhood.add(village, lake, KAKARIKO, FIELD, result, shared, resource, raw, scene_path, api,
@@ -701,6 +705,7 @@ def build(romfs, out, *, require_lakeside_song=False):
     inside_hyrule_castle.add(lake, lake_config['inside_hyrule_castle'], lake_config['radii_m'], shared,
                             resource, raw, scene_path, banc_path, api,
                             column_stack=lake_config['light_temple']['decoration']['gallery_column_stack'])
+    snow_mountain.add(village, lake, shared, resource, raw, scene_path, banc_path, api)
     desert_seal.add(lake, shared, resource, raw, scene_path, api)
     inside_hyrule_castle.kings.add_kakariko(village, scene_path, resource, api)
     inside_hyrule_castle.kings.plan.add(village, lake, shared, resource, raw, scene_path, api)

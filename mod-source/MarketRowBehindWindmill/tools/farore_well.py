@@ -22,6 +22,8 @@ import fortress_visit
 import kakariko_gate_greeting
 import light_temple_upgrades as nayru
 import palm_island
+import mountain_book
+import dusk_island as dusk
 import pedestal_quest as quest
 import shadow_ferry
 
@@ -35,7 +37,7 @@ CHEST, REWARD, _ = quest.chest_parts('Well')
 MODEL = 'Item_FaroreWind'
 DEKU_FENCE = f'{talk.PREFIX}DekuDoorFence'
 MESSAGES = quest.reward_messages() | fire.MESSAGES | bridges.MESSAGES | nayru.reward_messages()
-MESSAGES |= palm_island.deed_labels('en') | palm_island.sail_labels('en')
+MESSAGES |= palm_island.deed_labels('en') | palm_island.sail_labels('en') | mountain_book.labels('en') | dusk.labels('en')
 AGE_NEUTRAL_SCENES = (forest.DESTINATION, *(spell[0] for spell in quest.SPELLS.values()), quest.GERUDO)
 
 
@@ -262,6 +264,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
     import community_hall
     import inside_hyrule_castle
     import organ_room_explore
+    import snow_mountain
     import flooded_wasteland
     import housing_localization as localized
     import lake_cucco_companion
@@ -315,7 +318,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         language = Path(path).name.split('.')[0][-2:]
         for name, labels in additions.items():
             if name == dialogue.POUCH_MESSAGES:
-                labels = labels | palm_island.deed_labels(language) | palm_island.sail_labels(language)
+                labels = labels | palm_island.deed_labels(language) | palm_island.sail_labels(language) | mountain_book.labels(language) | dusk.labels(language)
             if name == community_hall.LOCATION_MESSAGES:
                 titles = light_temple.LOCATION_TITLES
                 labels = labels | {light_temple.LOCATION: titles.get(language, titles['en']),
@@ -324,6 +327,9 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
                                        language, flooded_wasteland.DESTINATIONS['en'])[1],
                                    flooded_wasteland.LEGACY_NOWHERE: flooded_wasteland.nowhere_title(language),
                                    palm_island.AREA: palm_island.title(language),
+                                   dusk.AREA: dusk.words(language)[0],
+                                   snow_mountain.AREA: snow_mountain.title(language),
+                                   snow_mountain.burnt.AREA: snow_mountain.burnt.title(language),
                                    **inside_hyrule_castle.kings.map_labels(language)}
             files[name] = dialogue.append_message_labels(files[name], labels)
         files.update(replacements)
@@ -338,7 +344,8 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         files[fairy_waystone.MESSAGE] = dialogue.make_message_table(fairy_waystone.messages(language))
         sites = (pond_playarea.messages(language) | pond_tower.messages(language)
                  | light_temple.messages(language, locale=locale) | mansion_garden.messages(language)
-                 | organ_room_explore.messages(language) | flooded_wasteland.messages(language)
+                 | organ_room_explore.messages(language) | snow_mountain.messages(language)
+                 | flooded_wasteland.messages(language)
                  | inside_hyrule_castle.messages(language))
         sites[kakariko_gate_greeting.FLOW] = kakariko_gate_greeting.messages(language)
         sites[lake_cucco_companion.ACTOR] = lake_cucco_companion.messages(locale)
@@ -680,6 +687,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
     import community_hall
     import inside_hyrule_castle
     import organ_room_explore
+    import snow_mountain
     import flooded_wasteland
     import mansion_garden
     import pond_prize
@@ -827,12 +835,22 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
     reward_models[bridges.KEY] = (bridges.KEY, 'Item_Dungeon_SmallKey')
     reward_models['F'] = (bridges.PLAN, prototype.REWARD_MODEL)
     reward_models['E'] = (fire.REWARD, prototype.REWARD_MODEL)
+    reward_models[dusk.ITEM] = (dusk.ITEM, prototype.REWARD_MODEL)
+    reward_models[mountain_book.ITEM] = (mountain_book.ITEM, prototype.REWARD_MODEL)
     reward_models[palm_island.DEED] = (palm_island.DEED, prototype.REWARD_MODEL)
     reward_models.update({item: (item, prototype.REWARD_MODEL) for item in palm_island.island_boat.ITEMS.values()})
     reward_models.update({reward: (reward, nayru.MODEL) for _, reward, _ in nayru.CHESTS.values()})
     reward, registry = prototype.add_chest_rewards(tables, resource, raw, api, reward_models=reward_models,
                                                   pouch_registry=k_maps[prototype.POUCH_ACTOR_INFO])
+    registry = dusk.bomb_bundle(tables, files, registry, resource, raw, api)
     skiff_model.bind_rewards(reward, tables, resource, api)
+    import dusk_cipher
+    skiff_model.bind_item(dusk.ITEM, reward[dusk.ITEM], dusk_cipher.MODEL,
+                          dusk_cipher.plate(), tables, resource, api, raw=raw,
+                          atlas=dusk_cipher.ATLAS, paint=dusk_cipher.paint)
+    skiff_model.bind_item(mountain_book.ITEM, reward[mountain_book.ITEM], mountain_book.MODEL,
+                          mountain_book.volume(), tables, resource, api, raw=raw,
+                          atlas=mountain_book.ATLAS, paint=mountain_book.paint)
     for assets in reward.values():
         files.update(assets)
     for path, rows in tables.items():
@@ -895,6 +913,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
         (0, flags.name_hash(flags.LOADED[project])) for project in flags.SITES['lake']
     ] + [(3,)]
 
+    schedule_expressions.update(mansion_garden.sages.expressions())
     game_data = flags.add(stock_game_data, chest_ids, farore_chest_id=chests['Well']['hash'],
                           secrets=quest.SECRETS.values(),
                           upgrades=((item['hash'], item['unlock_flag']) for item in new_chests),
@@ -937,6 +956,19 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                           defeat_counters=(*pond_round.DEFEAT_KEYS, *kings.dreams.SKELETON_ACTORS.values(),
                                            *kings.plan.DEFEAT_ACTORS),
                           location_aliases=community_hall.location_labels(),
+                          new_locations=(snow_mountain.AREA, snow_mountain.burnt.AREA),
+                          passage_flags=snow_mountain.SAVE_FLAGS, mountain_chests=snow_mountain.original_chests(),
+                          mountain_flags=(snow_mountain.THAWED,),
+                          mountain_rewards=((snow_mountain.treasure_ids()[-1],mountain_book.CARRIED),),
+                          mountain_transients=((snow_mountain.burnt.ARRIVING, shadow_ferry.DEPARTURE_FLAG),),
+                          story_flags=(kings.plan.SENT,),
+                          supply_chests=(*snow_mountain.supply_saves(), (dusk.chest_id(), None)),
+                          island_location=dusk.AREA,
+                          island_flags=(*((name, None) for name in dusk.SAVED),
+                                        *((name, shadow_ferry.DEPARTURE_FLAG) for name in (*dusk.LEGACY, *dusk.EXTRA))),
+                          visit_chests=tuple((key, shadow_ferry.DEPARTURE_FLAG) for key in dusk.supply_ids()),
+                          visit_flags=(*((key, shadow_ferry.DEPARTURE_FLAG) for key in dusk.VISIT_FLAGS),
+                                       (snow_mountain.GALLERY_THAWED, None)),
                           locations=(hall_area, mansion_garden.LEGACY_AREA, light_temple.LOCATION,
                                      inside_hyrule_castle.LEGACY_AREA, flooded_wasteland.LEGACY_AREA,
                                      flooded_wasteland.LEGACY_NOWHERE, palm_island.AREA),
@@ -1034,6 +1066,10 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
     outfits = mansion_garden.zelda.outfit_state
     outfit_arrivals = outfits.ARRIVALS
     arrivals = (*outfit_arrivals, *outfits.SONG_ARRIVALS, *prototype.REVEALS.values())
+    for reveal in (snow_mountain.burnt.FLASH, snow_mountain.burnt.WALK_IN):
+        event_donors[talk.event_name(reveal)] = 'FaroreWindArrive'
+    event_donors.update(dict.fromkeys(map(talk.event_name, dusk.TRIPS), 'Dm_SY_BancChangeGo'))
+    event_donors.update(dict.fromkeys(map(talk.event_name, dusk.REVEALS.values()), 'FaroreWindArrive'))
     event_donors.update(dict.fromkeys(map(talk.event_name, arrivals), 'FaroreWindArrive'))
     for actor in (fairy_waystone.STONE, *outfit_arrivals, *prototype.REVEALS.values()):
         path = talk.flow_path(actor)
@@ -1043,7 +1079,8 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                             additional_flows=(fortress_visit.CHILD_CAPTAIN,
                                               *arrivals, *light_temple.FLOWS,
                                               *community_hall.FLOWS, *mansion_garden.FLOWS,
-                                              *organ_room_explore.FLOWS, *flooded_wasteland.FLOWS,
+                                              *organ_room_explore.FLOWS, *snow_mountain.FLOWS,
+                                              *flooded_wasteland.FLOWS,
                                               *inside_hyrule_castle.FLOWS,
                                               *inside_hyrule_castle.kings.SYSTEM_FLOWS,
                                               *inside_hyrule_castle.royal_entry.PACK_ACTORS)))

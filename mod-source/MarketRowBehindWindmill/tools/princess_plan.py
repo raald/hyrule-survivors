@@ -1,4 +1,4 @@
-"""Sheik's three fountain trials, before the castle timeline opens."""
+"""Sheik finds the Forgotten Codex on Duality Peak and undertakes the three fountain trials."""
 from dataclasses import dataclass, replace
 from functools import partial
 import math
@@ -6,6 +6,8 @@ from pathlib import Path
 
 import carpenter_flags as flags
 import character_talk as talk
+import mountain_book
+import dusk_island as dusk
 import outfit_state as outfit
 import pedestal_quest as quest
 import pond_prize
@@ -17,11 +19,15 @@ TAG = 'HyruleCastle_PrincessPlan_'
 BEGUN, LESSON, READY = (TAG + part for part in ('Started', 'ImpasLesson', 'TimeTravelReady'))
 # Independent of the replayable dinner flags. Append at the end of the save table.
 FINISHED_ONCE = TAG + 'FinishedOnce'
+# Stored after the mountain entries. SAVED is a fixed block in older saves.
+SENT = TAG + 'SentForChronicles'
+HUNT, REPORT = 'PrincessPlanDuskIsland', 'PrincessPlanDuskCipher'
+SEARCH, DECODE = 'PrincessPlanDualityPeak', 'PrincessPlanDecodeChronicles'
 IMPA = TAG + 'Impa'
 AT_HOME = TAG + 'ImpaAtHome'
 MODEL = 'Dm_Npc_Hylia_Impa_Adult'
 IMPA_IDLE = 'Act_Normal_Wait'
-OPACITY = .75
+OPACITY = .85
 STOCK_SONG_DISABLED = 'FairyFountain_OcarinaEventOff'
 LINK_PAD = TAG + 'OriginalFairyPrompt'
 SHORTCUT = TAG + 'KnifeAccepted'
@@ -159,12 +165,38 @@ CLEANSED = {
     'Cleansed3': 'Three fountains cleansed.\nReturn to Impa.',
 }
 CARD_TEXT = {
-    'Link': 'Thank you for coming, Link. But what I have to say is for Sheik. Would you ask her to come over?',
-    'First1': 'I know that look. You have a plan, child. So do I. Do you remember the lullaby we used to hum together?',
-    'First2': 'One spring feeds the river beyond Zora’s Domain. Another lies across the wasteland, at the Desert Colossus.',
-    'First3': 'For the third, look high above Kakariko, on Death Mountain’s windy summit.',
-    'First4': 'Visit the three springs, child. Bring their light home with you.',
-    'First5': 'You can wear Link’s tunics. The Goron Tunic shields you from heat. The Zora Tunic lets you breathe underwater.',
+    'Link': 'I must speak with Zelda alone. I’ll wait here.',
+    'Beacon': 'Link, when we fled the castle, I left something of Zelda’s with a lighthouse keeper. Will you help me recover it?',
+    'Watch': 'You’ve checked the shore twice, Zelda, and your hand’s still on your knife. Who taught you that?',
+    '0001': 'You taught me.',
+    'Vow': 'So I did. For seven years I taught you to hide the light in your hands. Even a flicker might have given us away.',
+    'Plate': 'Now it’s time to wake that light. You’ll need what I left with a lighthouse keeper the night we fled the castle.',
+    'Boat': 'West of the village, by the open sea, a Zora rents boats. Mind what you sign. He sells land, too.',
+    'Course': 'The two torches on the open sea mark the way to Dusk Island. I need an ancient code hidden there.',
+    '0004': 'I’ll go there.',
+    'Guards': 'You’ll find the code on a black disc atop the ruined lighthouse. Bring it back to me here at the tent.',
+    '0005': 'Understood.',
+    'BookOnly': 'I know those stitches. I bound that book myself. To read it, we’ll need what’s hidden in the lighthouse.',
+    'Both': 'The Dusk Cipher and the book... I had little hope of seeing them together again. Thank you, Link.',
+    'Thanks': 'The Dusk Cipher... I feared it was lost when the beacon went dark. Thank you, Link.',
+    'Private': 'Will you send Zelda to me? What I have to say is for her ears alone.',
+    'Read': 'Zelda, hold the Dusk Cipher to the light. Where have you seen those stars?',
+    '0002': 'Above my bed.',
+    'Lampshade': 'I never quite got the holes in that lampshade right. You’d sit up in bed and point to the missing star.',
+    'Disc': 'One missing star here would cost us a word. We’ll need this disc to read a page I hid for you.',
+    'Peak': 'I sewed the page into a book my people hid on Duality Peak. It tells how to wake the light in your hands.',
+    'Climb': 'Start at Zora’s Fountain. Climb the snowy side of Duality Peak, then follow the ash down the far side.',
+    'Depart': 'Find the book on Duality Peak and bring it to my house in Kakariko, Zelda. We’ll read it together.',
+    'Found': 'You’ve found the book, too. See that loose thread on the cover? I sewed the page in there myself.',
+    'Meet': 'Bring both to my house in Kakariko. We’ll read the page together. Tonight I’ll take the first watch, Zelda.',
+    'FindBook': 'Climb Duality Peak from Zora’s Fountain. Look for the book at the foot of the ash slope and bring it back here.',
+    'Decode': 'Hold the page still, Zelda. Let me turn the disc... There. Read me the first line.',
+    '0003': 'Three sacred springs.',
+    'First1': 'The fairy fountains, Zelda. Gather the light of all three and it can carry you into the past.',
+    'First2': 'One is at Zora’s Fountain. Another lies at the Desert Colossus, beyond the wasteland.',
+    'First3': 'The third lies high above Kakariko, on Death Mountain’s windy summit.',
+    'First4': 'Be sure to wear Link’s tunics. The Goron Tunic shields you from heat. The Zora Tunic lets you breathe underwater.',
+    'First5': 'Remember the lullaby we used to hum together, Zelda. Visit the three springs and bring their light home to Kakariko.',
     'Waiting': 'The river’s source, the far desert and Death Mountain’s windy summit. I’ll be here when you return.',
     'River': 'You came back from the river with both boots on this time. I never did find the other one.',
     'Desert': 'You once asked me where the sand ended. When I said I didn’t know, you packed us both a lunch.',
@@ -176,34 +208,46 @@ CARD_TEXT = {
     'Missing5': 'Just the Desert Colossus now. Mind the sand in your boots.',
     'Missing6': 'Follow the river to its source, beyond Zora’s Domain. That’s the last one.',
     'Learn1': 'Look at your hands. When you used to hum yourself to sleep, I could see that light under your door.',
-    'Learn2': 'Rest in the bed inside our tent. Think of a morning at the castle. Let the light carry you back to that day.',
+    'Learn2': 'Rest in my bed here in Kakariko. Think of a morning at the castle. Let the light carry you back to that day.',
     'Learn3': 'You needn’t tell me what you mean to do. But you can come home whenever you need to.',
-    'Ready': 'The bed in our tent is ready. When you’re ready, let the light take you back.',
+    'Ready': 'My bed is ready. When you’re ready, let the light take you back.',
     'RematchLink': 'Link, Zelda is waiting outside the tent. Speak to her when you’re ready to face Ganondorf again.',
     'RematchSheik': 'You’ve done all you can in the past, Zelda. Go to Link. Tell him how you’ll bring him back to the Temple of Light.',
     'Returned': 'There’s still tea in the pot, if you’d like some.',
 }
-BED_HINT = 'Sheik can feel a little warmth here.\nImpa is outside the tent.'
+BED_HINT = 'Sheik needs Impa’s guidance first.'
 BED_TRIALS = 'Sheik still needs the light of\nall three fountains.'
-BED_RETURN = 'Speak to Impa by the tent as Sheik.'
+BED_RETURN = 'Speak to Impa here as Sheik.'
 
 
 def stages():
     from carpenter_mission import Stage
     from textwrap import fill
 
-    yield Stage(MEET, 'Speak to Impa as Sheik.',
-                fill('Find Impa at the tent in Mirage Sea. You can switch places with Link there.', 44), (), '')
+    yield Stage(MEET, 'Speak to Impa at Mirage Sea.',
+                fill('Find Impa by the tent at Mirage Sea as adult Link or Sheik.', 44), (), '')
+    yield Stage(HUNT, 'Recover the ancient code.',
+                fill('Two torches west of the sea Zoras mark the way to Dusk Island. '
+                     'Find the black disc at the top of the ruined lighthouse.', 44), (dusk.CARRIED,), '')
+    yield Stage(REPORT, 'Show Impa the cipher as Sheik.',
+                fill('Return to the tent at Mirage Sea. Impa wishes to speak to Zelda alone.', 44), (), '')
+    yield Stage(SEARCH, 'Find the hidden book.',
+                fill('Enter Duality Peak from Zora’s Fountain. Climb the snowy slope and descend the scorched '
+                     'side to find the book.', 44), (mountain_book.CARRIED,), '')
+    yield Stage(DECODE, 'Bring the Codex to Impa.',
+                fill('As Sheik, take the Forgotten Codex and Dusk Cipher to Impa’s house in Kakariko.', 44), (), '')
     details = ('Impa needs the light of the springs at Zora’s Fountain, the Desert Colossus '
                'and Death Mountain’s windy summit.')
     for i, objective in enumerate(('Visit the three springs.', 'Visit the two remaining springs.',
                                    'Visit the last spring.')):
         yield Stage(SCORE[i], objective, f'Fountains cleansed · {i}/3\n' + fill(details, 44), (), '')
     yield Stage(SCORE[3], 'Bring the light to Impa.',
-                'Fountains cleansed · 3/3\n' + fill('Sheik carries the light of all three springs. Return to Impa at the tent in Mirage Sea.', 44), (), '')
+                'Fountains cleansed · 3/3\n' + fill('Sheik carries the light of all three springs. Return to Impa’s house in Kakariko.', 44), (), '')
     yield Stage(TRAVEL, 'Travel back to Hyrule Castle.',
-                fill('Impa showed Sheik how to reach the past. Play the Song of Time to reach Mirage Sea. '
-                     'Rest in the tent as Sheik.', 44), (), '')
+                fill('Impa showed Sheik how to reach the past. As Sheik, rest in her bed in Kakariko.', 44), (), '')
+
+
+SPOKEN = tuple(label for label in CARD_TEXT if not label.isnumeric())
 
 
 def messages():
@@ -213,15 +257,47 @@ def messages():
     return {IMPA: impa, KNIFE_CHECK: shelter_replay.PAGES, **{trial.result: CLEANSED for trial in TRIALS}}
 
 
+def highlight_impa(language, cards):
+    """Apply native colour tags after wrapping, including names split across lines."""
+    import re
+    from character_dialogue import colored_text
+
+    lang = language if language in ('de', 'fr', 'es', 'it') else 'en'
+    places = {
+        'en': ('Duality Peak', 'Zora’s Fountain', 'Desert Colossus', 'Death Mountain', 'Kakariko'),
+        'de': ('Zwiespaltgipfel', 'Quelle der Zoras', 'Wüstenkoloss', 'Todesbergs', 'Kakariko'),
+        'fr': ('pic de la Dualité', 'fontaine Zora', 'colosse de la Déesse maléfique', 'montagne de la Mort', 'Cocorico'),
+        'es': ('Pico de la Dualidad', 'Fuente Zora', 'Coloso del desierto', 'Montaña de la Muerte', 'Kakariko'),
+        'it': ('Picco della Dualità', 'sorgente Zora', 'colosso del deserto', 'Monte Morte', 'Calbarico'),
+    }
+    island, cipher = dusk.words(lang)[:2]
+    items = (cipher, mountain_book.TEXT[lang][0], 'Vergessene Kodex', 'Vergessenen Kodex')
+    code = {'en':'ancient code', 'de':'uralten Code', 'fr':'code ancien',
+            'it':'codice antico', 'es':'código antiguo'}
+    names = (*items, island, code[lang], *places[lang])
+    pattern = re.compile('|'.join(r'\s+'.join(map(re.escape, name.split())) for name in names))
+    for label, line in cards.items():
+        matches = list(pattern.finditer(line))
+        if not matches:
+            continue
+        data = bytearray()
+        start = 0
+        for match in matches:
+            data.extend(line[start:match.start()].encode())
+            data.extend(colored_text(match[0], 0))
+            start = match.end()
+        cards[label] = bytes(data) + line[start:].encode()
+
+
 def expressions():
-    from kings_second_helping import DONE
+    from kings_second_helping import DONE, STARTED
 
     def read(key):
         return (0, flags.name_hash(key))
 
     hero = read(outfit.ACTIVE)  # Sheik and her younger self share the outfit state.
     return {
-        AT_HOME: [read(DONE)],
+        AT_HOME: [read(SENT), read(LESSON), (4,), read(READY), (4,), read(STARTED), (4,), read(DONE), (4,)],
         LINK_PAD: [hero, (5,), read(STOCK_SONG_DISABLED), (5,), (3,)],
         **{trial.available: [hero, read(LESSON), (3,), read(trial.clear), (5,), (3,)]
            for trial in TRIALS},
@@ -259,7 +335,9 @@ def restore_lesson(event, following):
     repair = shelter_replay.ensure_flags(event, 'RestoreImpasLesson',
                                          {BEGUN: True, LESSON: True, READY: True}, following)
     begun = shelter_replay.ensure_flags(event, 'RestorePlan', {BEGUN: True}, following)
-    earlier = at_objective(event, 'Restore', (MEET, *SCORE), begun, following)
+    asked = shelter_replay.ensure_flags(event, 'RestoreChronicles', {BEGUN: True, SENT: True}, following)
+    earlier = at_objective(event, 'Restore', (SEARCH, DECODE), asked, following)
+    earlier = at_objective(event, 'Restore', (MEET, HUNT, REPORT, *SCORE), begun, earlier)
     return at_objective(event, 'Restore', (TRAVEL,), repair, earlier)
 
 
@@ -336,7 +414,7 @@ def reset_story(event, quest):
     for i, actor in enumerate(DEFEAT_ACTORS):
         quest = event.action(f'ResetGuardian{i}', 'GameDataActor', 'EventTriggerSetGameDataInt',
                              {'GameDataName': pond_round.defeat_flag(actor), 'Index': -1, 'Value': 0}, quest)
-    for i, key in enumerate((q.bedroom.UNLOCKED, LESSON, READY, *(trial.clear for trial in TRIALS))):
+    for i, key in enumerate((q.bedroom.UNLOCKED, LESSON, READY, *(trial.clear for trial in TRIALS), SENT)):
         quest = q.set_flag(event, f'ReplayFountains{i}', key, quest, value=False)
 
     # Only the Day 2 restart credits the prologue after both journals rewind.
@@ -375,7 +453,7 @@ def restart_castle_journal(event, reveal):
 
 
 def restart_journal(event, reveal):
-    # The replay cleared DONE. Impa is already back at the shelter, so
+    # A new rescue puts Impa at the shelter before the invitation, so
     # binding a village actor here would stall the journal restart.
     save = event.action('SaveAtImpasBed', 'GameSystemActor', 'EventTriggerRequestAutoSave', {}, reveal)
     return restore_objective(event, MEET, save)
@@ -386,9 +464,18 @@ def configure_impa(chart):
     from kings_second_helping import DONE, flag, link, save, set_flag
     from castle_bedroom import solution_jingle
 
-    talk.name_dialogue(chart, 'Npc_Hylia_Impa_Child')
     event = travel.EventGraph(chart)
-    cards = dict(zip(CARD_TEXT, chart.events, strict=True))
+    from pond_round import choice
+    cards = dict(zip(SPOKEN, chart.events, strict=True))
+    talk.name_dialogue(chart, 'Npc_Hylia_Impa_Child')
+
+    def reply(prompt, answer, label, following):
+        card = cards[prompt]
+        close = event.action('CloseReply'+answer, 'GameSystemActor', 'EventCloseMessageDialog',
+                             {'IsWaitEnd': True}, following)
+        choice(card, event, {0: close}, labels=(label,), name='ChooseReply'+answer)
+        return card
+
     for label in ('Link', 'Waiting', 'Ready', 'Returned', 'RematchLink', 'RematchSheik',
                   *(f'Missing{i}' for i in range(1, 7))):
         link(cards[label])
@@ -415,8 +502,43 @@ def configure_impa(chart):
 
     learned = flag(event, 'AlreadyLearnedTimeTravel', READY, cards['Ready'], memories)
     work = report(0, 0)
-    work = flag(event, 'HeardTheLesson', LESSON, work, cards['First1'])
-    entry = adult_sheik(event, 'WhoIsAtImpasHouse', work, cards['Link'])
+    # Impa leaves the shelter after the invitation. The book can already
+    # be in the player's possession, including at the start of a replay.
+    hand_in = flag(event, 'BroughtChronicles', mountain_book.CARRIED,
+                   reply('Decode', 'Springs', 3, cards['First1']), reply('FindBook', 'Reminder', 5, None))
+    saved = save(event, 'SaveInvitation')
+    next_step = flag(event, 'HasBookAtSea', mountain_book.CARRIED,
+                     log(event, DECODE, saved), log(event, SEARCH, saved))
+    invited = set_flag(event, 'MeetInKakariko', SENT, next_step)
+    depart = reply('Depart', 'Journey', 4, invited)
+    offer = flag(event, 'FoundBookEarly', mountain_book.CARRIED, link(cards['Found'], link(cards['Meet'], invited)),
+                 link(cards['Peak'], reply('Climb', 'Mountain', 5, depart)))
+    # Link may take and complete the island errand. Only Sheik hears
+    # what the plate is for and receives the invitation to Kakariko.
+    asked = log(event, HUNT, save(event, 'SaveIslandErrand'))
+    finish = at_objective(event, 'AlreadySearching', (HUNT,), save(event, 'KeepIslandErrand'), asked)
+    lighthouse = reply('Guards', 'Cipher', 5, finish)
+    hint = link(cards['Boat'], reply('Course', 'Sail', 4, lighthouse))
+    # Both introductions establish the lighthouse before Impa connects it
+    # to an early book. A repeat visit can go straight to that connection.
+    hint = flag(event, 'RecogniseSeal', mountain_book.CARRIED, link(cards['BookOnly'], hint), hint)
+    watch = reply('Watch', 'Answer', 1, link(cards['Vow'], link(cards['Plate'], hint)))
+    route = flag(event, 'WhoNeedsTheCipher', outfit.ACTIVE, watch, link(cards['Beacon'], hint))
+    ask = at_objective(event, 'KnowsTheRoute', (HUNT,), hint, route)
+    reported = at_objective(event, 'AlreadyReported', (REPORT,), save(event, 'KeepCipherReport'),
+                            log(event, REPORT, save(event, 'SaveCipherReport')))
+    private = link(cards['Private'], reported)
+    thanks = flag(event, 'LinkHasBoth', mountain_book.CARRIED,
+                  link(cards['Both'], private), link(cards['Thanks'], private))
+    read = reply('Read', 'Stars', 2, link(cards['Lampshade'], link(cards['Disc'], offer)))
+    report = flag(event, 'ShowsCipherAsSheik', outfit.ACTIVE, read, thanks)
+    errand = flag(event, 'FoundDuskCipher', dusk.CARRIED, report, ask)
+    adult = flag(event, 'WearingRoyalDress', outfit.PLAY_ZELDA, cards['Link'], errand)
+    island = event.switch('IslandEra', 'Player_Event', 'EventQueryPlayerIsChild', {0: cards['Link'], 1: adult})
+    # Grandfather the invitation on older saves even without an island visit.
+    lesson_path = adult_sheik(event, 'WhoIsAtImpasHouse', work, cards['Link'])
+    invited = adult_sheik(event, 'BringTheBook', hand_in, cards['Link'])
+    entry = flag(event, 'HeardTheLesson', LESSON, lesson_path, flag(event, 'WasInvited', SENT, invited, island))
     entry = flag(event, 'AlreadyReturnedFromTheFeast', DONE, cards['Returned'], entry)
     import heroes_call
     reunion = flag(event, 'ImpasAdvice', outfit.ACTIVE, cards['RematchSheik'], cards['RematchLink'])
@@ -680,7 +802,7 @@ def compile_assets(romfs, destination):
     (destination / Path(talk.flow_path(KNIFE_ARRIVAL)).name).write_bytes(
         outfit.arrival_flow(KNIFE_ARRIVAL, outfit.dress_adult, before_reveal=restart_journal))
     spirit = spirit_graph(IMPA, IMPA_IDLE, opacity=OPACITY)
-    talk.compile_assets(IMPA, destination, talk.message_file(IMPA), tuple(CARD_TEXT),
+    talk.compile_assets(IMPA, destination, talk.message_file(IMPA), SPOKEN,
                         configure=configure_impa, interaction=spirit)
     for trial in TRIALS:
         scene = api.byml.loads(raw(scene_path(trial.area, 'Dynamic')))
@@ -742,6 +864,7 @@ def exit_fence(scene, trial, local, yaw, rail_model, used, srts, api):
 def add(village, lake, shared, resource, raw, scene_path, api):
     from castle_bedroom import SONG_DONOR, prepare_song
     from kings_second_helping_layout import RAIL_SOURCE
+    import castle_bed_glow as light
     from farore_well import identity
     from lake_details import place
     from lake_talk import make_speaker
@@ -772,6 +895,12 @@ def add(village, lake, shared, resource, raw, scene_path, api):
         old = village['maps'][path]
         scene = api.byml.loads(old)
         used, srts = identity((scene,))
+        bed, = [a for a in scene['Actors'] if a['Gyaml'] == 'Obj_Common_Bed_A_01']
+        model = next(a for a in tables[api.fmt.ACTORINFO] if a['__RowId'] == bed['Gyaml'])
+        bounds = api.market_groups.bounds(model, bed['Rotate'], bed.get('Scale', [1.] * 3), bed['Translate'], api)
+        glow = light.place_glow(scene, bounds, used, srts, api)
+        add_presence(scene, light.HOUSE_MODULE, [(light.BINDING, glow)], used, village['maps'], resource, api)
+        village['report']['kings_second_helping_bed'][area]['glow'] = dict(glow, logic=light.HOUSE_MODULE)
         house, = [a for a in scene['Actors'] if a['Gyaml'] == 'Land_Kakariko_House_A_01']
         at = api.local_offset(house['Translate'], house['Rotate'], KAKARIKO_POSITION)
         door = api.local_offset(house['Translate'], house['Rotate'], [-2.5, .577, -4.0])

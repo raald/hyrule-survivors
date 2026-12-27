@@ -183,7 +183,7 @@ def reunion(event, prepare, offer, *, from_sheik):
         reveal = finale.resume(event, name, story.fade(event, name + 'Reveal', 'In'))
         if sheik:
             reveal = outfit_state.change_under_black(event, name, is_child=False, active=True, following=reveal)
-        link = finale.warp_player(event, name + 'Player', [17., 106.28, -81.], 103., reveal)
+        link = shelter.centre_player(event, name + 'Player', reveal)
         porch = move_zelda(name + 'Zelda', shelter.PORCH, math.degrees(shelter.PORCH_YAW), link)
         return story.fade(event, name + 'Cover', 'Out', porch)
 
@@ -234,7 +234,7 @@ def configure_talk(chart):
                               {'GameDataName': GARDEN_OPEN, 'Index': -1})
     as_sheik.data.nxt = make_index(None)
     begin = reunion(event, prepare, offer, from_sheik=False)
-    swap = outfit_state.change_here(event, 'SheikAtTent', is_child=False, active=True)
+    swap = outfit_state.change_here(event, 'SheikAtTent', is_child=False, active=True, centre_at_sea=True)
     pond_round.choice(prompt, event, {0: begin, 1: swap}, labels=(5, 2, 3), default=2, name='ContinueAtTent')
     meeting = check(event, 'WaitForLink', outfit_state.ACTIVE, as_sheik, prompt)
     pond_round.choice(travel_away, event, {0: outfit_state.travel_as_zelda(event)},
@@ -310,7 +310,8 @@ def compile_logic(romfs, destination, module=MODULE):
     if module == SHELTER_MODULE:
         # The handoff uses the adult torso slots. Keep both speakers loaded
         # under the fade, then leave just the non-player character.
-        from princess_plan import IMPA
+        from princess_plan import IMPA, LESSON, READY, SENT
+        from kings_second_helping import STARTED
         import sea_refuge
         child_era, adult_era = flag_states(travel.ERA)
         _, pre_rescue = flag_states(FINISHED_ONCE)
@@ -327,8 +328,12 @@ def compile_logic(romfs, destination, module=MODULE):
         # Match ImpaAtHome in both Kakariko houses. Replays clear DONE,
         # so the first handoff can bring her back without reloading the sea.
         done, before_homecoming = flag_states(DONE)
-        helping, _ = both(flag(BEGUN), before_homecoming)
-        control(IMPA, both(helping, adult))
+        # Declining the first change leaves Link on the porch before
+        # BEGUN is set. He can hear the lighthouse errand himself.
+        helping = before_homecoming
+        for key in (SENT, LESSON, READY, STARTED):
+            helping, _ = both(helping, flag_states(key)[1])
+        control(IMPA, both(helping, adult), wait_for_talk=True)
         _, settled = flag_states(outfit_state.SWAPPING)
         # In childhood ACTIVE means the player is wearing Zelda's outfit.
         child = both(child_era, settled)
@@ -348,18 +353,20 @@ def compile_logic(romfs, destination, module=MODULE):
         well, before_well = flag_states(WELL)
         _, unfinished = flag_states(GARDEN_OPEN)
         houses, original = flag_states(flags.LOADED['B'])
-        done, before_homecoming = flag_states(DONE)
+        # A replay clears DONE. Keep the same pair by Impa's house for
+        # the whole active plan, including the first trip to Dusk Island.
+        _, before_homecoming = flag_states(DONE)
+        _, partners = both(before_homecoming, flag_states(BEGUN)[1])
         _, settled = flag_states(outfit_state.SWAPPING)
         for binding, hide in ((SHEIK, alternate), (LINK, link_player)):
             _, visible = both(hide, settled)
-            control(binding, both(done, visible))
+            control(binding, both(partners, visible))
         trail, _ = both(before_homecoming, unfinished)
         past_square, _ = both(trail, square)
         for stop, state in zip(STOPS, (both(trail, before_square), both(past_square, before_well),
                                       both(past_square, well)), strict=True):
             control(stop, state, wait_for_talk=True)
         control(doors.KAKARIKO_DOOR_CHECK, (houses, original))
-        control('WallDoor', (original, houses))
     binary = AINB.from_dict(graph).to_binary()
     if AINB.from_binary(binary).to_binary() != binary:
         raise ValueError('Kakariko Zelda guide logic failed its round trip')
@@ -614,20 +621,18 @@ def add(village, config, tables, resource, raw, scene_path, api):
                                        facing=row['Rotate'])
         report['construction']['placements'][scene]['B'].append(built['hash'])
         # The windmill wall contains the original stairs and their air wall.
-        # Fit a closed leaf at the masonry, with the prompt on the village side.
+        # Keep the original anchor for stone_passage.windmill. Only the
+        # finished house gets a handle in the guide's controller.
         wall, = [a for a in static['Actors'] if a['Gyaml'] == 'Land_Kakariko_WindmillWall_A_02']
-        # Pull the closed leaf 70 cm clear of the previous recessed fit.
-        # Its hinge is off-center. Align the handle to the actual face.
         front = wall['Translate'][0] + 9.72
         y, z = door['Translate'][1], built['position'][2]
         turn = [0., -math.pi / 2., 0.]
         point = api.static_props.fit(model, [front, z], y, turn, [1.] * 3, api)
         leaf = place(static, door_name, scene + '/WallDoorLeaf', point, turn, [1.] * 3, used, srts, api)
         wall_leaf = static['Actors'][-1]
-        prompt = doors.place_door_check(static, entry, scene + '/WallDoor', wall_leaf, model, used, srts, api)
         wall_leaf['Presence'] = presence(flags.LOADED['B'], negated=True)
-        prompts = {entry: built, 'WallDoor': prompt}
-        checks[scene] = dict(built, original=dict(leaf, prompt=prompt, wall=wall['Hash']))
+        prompts = {entry: built}
+        checks[scene] = dict(built, original=dict(leaf, wall=wall['Hash']))
         stops = {}
         for stop in STOPS:
             point, yaw = config[stop]
@@ -662,7 +667,7 @@ def add(village, config, tables, resource, raw, scene_path, api):
         groups.sort(key=lambda group: group['Hash'])
         maps[path] = api.byml.dumps(static)
         next(layer for layer in layers if layer['path'] == path)['added'] += len(stops) + len(prompts) + 3
-        trail[scene] = dict(stops=stops, original=prompt, group=group_id)
+        trail[scene] = dict(stops=stops, group=group_id)
     report['middle_door_checks'] = checks
     report['zelda_guide'] = dict(actor=ACTOR, source_actor=SOURCE, source_scene=SOURCE_SCENE, source_hash=SOURCE_HASH,
                                  collision_shape=None, opacity=spirits.OPACITY, plateau_opacity=PLATEAU_OPACITY,

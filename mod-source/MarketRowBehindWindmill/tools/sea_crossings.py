@@ -7,6 +7,7 @@ import struct
 
 import character_talk as talk
 import lake_cliff_bridge
+import stone_passage as stone
 import nowhere_terrace as terrace
 import pedestal_quest as quest
 import pond_round
@@ -30,7 +31,10 @@ PROVINCE_ROUTES = (BEACH, PASS)
 BRIDGE = 'MirageSea_ToGerudoValley'
 LAKE_START = 'FromMirageSea'
 FROM_LAKE = 'LakeArch'
-LAKE_ARCHES = tuple((-117.8 + 1.2 * i, 170. + 12. * i) for i in range(5))
+# Leave the downhill view clear. The last pair frame the strip of dry
+# sand between the two tree lines, just before the water at Z ~260.
+ARCH_HEIGHT = 1.22
+LAKE_ARCHES = tuple((-117.8 + (z - 170.) / 10., z) for z in (182., 194., 206., 244., 255.))
 RIDGE = 'PalmRidge'
 # Each approach has a player sensor and a short run through the landmark.
 # The sea routes use dry sand above the water plane, away from Lantern Run.
@@ -144,6 +148,16 @@ BANK = {
     GRASS: (travel.ADULT, 'Static', 3930871707125668826, 'Obj_Plant_Grass_A_04'),
     TUFT: ('InsideJabuJabuBelly', 'Dynamic', 10684617772506796839, 'Land_InsideJabu_Jabu_Grass_B_05'),
 }
+
+
+def approach_bounds(event, position, size):
+    # The north wall angles away from the second arch. Extend the back of
+    # the trigger by 5 m without moving the approach, sign or event actor.
+    if event == RING:
+        x, y, z = position
+        width, height, depth = size
+        return [x, y, z - 2.5], [width, height, depth + 2.5]
+    return position, size
 
 
 def distant_model(name, source, tables, resource, raw, api):
@@ -728,9 +742,9 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
     start = [ax, ground(ax, az) + .09, az]
     arrival = place_start(starts[sea.AREA], RIDGE, RIDGE, shore, shore_dynamic,
                           start, [0.] * 3, api, template=template)
-    # Step out just inside the second arch looking past the bean to the
+    # Step out just inside the first arch looking past the bean to the
     # open sea. Preserve the original WestShore marker for existing saves.
-    ax, az = LAKE_ARCHES[1]
+    ax, az = LAKE_ARCHES[0]
     ax, az = ax - .12, az - 1.2
     lake_entry = place_start(starts[sea.AREA], FROM_LAKE, FROM_LAKE, shore, shore_dynamic,
                              [ax, ground(ax, az) + .09, az], [0., math.radians(160.), 0.], api, template=template)
@@ -765,6 +779,15 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
         yaw = math.atan2(dx, dz) % math.pi
         if index in REVERSED_ARCHES[event]:
             yaw -= math.pi
+        if event == BRIDGE:
+            # The custom arch has a central origin at grade and buried
+            # foundations. Leave the arrival marker and travel volumes alone.
+            # The bottom is 1.35 local metres below the origin. Stretch
+            # about that plane, so neither foot moves through the dune.
+            lift = 1.35 * (ARCH_HEIGHT - 1.) * scale[1]
+            put(event, stone.ARCH, [x,ground(x,z)+lift,z], [0.,yaw,0.],
+                [scale[0], scale[1]*ARCH_HEIGHT, scale[2]])
+            return
         side = 2.85 * scale[0]
         foot = min(ground(x + d * math.cos(yaw), z - d * math.sin(yaw)) for d in (-side, side))
         stand(event, terrace.ARCH, x, z, yaw, scale, ground(x, z) - foot + min(.32, .26 * scale[1]))
@@ -810,9 +833,11 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
 
     miniature(put, ground, models, api)
 
-    # The bean is at the wide opening, the lake arrival at the second.
-    for i, width in enumerate((3.75, 2.5, 1.95, 1.48, 1.12)):
-        arch(BRIDGE, i, *LAKE_ARCHES[i], [width, 1.84 - .24 * i, 1.4 - .13 * i], 1.2, 12.)
+    # Leave the bean in the open. The first arch frames the lake arrival.
+    for i,(x,z) in enumerate(LAKE_ARCHES):
+        scale = [1.275 - .065*i, 1.16 - .04*i, .585 - .035*i] if i < 3 else (
+            [.76, .71, .35] if i == 3 else [.62, .57, .29])
+        arch(BRIDGE, i, x, z, scale, 1.2, 12.)
 
     guards = {}
     for event, (x, z) in VISTAS.items():
@@ -843,7 +868,8 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
 
     for event, (pos, size, target) in PASSAGES.items():
         scene, (used, srts) = (dunes, dune_ids) if event in PROVINCE_ROUTES else (shore, sea_ids)
-        sensor = place(scene, 'Area', event + '/Approach', pos, [0.] * 3, size, used, srts, api)
+        center, extents = approach_bounds(event, pos, size)
+        sensor = place(scene, 'Area', event + '/Approach', center, [0.] * 3, extents, used, srts, api)
         scene['Actors'][-1].pop('Bakeable')
         request = place(scene, 'EventRequestActor', event + '/Crossing', pos, [0.] * 3, [1.] * 3, used, srts, api)
         scene['Actors'][-1].pop('Bakeable')

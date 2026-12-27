@@ -161,7 +161,7 @@ h1{font-size:clamp(2rem,7.8vw,3rem);max-width:65%}.requirement{font-size:.9rem;m
 <div class="wrap">
 <div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="20" cy="20" r="15"/><path d="M6 6l14 9L34 6l-9 14 9 14-14-9-14 9 9-14Z"/><path fill="#103f3d" d="M20 1l4 15 15 4-15 4-4 15-4-15-15-4 15-4Z"/><path fill="currentColor" d="M20 10l3 10-3 10-3-10Z"/></svg>Hyrule Survivors <span>Mod {{MOD_VERSION}}</span></div>
 <h1>Installation guide</h1>
-<p class="requirement">Requires <b>Ocarina of Time</b> <span style="white-space:nowrap">version <strong>1.1.1</strong></span></p>
+<p class="requirement">Requires <span style="white-space:nowrap">game version <strong>1.1.1</strong></span></p>
 </div>
 </header>
 <main class="wrap">
@@ -201,17 +201,17 @@ h1{font-size:clamp(2rem,7.8vw,3rem);max-width:65%}.requirement{font-size:.9rem;m
 <details class="section" id="folders">
 <summary><span class="number">1</span><span id="folderTitle">Prepare your folders</span></summary>
 <div class="body">
-<p><b>Close the game.</b> Use your own copy of Ocarina of Time <b>1.1.1</b>.</p>
+<p><b>Close the game.</b> Use your own copy of the game, version <b>1.1.1</b>.</p>
 <div id="export">
 <p>Allow about <b>25 GB</b> of free space for the game files.</p>
 <ol data-app="longshot">
-<li>Open <b>Longshot Launcher</b>. In <b>Settings</b>, click <b>Game</b> and select your copy of Ocarina of Time.</li>
+<li>Open <b>Longshot Launcher</b>. In <b>Settings</b>, click <b>Game</b> and select your copy of the game.</li>
 <li>Still in Settings, click <b>Mods</b>, then <b>Extract game RomFS</b>.</li>
 <li>Choose an empty folder. Longshot will create <b>romfs</b> inside it.</li>
 <li>Wait for <b>RomFS extracted</b>. Click the path to open the folder.</li>
 </ol>
 <div data-app="fritchii">
-<p>In Fritchii, right-click <b>Ocarina of Time</b>. Open the instructions for the option you see in the menu.</p>
+<p>In Fritchii, right-click <b>the game</b>. Open the instructions for the option you see in the menu.</p>
 <details class="help"><summary>I see “Dump NUP...”</summary>
 <ol><li>Click <b>Dump NUP...</b> and choose where to save the copy. Give it a new folder name.</li>
 <li>Wait for <b>Extraction Complete</b>. Open the new folder, then open <b>romfs</b>. Keep the original .nup file.</li></ol></details>
@@ -329,16 +329,16 @@ h1{font-size:clamp(2rem,7.8vw,3rem);max-width:65%}.requirement{font-size:.9rem;m
 <li>Find <b>Hyrule Survivors</b> under <b>Your mods</b>. Switch it on.</li>
 </ol>
 <ol data-app="fritchii">
-<li>In Fritchii, right-click Ocarina of Time. Click <b>Open Mod Data Location</b>. Leave that window open.</li>
+<li>In Fritchii, right-click the game. Click <b>Open Mod Data Location</b>. Leave that window open.</li>
 <li>If it contains an older Hyrule Survivors folder, move it to a backup location first.</li>
 <li>Go back to Mod Output. Copy the entire <b>HyruleSurvivors-mod</b> folder into the window you opened.</li>
 <li>Right-click the game again. Choose <b>Configure Game</b>, then <b>Add-Ons</b>. Check <b>HyruleSurvivors-mod</b> and click <b>OK</b>.</li>
 </ol>
 <div data-app="other">
-<p>In your emulator, open the <b>mods folder for Ocarina of Time</b>. Menu names vary. For emulators that support RomFS mods, copy the entire <b>HyruleSurvivors-mod</b> folder there. Enable it in the game's mod settings.</p>
+<p>In your emulator, open the game’s <b>mods folder</b>. Menu names vary. For emulators that support RomFS mods, copy the entire <b>HyruleSurvivors-mod</b> folder there. Enable it in the game's mod settings.</p>
 <p>Check that you can open <b>HyruleSurvivors-mod → romfs → Pack</b> from the mods folder. Keep your original game files separate.</p>
 </div>
-<p class="success"><b>Ready to play.</b> Start Ocarina of Time with the mod enabled.</p>
+<p class="success"><b>Ready to play.</b> Start the game with the mod enabled.</p>
 <details class="help"><summary>I can’t find the mod</summary>
 <p>Look at the line starting with <b>Created</b> in <span class="terminal"></span>. It gives the exact folder path. If you never saw it, check the error in step 4.</p>
 <p>Open <b>HyruleSurvivors-mod</b> once. You should see <b>romfs</b> immediately. If there’s a second HyruleSurvivors-mod folder inside, use that inner folder.</p>
@@ -378,14 +378,14 @@ const icons = {
 const questions = [
   {step:'Computer', title:'Which computer are you using?', text:'Choose the system you’ll use to build the mod.',
    options:{windows:'Windows',linux:'Linux',macos:'macOS'}},
-  {step:'Game files', title:'Do you have a romfs folder?', text:'You need the complete game files from Ocarina of Time version 1.1.1.',
+  {step:'Game files', title:'Do you have a romfs folder?', text:'You need all the files from game version 1.1.1.',
    options:{yes:'Yes, I have it',no:'No, help me make it'}},
-  {step:'Launcher', title:'How do you play Ocarina of Time?', text:'Choose the program you use to start the game.',
+  {step:'Launcher', title:'How do you play the game?', text:'Choose the program you use to start the game.',
    options:{longshot:'Longshot Launcher',fritchii:'Fritchii',other:'Other emulator'}}
 ];
 const platforms = {
   windows:{terminal:'Command Prompt',paste:'Ctrl+V',enter:'Enter',python:['py -3.13','py -3.12'],
-           game:'C:\\Games\\Ocarina\\romfs',folder:'C:\\Users\\Sam\\Desktop\\Mod Output'},
+           game:'C:\\Games\\Game\\romfs',folder:'C:\\Users\\Sam\\Desktop\\Mod Output'},
   linux:{terminal:'Terminal',paste:'Ctrl+Shift+V',enter:'Enter',python:['python3','python3.13','python3.12'],
          game:'/home/sam/Game/romfs',folder:'/home/sam/Desktop/Mod Output'},
   macos:{terminal:'Terminal',paste:'Command+V',enter:'Return',python:['python3.13','python3.12'],

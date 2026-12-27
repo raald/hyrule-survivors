@@ -1022,6 +1022,28 @@ def prepare_arrow_target(maps, tables, resource, raw, api, common):
     graph.root(graph.sequence(graph.native('Player.event.root', 'OneShotLifeSetOwnLife', SetType=1), monitor))
     receiver = graph.binary()
 
+    def edit(source, components, param, private):
+        # Fork the health and AI; the stock Light Arrow damage filter stays in place.
+        private(f'AI/{source}.root.ainb', lambda _: receiver, donor='AI/Obj_InsideGanonCastle_Core.root.ainb')
+        ai_info = param(f'AI/AIInfo/{source}.engine__actor__AIInfo.bgyml',
+                        lambda data: data.update(RootAIRef=f'Work/AI/Root/{TARGET}.root.ain'),
+                        donor=components['AIInfoRef'][1:])
+        components['AIInfoRef'] = '?' + ai_info
+
+        def receiver_life(data):
+            life_path = data['LifeParameters'].removeprefix('Work/').removesuffix('.gyml') + '.bgyml'
+            data['LifeParameters'] = api.fmt.work(param(life_path, lambda values: values.update(MaxLife=TARGET_LIFE)))
+
+        components['LifeRef'] = '?' + param(components['LifeRef'][1:], receiver_life)
+        receiver_body(source, components, param, api, TARGET_HALF_EXTENTS)
+
+    path, pack = clone_pack(TARGET_SOURCE, resource, tables, raw, api, edit, name=TARGET)
+    maps[path] = pack
+    hide_receiver(tables, api, TARGET)
+
+
+def receiver_body(source, components, param, api, extents):
+    """Invisible, silent arrow receiver with the solid body behind the hit box."""
     def box(shape, half, y):
         def vector(values):
             return dict(zip('XYZ', values, strict=True))
@@ -1042,44 +1064,31 @@ def prepare_arrow_target(maps, tables, resource, raw, api, common):
             'OffsetRotation': zero, 'OffsetTranslation': vector(center),
         }])
 
-    def edit(source, components, param, private):
-        # Fork the health and AI; the stock Light Arrow damage filter stays in place.
-        private(f'AI/{source}.root.ainb', lambda _: receiver, donor='AI/Obj_InsideGanonCastle_Core.root.ainb')
-        ai_info = param(f'AI/AIInfo/{source}.engine__actor__AIInfo.bgyml',
-                        lambda data: data.update(RootAIRef=f'Work/AI/Root/{TARGET}.root.ain'),
-                        donor=components['AIInfoRef'][1:])
-        components['AIInfoRef'] = '?' + ai_info
+    model = components['ModelInfoRef'][1:]
+    flat_model = param(model, lambda data: data.update(ModelProjectName='', FmdbName=''))
+    components.update(ModelInfoRef='?' + flat_model, ASRef='', ASInfoRef='', ELinkRef='', SLinkRef='')
 
-        def receiver_life(data):
-            life_path = data['LifeParameters'].removeprefix('Work/').removesuffix('.gyml') + '.bgyml'
-            data['LifeParameters'] = api.fmt.work(param(life_path, lambda values: values.update(MaxLife=TARGET_LIFE)))
+    def controller(data):
+        for entry in data['ShapeNamePathAry']:
+            shape_path = entry['FilePath'].removeprefix('Work/').removesuffix('.gyml') + '.bgyml'
+            width, height, depth = extents
+            if entry['Name'] == 'Tgt':
+                shape = param(shape_path, lambda data: box(data, (width, height, depth), 0.))
+            else:
+                shape = param(shape_path, lambda data: box(data, (width, .035, depth), -.08))
+            entry['FilePath'] = api.fmt.work(shape)
 
-        components['LifeRef'] = '?' + param(components['LifeRef'][1:], receiver_life)
-        model = components['ModelInfoRef'][1:]
-        flat_model = param(model, lambda data: data.update(ModelProjectName='', FmdbName=''))
-        components.update(ModelInfoRef='?' + flat_model, ASRef='', ASInfoRef='', ELinkRef='', SLinkRef='')
+    def physics(data):
+        ctrl = f'Phive/ControllerSetParam/{source}.phive__ControllerSetParam.bgyml'
+        updated = param(ctrl, controller)
+        key, = [key for key, value in data.items() if isinstance(value, str) and 'ControllerSetParam' in value]
+        data[key] = api.fmt.work(updated)
 
-        def controller(data):
-            for entry in data['ShapeNamePathAry']:
-                shape_path = entry['FilePath'].removeprefix('Work/').removesuffix('.gyml') + '.bgyml'
-                width, height, depth = TARGET_HALF_EXTENTS
-                if entry['Name'] == 'Tgt':
-                    shape = param(shape_path, lambda data: box(data, (width, height, depth), 0.))
-                else:
-                    shape = param(shape_path, lambda data: box(data, (width, .035, depth), -.08))
-                entry['FilePath'] = api.fmt.work(shape)
+    components['PhysicsRef'] = '?' + param(components['PhysicsRef'][1:], physics)
 
-        def physics(data):
-            ctrl = f'Phive/ControllerSetParam/{source}.phive__ControllerSetParam.bgyml'
-            updated = param(ctrl, controller)
-            key, = [key for key, value in data.items() if isinstance(value, str) and 'ControllerSetParam' in value]
-            data[key] = api.fmt.work(updated)
 
-        components['PhysicsRef'] = '?' + param(components['PhysicsRef'][1:], physics)
-
-    path, pack = clone_pack(TARGET_SOURCE, resource, tables, raw, api, edit, name=TARGET)
-    maps[path] = pack
-    target_row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == TARGET)
+def hide_receiver(tables, api, name):
+    target_row = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == name)
     target_row.update(ModelProjectName='', FmdbName='', AnimationResources=[])
     # The invisible receivers must not inherit Core_Loop or Core_Beat
     # through ActorInfo even though their component refs are already blank.

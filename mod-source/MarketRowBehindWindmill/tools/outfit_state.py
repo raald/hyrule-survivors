@@ -26,6 +26,12 @@ LENS_ACTIVE = 'PlayerStatus.IsActiveGlassTruth'
 TRY_ZELDA = 'MirageSea_TryAdultZelda'  # Keep the old transient registry slot.
 PLAY_ZELDA = 'MirageSea_PlayAdultZelda'
 DUEL_GEAR_HIDDEN = 'DuelZeldaGearHidden'
+# The Market pedestal requests these flows before the close-up animations.
+# The first draw has its own request. Do not expose weapons in other scenes.
+RETURN_SWORD = 'Market_Adult_Field_AdultToChild'
+DRAW_SWORD = ('Market_Child_DoorOfTime_Draw', 'Market_Child_Field_ChildToAdult')
+SWORD_EVENTS = (RETURN_SWORD, *DRAW_SWORD, 'Dm_TimeTemple_0030', 'Dm_TimeTemple_0070',
+                'Dm_TimeTemple_0075', 'Dm_TimeTemple_0080', 'Dm_TimeTemple_0085')
 # The player has six dynamic slots including melee, shield and ranged gear.
 # Hide the attachments, never the projectile or the saved inventory.
 DUEL_SLOTS = tuple(range(6))
@@ -147,8 +153,13 @@ def change_under_black(event, name, *, is_child, active, following):
     return write_flag(event, name + 'Begin', SWAPPING, True, change)
 
 
-def change_here(event, name, *, is_child, active, following=None):
+def change_here(event, name, *, is_child, active, following=None, centre_at_sea=False):
     reveal = event.action(name + 'Reveal', 'UISystemActor', 'EventEventFadeIn', OUTFIT_FADE.copy(), following)
+    if centre_at_sea:
+        import mirage_swim
+        from sea_shelter import centre_player
+        from kings_second_helping import flag
+        reveal = flag(event, name+'AtSea', mirage_swim.IN_SEA, centre_player(event, name+'OnDeck', reveal), reveal)
     start = change_under_black(event, name, is_child=is_child, active=active, following=reveal)
     blackout = event.action(name + 'Fade', 'UISystemActor', 'EventEventFadeOut', OUTFIT_FADE.copy(), start)
     # Choosing the character already in play preserves its current equipment.
@@ -478,7 +489,15 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     # outfit, and the player can change age without going through a mod warp.
     # Refit after the event even when its equipment changes happen at the same age.
     reset = graph.write(TRACKING, False)
-    in_event = graph.select_text(event, dict.fromkeys(temple_cutscenes, reset).items(), idle, output=0)
+    temple_events = dict.fromkeys((*temple_cutscenes, *SWORD_EVENTS), reset)
+    # Adult Zelda is a separate choice. Young Zelda and Sheik already
+    # share ACTIVE. Transfer the choice before the child clears PLAY_ZELDA,
+    # even if the native event has already stripped the dress.
+    inherit = graph.sequence(graph.write(ACTIVE, True), clear_zelda, reset)
+    returning = graph.select(graph.read(PLAY_ZELDA), inherit, reset, hold=True)
+    for name in (RETURN_SWORD, 'Dm_TimeTemple_0070', 'Dm_TimeTemple_0085'):
+        temple_events[name] = returning
+    in_event = graph.select_text(event, temple_events.items(), idle, output=0)
     stable = graph.select(event, in_event, age, hold=True)
     # A gear-menu resync can replace the temporary torso mid-round.
     # The handoff itself is directed by the event, never by the save flag.
@@ -559,6 +578,13 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
 
     restore = graph.select(hidden, gear(True), idle)
     visibility = when_loaded(restore, graph.select(duel_worn, gear(False), restore))
+    # Respond on the event's first frame, independent of the six-frame
+    # outfit poll. The stone owns the child's blade until the native draw.
+    # Release the live proxy without ever changing the saved selection.
+    ceremony = sheik_blade.pedestal(graph, remove)
+    at_stone = graph.select(companion, ceremony, visibility)
+    sword_scene = graph.select_text(event, dict.fromkeys(SWORD_EVENTS, at_stone).items(), visibility)
+    visibility = graph.select(event, sword_scene, visibility)
     for flag in load_flags:
         visibility = graph.select(graph.read(flag), idle, visibility)
     root['Plugs']['Child'].append({'Name': '', 'Node Index': visibility['Node Index']})

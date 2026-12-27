@@ -137,7 +137,8 @@ def configure_wake(chart):
     # Both replies end on the dry side of the tent entrance. Declining
     # leaves the same Sheik available for the ordinary, repeatable handoff.
     def leave(name, following):
-        move = finale.warp_player(event, name + 'StepOutside', [17., 106.28, -81.], 103., following)
+        from sea_shelter import centre_player
+        move = centre_player(event, name + 'StepOutside', following)
         return story.fade(event, name + 'Cover', 'Out', move)
 
     pond_round.choice(cards['Offer'], event, {0: leave('Accept', accept), 1: leave('Wait', step(event, SEA, back))},
@@ -150,7 +151,7 @@ def configure_wake(chart):
     place = outfit.write_flag(event, 'RescuedLinkReady', outfit.SWAPPING, False, place)
     place = outfit.adult_torso(event, 'WakeAsLink', outfit.OUTFITS, place)
     from kings_second_helping import DONE, STARTED as CASTLE_STARTED
-    fresh = dict.fromkeys((CASTLE_STARTED, DONE, *plan.SAVED, *RESCUE_CLEAR), False)
+    fresh = dict.fromkeys((CASTLE_STARTED, DONE, *plan.SAVED, plan.SENT, *RESCUE_CLEAR), False)
     fresh.update({RESCUING: True, outfit.SWAPPING: True})
     place = plan.shelter_replay.ensure_flags(event, 'FreshRescue', fresh, place)
     place = plan.shelter_replay.verify_arrival(event, SEA, place)
@@ -338,7 +339,7 @@ def stage_shelter(static, ids, tent, x, y, z, api):
         static['Actors'][-1]['Name'] = actor
         if actor == finale.ZELDA:
             static['Actors'][-1]['Presence'] = presence(RESCUING)
-    tent.update(story=parts, travel_bed=talk.event_name(q.KAKARIKO_BED))
+    tent.update(story=parts, bed_check=talk.event_name(q.TENT_BED))
 
 
 # Reuse Zelda's native light at successively smaller radii at the feast,

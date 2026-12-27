@@ -12,6 +12,15 @@ import waystone_travel as travel
 
 ACTORS = tuple('MansionGarden_' + sage[0].removeprefix('LightTemple_') for sage in SAGES)
 STOCK_ACTORS = tuple((model, speaker, idle) for _, model, speaker, _, idle in SAGES)
+MEDALLIONS = {
+    'MansionGarden_Impa': 'IsGet.Item_Medal_Shadow',
+    'MansionGarden_Nabooru': 'IsGet.Item_Medal_Spirit',
+    'MansionGarden_Ruto': 'IsGet.Item_Medal_Water',
+    'MansionGarden_Darunia': 'IsGet.Item_Medal_Fire',
+    'MansionGarden_Saria': 'IsGet.Item_Medal_Forest',
+    'MansionGarden_Rauru': 'IsGet.Item_Medal_Light',
+}
+PRESENT = {actor: actor + 'Present_Exp' for actor in ACTORS}
 OPACITY = .5
 READY = tuple(actor + 'Ready' for actor in ACTORS)
 PORTAL_OPEN = 'MansionGarden_TriforceRevealed'
@@ -37,6 +46,15 @@ LINES = {
            "Der Wald hat gerade erst wieder\nangefangen zu singen, Link. Hilf uns\nbitte, dass es so bleibt.",
            "Das Siegel wird schwächer, Link. Hilf\nuns, es von innen zu erneuern, bevor der\nFrieden, den du errungen hast, vergeht."),
 }
+
+
+def expressions():
+    """Only the first set of spirits requires the corresponding medallions."""
+    from carpenter_flags import name_hash
+    from light_temple import FINISHED_ONCE
+
+    return {PRESENT[actor]: [(0, name_hash(MEDALLIONS[actor])), (0, name_hash(FINISHED_ONCE)), (5,), (3,)]
+            for actor in ACTORS}
 
 
 def messages(language):
@@ -66,7 +84,12 @@ def configure_ready(chart, *, flag, speaker):
     view = event.action('FramePortalRock', 'EventCamera', 'EventMoveToTargetPosCamera', camera,
                         wait(event, 'ShowCoveredPortal', 24, vanish))
     save = event.action('SaveCamera', 'EventCamera', 'EventTriggerCameraSavePoint', {}, view)
+    # Older saves can have conversations recorded before the player earned
+    # a medallion. Verify ownership again before removing a covered stone.
     next_step = save
+    for actor, medal in reversed(MEDALLIONS.items()):
+        next_step = event.switch('Has'+actor.split('_')[-1]+'Medallion', 'GameDataActor',
+                                 'EventQueryIsGameDataBool', {0: next_step}, {'GameDataName': medal, 'Index': -1})
     for index, required in reversed(tuple(enumerate(READY, 1))):
         if required == flag:
             continue

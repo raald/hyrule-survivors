@@ -12,6 +12,7 @@ import sea_crossings
 import sea_wreck
 import sea_village
 import palm_island as island
+import dusk_island as dusk
 import sea_refuge
 import sea_shark
 import sea_shelter as shelter
@@ -53,9 +54,9 @@ RIDE_PAGES = {
     'Ride': 'Please enjoy a free ride!\nJust step on and look in the\ndirection you want to go.',
     'Return': 'No need to return it,\nit will grow back.',
 }
-CHECK_SIGNS = (RIDE_SIGN, *sea_crossings.SIGNS.values(), *sea_crossings.CARPETS, sky_course.SIGN,
+CHECK_SIGNS = (RIDE_SIGN, dusk.SIGN, *sea_crossings.SIGNS.values(), *sea_crossings.CARPETS, sky_course.SIGN,
                lake_cliff_bridge.SIGN)
-FLOWS = (ARRIVE, island.WELCOME, island.SUNSET, *CROSSINGS, *CHECK_SIGNS)
+FLOWS = (ARRIVE, *dusk.TRIPS, *dusk.REVEALS.values(), island.WELCOME, island.SUNSET, *CROSSINGS, *CHECK_SIGNS)
 WATER = 'Obj_LakeHrl_WaterPlane_A_05'
 WATER_HASH = 2888466904342939283
 SEA_ENEMIES = {'Enemy_ShellBlade': (858804030992817112, .12, 'Enemy_ShellBlade'),
@@ -252,7 +253,7 @@ def messages(language):
     lake = {'de': 'Hylia-See', 'es': 'Lago Hylia', 'it': 'Lago Hylia', 'fr': 'Lac Hylia'}
     signs = sea_crossings.SIGNS
     sea_name = DESTINATIONS.get(language, DESTINATIONS['en'])[1]
-    return {**sky_course.messages(language), **island.messages(language), **sea_refuge.messages(language),
+    return {**dusk.messages(language, yes, no), **sky_course.messages(language), **island.messages(language), **sea_refuge.messages(language),
             ARRIVE: menu, RIDE_SIGN: RIDE_PAGES,
             **sea_crossings.carpet_messages(language, yes, no),
             signs[sea_crossings.RING]: {'Destination': nowhere_title(language)},
@@ -282,6 +283,7 @@ def zora_conversation(chart, command):
 
 def compile_assets(romfs, destination):
     island.compile_assets(romfs, destination)
+    dusk.compile_assets(romfs, destination)
     sea_refuge.compile_assets(destination)
     bean_ride.compile_assets(destination)
     sea_guay.compile_assets(destination)
@@ -289,6 +291,8 @@ def compile_assets(romfs, destination):
     talk.compile_assets(crossing, destination, talk.message_file(crossing), ('Unused',),
                         configure=partial(valley_bean.departure, start=sea_crossings.FROM_LAKE))
     for sign in CHECK_SIGNS:
+        if sign == dusk.SIGN:  # compiled with the island
+            continue
         if sign in sea_crossings.CARPETS:
             cucco.compile_check(sign, sign, ('Travel',), partial(sea_crossings.carpet_trip, event=sign), destination)
         else:
@@ -722,13 +726,15 @@ def scenery(source, config):
     return dict(Actors=actors, FilePath=WORK)
 
 
-def register_location(settings, static, maps, resource, api, area=AREA):
+def register_location(settings, static, maps, resource, api, area=AREA, *, title=None, volume=None):
     from community_hall import LOCATION_AREAS, LOCATION_INFO, unmapped_location
 
     marker, = (a for a in static['Actors'] if a['Gyaml'] == 'LocationArea')
     marker.update(Dynamic={}, Translate=[12., 75., -22.], Scale=[300., 100., 300.])
     if area == NOWHERE:
         marker.update(Translate=[0., 100., 0.], Scale=[810., 200., 810.])
+    if volume:
+        marker.update(Translate=volume[0], Scale=volume[1])
     old_info, old_areas = maps[LOCATION_INFO], maps[LOCATION_AREAS]
     areas = api.byml.loads(old_areas)
     zone, = areas[STOCK]['Zone']
@@ -746,7 +752,7 @@ def register_location(settings, static, maps, resource, api, area=AREA):
     for path, old in ((LOCATION_INFO, old_info), (LOCATION_AREAS, old_areas)):
         resource.need(path, resource.get(path) + len(maps[path]) - len(old) + 8192)
     names = {AREA: DESTINATIONS['en'][1], NOWHERE: nowhere_title('en'), island.AREA: island.title('en')}
-    return dict(name=names[area],
+    return dict(name=title or names[area],
                 label=marker['Dynamic']['Location'], location=location)
 
 
@@ -1083,7 +1089,7 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
                 cruise_y=y + bean_ride.LIFT_M, water_deck_y=config['water_center'][1] + bean_ride.WATER_CLEARANCE,
                 speed_mps=2 * bean_ride.RUN_MPS)
     # Each board has its own Check event, independent of the Lake Hylia rental.
-    def board(name, position, facing):
+    def board(name, position, facing, *, scene=dynamic, ids=(used,srts)):
         import harbor_signs
         if name == sky_course.SIGN:
             return harbor_signs.place_board(name, harbor_signs.FLIGHT, position, facing, dynamic,
@@ -1096,7 +1102,7 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
         sx, sy, sz = position
         foot = min(model['ModelAabbMin']['Y'], shape['Min']['Y'])
         yaw = math.atan2(facing[0] - sx, facing[2] - sz)
-        sign = place(dynamic, name, name, [sx, sy - foot, sz], [0., yaw, 0.], [1.] * 3, used, srts, api)
+        sign = place(scene, name, name, [sx, sy - foot, sz], [0., yaw, 0.], [1.] * 3, *ids, api)
         return dict(info, **sign, ground_y=sy)
 
     ride['sign'] = board(RIDE_SIGN, config['bean_sign'], config['landing'])
@@ -1176,9 +1182,18 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
                                    maps, tables, resource, raw, scene_path, api)
     pier = island.shore(config['palm_island'], config['water_center'][1], static, dynamic, starts[AREA],
                         west, ground, maps, tables, resource, raw, scene_path, api)
+    # Match the outdoor child fountain by Jabu-Jabu on both islands.
+    # Preserve the sea's world settings and its own Zora's Domain audio.
+    fountain, = (r for r in registry if r['__RowId'] == island.SOUND_SCENE)
+    island_ref = dict(reference, SoundSceneryName=fountain['SoundSceneryName'],
+                      IsEnabledTimeSound=fountain['IsEnabledTimeSound'])
     lake['report']['palm_island'] = island.add(config['palm_island'], source[0], marker, west, ocean, starts,
-                                               registry, reference, maps, tables, resource, raw, scene_path, banc_path, api,
+                                               registry, island_ref, maps, tables, resource, raw, scene_path, banc_path, api,
                                                shed_walk=shed_walk, bridge=lake['report']['cliff_bridge'])
+    import dusk_site
+    lake['report']['dusk_island'] = dusk_site.add(config['palm_island'], static, dynamic, ground, source[0], marker,
+                                             west, ocean, starts, registry, island_ref, maps, tables,
+                                             resource, raw, scene_path, banc_path, api, board=board, shed_walk=shed_walk)
     crossings['lake_starts'] = lake_starts
     for path, data in ((START_POSITIONS, starts), (hall.BANC_INFO, registry), *tables.items()):
         if isinstance(data, list):
