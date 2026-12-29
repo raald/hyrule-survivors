@@ -165,6 +165,24 @@ def module(key):
     return f'Logic/{key if key in TRIPS else "DuskIsland_" + key}.logic.module.ainb'
 
 
+def paired_gate():
+    """Give the second leaf the same create and delete signals as the first."""
+    from ainb import AINB
+    import character_talk
+    from fortress_visit import add_node
+
+    template = character_talk.ASSETS / Path(module(GATE)).name
+    graph = AINB.from_binary(template.read_bytes()).as_dict()
+    seal, = (n for n in graph['Nodes'] if n['Name'] == 'ActorLogicSimpleActor'
+             and n['Properties']['String'][0]['Default Value'] == 'Seal')
+    second = add_node(graph, seal)
+    second['Properties']['String'][0]['Default Value'] = 'SealRight'
+    data = AINB.from_dict(dict(graph, Blackboard=graph['Blackboard'] or {'F32': []})).to_binary()
+    if AINB.from_binary(data).to_binary() != data:
+        raise ValueError('Dusk gate failed to round-trip')
+    return data
+
+
 def sunset(event, following):
     return event.action('SetSunset', 'EventWorldManagerController', 'EventTrigger_SetTime',
                         {'TimeHour': 19, 'TimeMin': 0}, following)

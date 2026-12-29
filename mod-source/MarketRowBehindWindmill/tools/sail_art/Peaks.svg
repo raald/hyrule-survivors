@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 360 360">
+  <title>Duality Peaks — the three hearths</title>
+  <defs>
+    <!-- Small variations in the pigment edge survive the linen bake. -->
+    <filter id="daub" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".095" numOctaves="3" seed="38" result="tooth"/>
+      <feDisplacementMap in="SourceGraphic" in2="tooth" scale="6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <!-- The Codex stamp has twelve rays with four longer cardinal points. -->
+    <path id="ray" d="M-12 0 L0 -60 10 0Z"/>
+    <g id="quarter">
+      <path d="M-14 0L0 -92 14 0Z"/>
+      <use xlink:href="#ray" transform="rotate(30)"/>
+      <use xlink:href="#ray" transform="rotate(60)"/>
+    </g>
+    <!-- Round stone hut, offset flue and recessed porch from the village. -->
+    <g id="home">
+      <path fill="#422e27" d="M-41 0L-39 -25Q-33 -48 -8 -51L9 -52L12 -67L31 -65L27 -43Q39 -36 41 -20L43 0Z"/>
+      <path fill="#c98149" d="M-35 -6L-34 -25L-20 -34L23 -34L34 -24L36 -7Z"/>
+      <path fill="#422e27" d="M-36 -18L-21 -20L-22 -26L-18 -26L-17 -20L38 -18L39 -14L27 -14L25 -5L21 -6L22 -14L-25 -14L-26 -5L-30 -5L-30 -14L-36 -14Z"/>
+      <path fill="currentColor" d="M-40 -25L-31 -39L-19 -46L-4 -49L12 -47L26 -41L38 -26L23 -29L6 -28L-7 -31L-26 -26Z"/>
+      <path fill="#422e27" d="M-20 1L-19 -19Q-15 -32 0 -33Q15 -32 19 -19L20 1Z"/>
+      <path fill="#ffdc86" d="M-10 0L-10 -14Q-9 -24 0 -24Q10 -23 10 -13L10 0Z"/>
+    </g>
+    <path id="chisel" d="M0 0l11 -7 10 7 -10 8Z"/>
+  </defs>
+  <rect width="360" height="360" fill="#573427"/>
+  <g filter="url(#daub)">
+    <path fill="#e7b87d" d="M12 17L278 97L343 347L13 346Z"/>
+    <path fill="#f1d29a" d="M14 37L126 58L274 101L314 259L278 244L140 263L12 234Z"/>
+    <g transform="translate(150 145)">
+      <path fill="#af5f35" d="M-79 -1L-76 -24L-62 -49L-43 -66L-22 -74L0 -77L26 -73L49 -61L67 -41L76 -17L77 17L62 50L14 76L-34 70L-64 44Z"/>
+      <circle r="71" fill="none" stroke="#ffe199" stroke-width="5"/>
+      <g fill="#fff1ba" transform="scale(.51)">
+        <use xlink:href="#quarter"/><use xlink:href="#quarter" transform="rotate(90)"/>
+        <use xlink:href="#quarter" transform="rotate(180)"/><use xlink:href="#quarter" transform="rotate(270)"/>
+      </g>
+    </g>
+    <!-- Two cliff faces, the open pass between them left in the cloth. -->
+    <path fill="#34363d" d="M10 214L39 196L48 172L59 169L89 131L101 113L129 96L136 105L118 129L121 149L113 170L126 183L115 215L123 232L115 269L13 282Z"/>
+    <path fill="#4a7582" d="M14 222L55 187L65 166L87 152L92 138L126 112L107 158L96 189L70 216L58 250L15 263Z"/>
+    <path fill="#abcac0" d="M13 228L48 203L80 168L69 191L83 183L60 210L42 217L13 243Z"/>
+    <path fill="#fff4d6" d="M22 208L41 190L49 173L60 171L86 138L100 116L129 99L123 112L111 132L104 148L98 140L78 165L79 154L51 188L53 179Z"/>
+    <path fill="#86b2b4" d="M75 240L104 201L108 182L118 158L115 179L120 184L104 217Z"/>
+    <path fill="#422e2b" d="M173 92L203 105L214 121L232 130L252 165L263 170L278 198L307 208L327 285L126 277L133 240L161 221L166 192L177 169L171 158L184 130L181 114Z"/>
+    <path fill="#ae4f30" d="M179 98L202 108L212 124L229 133L250 174L261 178L278 207L308 216L319 255L291 242L276 246L242 227L233 208L224 204L198 159L212 202L212 224L192 247L145 254L179 221L183 190L197 174L180 155L186 125Z"/>
+    <path fill="#e18338" d="M181 100L194 109L196 125L207 140L218 174L202 158L192 134ZM210 127L227 138L245 175L260 185L278 216L261 206L242 184L233 166L228 171Z"/>
+    <path fill="#ffca64" d="M185 129L192 155L190 167L199 181L189 196L185 218L160 237L175 212L179 191L188 182L177 160Z"/>
+    <path fill="#763524" d="M240 232L231 215L246 221L260 238L276 244L272 251Z"/>
+    <!-- Three warm doorways on one ledge. -->
+    <path fill="#7e472e" d="M10 267L56 253L74 259L109 250L138 254L177 238L239 249L281 241L321 260L344 345L11 350Z"/>
+    <path fill="#422e27" d="M12 303L48 299L92 304L136 291L169 298L218 292L265 305L334 288L347 352L10 352Z"/>
+    <use xlink:href="#home" color="#f4e3bf" transform="translate(64 303) scale(.93)"/>
+    <use xlink:href="#home" color="#efc68b" transform="translate(157 294) scale(-1.14 1.14)"/>
+    <use xlink:href="#home" color="#cd8450" transform="translate(257 302) scale(.98)"/>
+    <path fill="#bf7544" d="M18 322L114 318L162 321L235 317L333 320L337 328L224 324L142 329L70 325L19 329Z"/>
+    <g fill="#ffda88">
+      <use xlink:href="#chisel" x="125" y="323"/>
+      <use xlink:href="#chisel" x="155" y="323"/>
+      <use xlink:href="#chisel" x="185" y="323"/>
+    </g>
+  </g>
+  <path fill="none" stroke="#e9b360" stroke-width="4" stroke-dasharray="6 7" d="M6 9L283 92L352 353L7 353Z"/>
+</svg>

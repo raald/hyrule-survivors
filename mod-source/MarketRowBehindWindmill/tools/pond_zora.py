@@ -110,14 +110,14 @@ def compile_presence(romfs, config, destination):
         (destination / Path(path).name).write_bytes(binary)
 
 
-def add_presence(scene, path, actors, used, maps, resource, api):
+def add_presence(scene, path, actors, used, maps, resource, api, *, binary=None):
     references = [{'Id': name, 'Path': name, 'Reference': api.byml.U64(placement['hash'])}
                   for name, placement in actors]
     group = {'Hash': api.windmill_elevator.fresh_id(path, used), 'Logic': logic.work_path(path),
              'References': references}
     scene.setdefault('AiGroups', []).append(group)
     scene['AiGroups'].sort(key=lambda group: group['Hash'])
-    maps[path] = (talk.ASSETS / Path(path).name).read_bytes()
+    maps[path] = binary if binary is not None else (talk.ASSETS / Path(path).name).read_bytes()
     resource.need(path, len(maps[path]) + 8192)
 
 

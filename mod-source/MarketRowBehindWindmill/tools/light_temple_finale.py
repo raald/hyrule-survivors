@@ -1404,6 +1404,9 @@ def add_scene(layout, static, dynamic, *, settings, registry, starts, start_temp
     dynamic['AiGroups'].append({'Hash': api.windmill_elevator.fresh_id(f'{AREA}/Flow', used),
                                'Logic': work_path(MODULE), 'References': references})
     settings = copy.deepcopy(settings)
+    # This separate arena does not share the province's field map.
+    settings.update(AreaIndex=0)
+    settings.pop('WorldMapLocationType', None)
     settings.update(Banc={'Main': work}, WorldMgrName=api.fmt.work(DUEL_WORLD), IsEnableBakeTextureLOD=False,
                     LocationalLightScenePlacement=api.fmt.work(seal_lighting(maps, resource, api)))
     # The valley and colossus share desert night sounds. Give the

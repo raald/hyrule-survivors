@@ -532,9 +532,11 @@ def add(package, stock, model=None):
         pack[state.SCHEDULER] = schedulers[key]
         resources.need(state.SCHEDULER, len(pack[state.SCHEDULER]) + 8192)
         if 'palm_island' in report['sites'].get('lake', {}):
-            walk = island_boat.PLAYER_WALK
-            pack[walk] = island_boat.steady_rider(player_pack, common)
-            resources.need(walk, len(pack[walk]) + 8192)
+            import goron_bowl_motion
+            for action, patch in ((island_boat.PLAYER_WALK, island_boat.steady_rider),
+                                  (island_boat.PLAYER_WAIT, goron_bowl_motion.coasting_rider)):
+                pack[action] = patch(player_pack, common)
+                resources.need(action, len(pack[action]) + 8192)
         if swim is not None:
             if pack[mirage_swim.STOCK] != adult.read(mirage_swim.STOCK):
                 raise ValueError(f'Unexpected Swim override in {path}')

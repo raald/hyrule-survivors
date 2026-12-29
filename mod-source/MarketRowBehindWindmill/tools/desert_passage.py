@@ -1,6 +1,7 @@
 """A separate, two-sided cracked pass between the Colossus and the Province."""
 import math
 
+import desert_spur
 import stone_passage as stone
 
 FIELDS = ('DesertColossus_Child', 'DesertColossus_Adult')
@@ -11,9 +12,11 @@ DUNES_START = 'FromDesertColossus'
 TEMPLE_START = 'FromDesertProvince'
 # Bring the reveal 15 cm forward of the seam on the eastern jamb.
 TEMPLE = stone.Portal(-136.7, 94.93, 63.40, math.pi)
-# Looking from the ruins toward the western boundary, Mirage Desert is
-# on the right at (-357,-357). Follow the wall south to a level saddle.
-DUNES = stone.Portal(-369., 101.94, 149., math.pi/2)
+# Two passes along the north rim. The western saddle faces south.
+# The arch sits 20 cm below the sand. Keep the cliff and return
+# landing measured from the sand surface, independent of the arch.
+SILL_BURIAL = .20
+DUNES = stone.Portal(-156., 106.47 - SILL_BURIAL, -369., 0.)
 ROCK = 'DesertProvince_PassRock'
 
 # Local x, z, height, XYZ scale and extra yaw.
@@ -30,13 +33,14 @@ RIDGE = (
     (17., -6., 4., (.76,2.46,1.08), .08),
     (-37., -12., 9., (1.25,2.25,1.45), -.19),
     (39., -13., 7., (1.42,3.10,1.24), .18),
-    (-29., 6., 6., (.81,1.12,.52), -.17),
-    (27., 5., 3., (.74,1.05,.60), .21),
+    # Seat the forward pair 1.3 m deeper on the falling sand.
+    (-29., 6., 4.7, (.81,1.12,.52), -.17),
+    (27., 5., 1.7, (.74,1.05,.60), .21),
     (-5.85, -.6, .94, (.19,.61,.27), -.11),
     (5.95, .15, .95, (.17,.8,.29), .10),
     (0., -5.6, 2.5, (.37,.86,.37), .02),
-    # Carry the ridge west from the back of the door to the two horizon
-    # mesas at (-521,144) and (-540,-25). Sink the broadest pieces into
+    # Carry the ridge north from the back of the door to the horizon
+    # mesas beyond the saddle. Sink the broadest pieces into
     # those mountains so the saddle still joins up from either flank.
     (-8., -38., 8., (2.31,2.95,2.00), -.08),
     (29., -46., 11., (2.75,3.55,2.32), .14),
@@ -123,17 +127,24 @@ def rampart_supports(area, static, ids, api):
     # Wall-local X/Z and crown height, then rock scale and relative yaw.
     # The source wall's outer masonry descends in steps. Keep the low
     # course visible, with the highest stones tucked against the wall.
-    # Leave the carpet landing at west (0.4,21.8) clear.
+    # Broaden the skirts along each wall so the grey ends stay buried.
     beds = (
         (terrace.RIGHT, terrace.WEST, (
-            (7.5,35.,96.,(.74,1.22,1.34),.09),
-            (3.,34.8,92.4,(.81,1.01,1.33),-.12),
-            (-1.6,34.2,89.3,(.76,.86,1.04),.26),
-            (5.7,29.3,93.1,(.54,.9,.72),-.2))),
+            (7.5,35.,97.8,(.98,1.28,1.66),.09),
+            (3.,34.8,94.7,(1.02,1.21,1.94),-.12),
+            (-1.6,34.2,91.4,(.93,.98,1.78),.26),
+            (5.7,29.3,95.3,(.79,1.07,1.09),-.2),
+            (3.4,39.6,91.7,(.78,1.12,1.14),.31),
+            (7.7,33.2,104.2,(.66,1.04,1.12),-.31),
+            (9.,32.6,111.2,(.54,.87,.94),.14))),
         (terrace.RAMPART, terrace.EAST, (
-            (8.3,-17.1,95.3,(.59,1.17,1.04),-.07),
-            (4.4,-15.8,94.2,(.66,.97,1.12),.22),
-            (2.1,-13.1,92.5,(.63,.78,.88),-.16))),
+            (8.3,-17.1,97.7,(.82,1.22,1.47),-.07),
+            (4.4,-15.8,96.8,(.94,1.19,1.76),.22),
+            (2.1,-13.1,95.4,(.92,.94,1.61),-.16),
+            (.2,-10.7,95.8,(.74,.81,1.16),.15),
+            (3.2,-18.5,99.3,(.81,1.14,1.21),.34),
+            (5.1,-13.8,104.3,(.81,1.06,1.21),.24),
+            (7.1,-13.2,111.6,(.62,.92,.95),-.15))),
     )
     supports = []
     for actor, yaw, shelves in beds:
@@ -141,6 +152,8 @@ def rampart_supports(area, static, ids, api):
         sx,_,sz = wall['Scale']
         for x,z,top,scale,turn in shelves:
             pos = api.local_offset(wall['Translate'],wall['Rotate'],[sx*x,0.,sz*z])
+            pos[0] += .5 if yaw == terrace.EAST else -.5
+            pos[2] += .5
             pos[1] = top - 6.49*scale[1]  # highest point of the Colossus red rock
             rock = place(static,ROCK,f'{area}/RampartBed/{len(supports)}',pos,[0.,yaw+turn,0.],
                          list(scale),*ids,api)
@@ -148,21 +161,112 @@ def rampart_supports(area, static, ids, api):
     return supports
 
 
-def lantern(area, dynamic, ids, maps, resource, raw, api):
-    from island_hut import LAMP
-    from sea_shelter import FILL
-    from lake_details import place, place_points, point_template
-    # Same Gerudo lantern as the islet hut, on the right of the approach.
-    tag = area+'/ColossusPass/Lantern'
-    pos = DUNES.local(5., .25, 5.)
-    lamp = place(dynamic, LAMP, tag, pos, [0.,DUNES.yaw,0.], [2.4]*3, *ids, api)
+def lighthouse(area, static, ids, api):
+    """Keep the original island intact. Reuse just its solid outer masonry."""
+    from lake_details import place
+    import dusk_masonry
+
+    # The summit is at (-170, 133, 15). Bury two storeys and lean the
+    # broken rim into the view from the plateau. All pieces share a pivot.
+    ruin = []
+    for label in dusk_masonry.SHELL:
+        name = 'DuskIsland_' + label
+        item = place(static, name, area + '/Ruin/' + label, [-168., 104., 15.],
+                     [.06, -.46, -.15], [1.4]*3, *ids, api)
+        ruin.append(dict(item, actor=name))
+    return ruin
+
+
+TOWER_CHEST = 'DesertProvince/Ruin/MoundChest'
+
+
+def tower_chest_id():
+    from windmill_elevator import fresh_id
+    return int(fresh_id(TOWER_CHEST, set()))
+
+
+def tower_floor(static, ids, wall, tables, raw, api):
+    """Cap the deep sand trough without extending a square through the round wall."""
+    from lake_details import place
+    from mountain_trails import CHEST, KEEP
+    from pond_playarea import FLOOR, FLOOR_SOURCE
+    from sea_crossings import sand_height
+
+    import dusk_masonry
+
+    # Place the floor just above the lower northeast slit, leaving the
+    # walk-in south window and the entire central sand hill unobstructed.
+    x, y, z = wall['position']
+    matrix = api.euler_matrix(wall['rotation'])
+    dx, dy, dz = (row[1] for row in matrix)
+    scale = wall['scale'][0]
+    level = 122.55
+    cx, cz = x + dx*(level-y)/dy, z + dz*(level-y)/dy
+    model, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == FLOOR)
+    size = [model['ModelAabbMax'][k]-model['ModelAabbMin'][k] for k in 'XYZ']
+
+    def slab(label, center, rotation, dimensions):
+        # The Shadow Temple slab's origin is its upper (+X,-Z) corner.
+        w, h, d = dimensions
+        pos = api.local_offset(center, rotation, [w/2, h/2, -d/2])
+        return place(static, FLOOR, 'DesertProvince/Ruin/'+label, pos, rotation,
+                     [v/n for v, n in zip(dimensions, size, strict=True)], *ids, api)
+
+    # Six crossing strips cover the 13.92 m inner radius. Their ends
+    # tuck inside the masonry. Stagger the tops slightly to avoid flicker.
+    tiles = [slab(f'Floor{i}', [cx, level-.2-.012*i, cz], [0., math.pi*i/6, 0.],
+                  [27.96, .4, 7.6]) for i in range(6)]
+
+    # Seal the marked slit and the one below it, where a child could
+    # otherwise enter under the new floor. Follow the leaning shell.
+    seals = []
+    for ring, step in ((2, 14), (1, 11)):
+        angle = math.tau*(step+.5)/dusk_masonry.STEPS
+        offset = dusk_masonry.polar(step+.5, 10.37, ring*5.+2.6)
+        center = api.local_offset(wall['position'], wall['rotation'], [v*scale for v in offset])
+        rotation = api.matrix_euler(api.matmul(matrix, api.euler_matrix([math.pi/2, angle, 0.])))
+        panel = slab(f'Plug{ring}', center, rotation, [1.24, .65, 3.2])
+        seals.append(dict(panel, ring=ring, step=step))
+
+    # Face the walkable southern shoulder. The chest rests on sand.
+    x, z = -165.5, 18.
+    pos = [x, sand_height(raw)(x, z)+.015, z]
+    chest = place(static, CHEST, TOWER_CHEST, pos, [0.]*3, [1.]*3, *ids, api)
+    reward = 'TBox_Rupee_Purple'
+    static['Actors'][-1]['Dynamic'] = dict(Drop__DropActor=reward)
+    keep = place(static, KEEP, TOWER_CHEST+'/KeepAway', pos, [0.]*3, [1.]*3, *ids, api)
+    return dict(level_y=level, center_xz=[cx, cz], source=FLOOR_SOURCE, tiles=tiles, seals=seals,
+                chest=dict(chest, actor=CHEST, reward=reward, keepaway=keep))
+
+
+def north_trails(area, dynamic, ids, raw, scene_path, api):
+    from sea_crossings import sand_height
+    import nowhere_terrace as terrace
+
+    # Follow the shallow western shoulder of each high dune.
+    ground = sand_height(raw)
+    guides = dict(Colossus=((-96., -168.), (-138., -234.), (-138., -300.)),
+                  Fortress=((210., -144.), (246., -216.), (300., -288.)))
+    report = terrace.torch_source(raw, scene_path, api)
+    size = 1.4
+    for route, sites in guides.items():
+        report[route] = [terrace.sea_torch(dynamic, f'{area}/Guide/{route}/{i}',
+                                           [x, ground(x, z) - (.07 + terrace.TORCH_SINK)*size, z],
+                                           size, ids, api) for i, (x, z) in enumerate(sites)]
+    return report
+
+
+def pass_light(area, maps, resource, raw, api):
+    from sea_crossings import FORTRESS_LIGHT
+    from lake_details import place_points, point_template
+
     path = api.LIGHT_SCENE.format(area)
     lights = api.byml.loads(maps[path])
-    point = dict(name=tag, position=DUNES.local(5.,1.16,5.))
-    place_points(lights, [dict(setting=FILL, lights=[point])], point_template(raw, api), raw, api)
+    point = dict(name=area+'/ColossusPass/Glow', position=DUNES.local(0., 8., 7.))
+    place_points(lights, [dict(setting=FORTRESS_LIGHT, lights=[point])], point_template(raw, api), raw, api)
     maps[path] = api.byml.dumps(lights)
     resource.need(path, len(maps[path])+65536)
-    return dict(lamp, actor=LAMP, light=point)
+    return dict(point, setting=FORTRESS_LIGHT)
 
 
 def add(starts, maps, tables, resource, raw, scene_path, api):
@@ -182,7 +286,7 @@ def add(starts, maps, tables, resource, raw, scene_path, api):
     for area in (*FIELDS, sea.NOWHERE):
         province = area == sea.NOWHERE
         if province:
-            mouth, event, start, height = DUNES, TO_TEMPLE, DUNES_START, .48
+            mouth, event, start, height = DUNES, TO_TEMPLE, DUNES_START, .48 + SILL_BURIAL
         else:
             mouth, event, start, height = TEMPLE, TO_DUNES, TEMPLE_START, 1.2
         fixed, moving = (scene_path(area, layer) for layer in ('Static', 'Dynamic'))
@@ -200,9 +304,13 @@ def add(starts, maps, tables, resource, raw, scene_path, api):
                          mouth.size(),*ids,api)
             door['reveal'] = dict(seat,**collar)
             door['rampart_supports'] = rampart_supports(area, static, ids, api)
-            door['lantern'] = lantern(area, dynamic, ids, maps, resource, raw, api)
+            door['light'] = pass_light(area, maps, resource, raw, api)
+            door['climb'] = desert_spur.build(area, static, ids, maps, tables, resource, raw, api, scene_path)
+            door['guides'] = north_trails(area, dynamic, ids, raw, scene_path, api)
+            door['ruin'] = lighthouse(area, static, ids, api)
+            door['tower_floor'] = tower_floor(static, ids, door['ruin'][0], tables, raw, api)
         for i, (x, z, rise, scale, angle) in enumerate(RIDGE if province else SHOULDERS):
-            pos = mouth.local(x, rise, z)
+            pos = mouth.local(x, rise + (SILL_BURIAL if province else 0.), z)
             rock = place(static, ROCK, f'{area}/ColossusPass/Rock{i}', pos, [0., mouth.yaw+angle, 0.],
                          list(scale), *ids, api)
             door['backing'].append(rock)

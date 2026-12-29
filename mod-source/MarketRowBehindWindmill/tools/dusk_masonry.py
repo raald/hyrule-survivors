@@ -4,15 +4,18 @@ import random
 
 import snow_models as art
 import snow_relief as relief
+import weathered_stone
 
 LIME = 'DuskIsland_Old_Lighthouse_Masonry_Alb'
-SEAL = 'DuskIsland_Shutter'
 BASE = .72
 DECK = 28.
 STEPS = 32
 BELTS = (4.8, 14.82, 24.82)
 REAR_BLOCK = 16
 BELT_THICKNESS = .42
+# Exterior actors share the tower pivot and can stand alone on other maps.
+SHELL = ('Base', *(f'{part}{i}' for i in range(1, 6) for part in ('Wall', 'Windows')),
+         *(f'Stringcourse{i}' for i in range(len(BELTS))), 'BrokenCrown', 'Pier0', 'Pier1')
 
 
 def byte(v):
@@ -20,43 +23,7 @@ def byte(v):
 
 
 def limestone():
-    """Coursed stone with chipped mortar, damp patches, and lichen."""
-    rng = random.Random(1422)
-    field = art.noise_field(rng)
-    tones = [[rng.uniform(-20.,16.) for _ in range(6)] for _ in range(12)]
-    # Hairline cracks cross courses. Deeper missing corners expose dark
-    # mortar, and vertical runoff streaks form under the chipped edges.
-    cuts = [(rng.randrange(512),rng.randrange(430),rng.randrange(44,118)) for _ in range(24)]
-    cracks = [set() for _ in range(512)]
-    for x,y,n in cuts:
-        drift = rng.uniform(-.72,.72)
-        for k in range(n):
-            x += drift+rng.choice((-1,0,0,1))
-            cracks[(y+k)%512].add(round(x)%512)
-    def sample(i,j):
-        vein = field(i*.056,j*.056)
-        pock = field(i*.24,j*.24)
-        broad = field(i*.012,j*.017)
-        stain = field(i*.087,j*.009)
-        y = j + 2.8*vein+1.1*pock
-        row = math.floor(y*12/512)
-        x = i+row*43+4.1*vein+1.7*pock
-        a,b = x%(512/6),y%(512/12)
-        edge = min(a,512/6-a,b,512/12-b)
-        shade = 139 + tones[row%12][math.floor(x*6/512)%6]+19*broad+16*vein+12*pock+rng.gauss(0,7)
-        chip = edge - max(0.,2.8*pock+2.2*vein+.8*stain)
-        if chip<1.6:
-            shade *= .41
-        elif chip<4.2:
-            shade += 24 if min(a,b)<4.2 else -28
-        if i in cracks[j] or pock<-.81:
-            shade *= .46
-        elif (i+1)%512 in cracks[j]:
-            shade += 20
-        moss = max(0.,broad+.39*vein+.23*pock+.42*stain-.18)*60
-        shade -= max(0.,stain)*24
-        return byte(shade-moss),byte(shade*.95-.4*moss),byte(shade*.83-.76*moss)
-    return [[sample(i,j) for i in range(512)] for j in range(512)]
+    return weathered_stone.masonry(1422)
 
 
 def quantize(point):
@@ -167,19 +134,59 @@ def polar(i,r,y):
     return quantize((r*math.sin(angle),y,r*math.cos(angle)))
 
 
-def course(mesh, bodies, i, start, end, inner, outer, *, step=1., rise=0., brick=1.):
+def curved_face(mesh, a, b, c, d, panel, sign):
+    # Smooth only the curved faces. Radial cuts at the doorway,
+    # windows and broken parapet retain their hard shadow lines.
+    art.face(mesh, a, b, c, d, panel, mirror=sign<0)
+    for k in range(len(mesh.vertices)-4, len(mesh.vertices)):
+        p, _, _, flip, tex = mesh.vertices[k]
+        x, z = sign*p[0], sign*p[2]
+        length = math.hypot(x,z)
+        normal = (x/length, 0., z/length)
+        tangent = (normal[2], 0., -normal[0])
+        mesh.vertices[k] = (p, normal, tangent, flip, tex)
+
+
+def course(mesh, bodies, i, start, end, inner, outer, *, step=1., rise=0.):
     # Positive rotation walks from south toward east. Each annular block
     # has a closed underside and a real inner face for the climb.
     ring = [(i,inner),(i,outer),(i+step,outer),(i+step,inner)]
     def layer(y):
         return [polar(t,r,y+(rise if n>1 else 0.)) for n,(t,r) in enumerate(ring)]
     lower,upper = layer(start),layer(end)
-    u = (int(i*47)+int(start*53))%228
-    panel = (u+6,8,252,min(496,round(124*brick*(end-start))))
-    for n in range(4):
-        art.face(mesh,lower[n-1],lower[n],upper[n],upper[n-1],panel)
-    art.face(mesh,*upper,(u+6,24,237,381))
-    art.face(mesh,*lower[::-1],(u+6,24,237,381))
+    # Unroll the cylinder onto a periodic tile. Each pair of wedges
+    # spans one tile, including the narrow jambs on either side of a slit.
+    # A window and its neighbours use the very same height datum.
+    span = 256. if outer > 9. else 128.
+    width = min(512., step*span)
+    # Put the texture seam between the piers, which straddle even wedges.
+    u = min(512.-width, ((i+1)*span)%512)
+    height = min(512., (end-start)*512/5)
+    v = min(512.-height, (-end%5)*512/5)
+    thickness = min(512., (outer-inner)*102.)
+    panel = (min(u, 512.-thickness), v, thickness, height)
+    for n in (1, 3):
+        art.face(mesh, lower[n-1], lower[n], upper[n], upper[n-1], panel)
+    curved_face(mesh, lower[3], lower[0], upper[0], upper[3], (u,v,width,height), -1)
+
+    # A projecting pier can cross the five-metre texture boundary
+    # halfway up its face. Split the UVs there, keeping one solid body.
+    a,b = lower[1:3]
+    seam = 5*(math.floor(start/5)+1)
+    if not rise and start < seam < end and end-start <= 5.:
+        c,d = ((b[0],seam,b[2]), (a[0],seam,a[2]))
+        curved_face(mesh, a,b,c,d, (u,0.,width,(seam-start)*512/5), 1)
+        a,b = d,c
+        height = (end-seam)*512/5
+        v = 512.-height
+    curved_face(mesh, a,b,upper[2],upper[1], (u,v,width,height), 1)
+
+    # Carry the pattern around the spiral, with the same radial distance
+    # on the broken treads as on their neighbours.
+    edge = 9.94 if 4.65 <= inner < 8. and outer <= 9.94 else outer
+    uv = [(u+(width if n>1 else 0.), (edge-r)*94.) for n, (_,r) in enumerate(ring)]
+    mesh.quad(*upper, None, uv=uv)
+    mesh.quad(*lower[::-1], None, uv=uv[::-1])
     if bodies is not None:
         volume = .5*(outer**2-inner**2)*math.sin(step*math.tau/STEPS)*(end-start)
         bodies.append((lower+upper,volume))
@@ -228,7 +235,7 @@ def tower(install,api):
     # windmill cap, timber pieces, external stairs or balcony.
     def foot(m,b):
         for i in range(1,31):
-            course(m,b,i,-.28,5.,9.85,11.02,brick=.72)
+            course(m,b,i,-.28,5.,9.85,11.02)
         course(m,b,-1,4.35,5.,9.85,11.02,step=2.)
     masonry('Base',foot)
     for ring in range(1,6):
@@ -239,7 +246,7 @@ def tower(install,api):
                     continue
                 # Broken outer faces and uneven projections catch sunlight.
                 wear = .065*((13*i+7*ring)%5)
-                course(m,b,i,y,y+5.,9.85,11.02-.055*ring-wear,brick=.79)
+                course(m,b,i,y,y+5.,9.85,11.02-.055*ring-wear)
         def slits(m,b):
             y = ring*5.
             for i in range(ring*3%8,STEPS,8):
@@ -308,7 +315,3 @@ def tower(install,api):
                     y = level*13.8+part*4.6
                     course(m,b,i-.36,y-.15,y+4.46,10.5,12.-.017*y,step=.72)
         masonry('Pier'+str(level),piers)
-    def seal(m,b):
-        for j in range(6):
-            course(m,b,-1.02,j*.75-.04,(j+1)*.75,9.96,10.72,step=2.04)
-    masonry('Shutter',seal)

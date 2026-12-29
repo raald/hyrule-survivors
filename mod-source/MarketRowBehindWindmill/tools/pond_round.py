@@ -118,6 +118,36 @@ def stop_round(event, following):
     return event.action('StopTimer', CLOCK, 'EventTriggerMiniGameTimerStop', {}, hide)
 
 
+def course_preview(event, card, opening, moves, following):
+    """Fly back during the instructions. Both must finish before the start."""
+    from evfl.event import ForkEvent, JoinEvent
+    from evfl.util import make_index, make_rindex
+    from light_temple import wait
+    from light_temple_realm_story import fade, shot
+
+    keep = event.action('KeepStartingView', 'EventCamera',
+                        'EventTriggerSendKeepStateMessageToPlayerCamera',
+                        dict(ChangeToManualModeAfterEvent=True, IsKeepWithRelativePos=True,
+                             AfterKeepEndInterpolateCountScale=1., KeepManualModeFrame=12.), following)
+    join = JoinEvent()
+    join.nxt = make_index(keep)
+    camera = None
+    for name, eye, aim, frames, fov in reversed(moves):
+        camera = shot(event, name, eye, aim, frames, fov, camera)
+    hold = wait(event, 'SeeTheCourse', 16, camera)
+    card.data.nxt = make_index(None)
+    preview = ForkEvent()
+    preview.forks = [make_rindex(hold), make_rindex(card)]
+    preview.join = make_rindex(event.append('PreviewFinished', join))
+    reveal = fade(event, 'RevealCourse', 'In', event.append('PreviewAndInstructions', preview))
+    eye, aim, fov = opening
+    opening_shot = shot(event, 'ViewCourse', eye, aim, 0, fov, reveal)
+    # Include the far end of the shot before the fade, even when the
+    # camera looks well beyond the player's immediate surroundings.
+    return event.action('IncludeCourse', 'GameSystemActor', 'EventTriggerAddPreComputedCullingBasePos',
+                        dict(StartPos=aim, EndPos=moves[-1][1]), opening_shot)
+
+
 def start_round(event, following, *, countdown=None):
     timer = event.action('StartClock', CLOCK, 'EventTriggerMiniGameTimerStart', {}, following)
     show = event.action('ShowClock', CLOCK, 'EventTriggerShowTimerUI', {}, timer)

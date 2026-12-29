@@ -79,7 +79,8 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         after_chest_flags=(), final_chest_ids=(), post_chest_transients=(), location_aliases=None,
         new_locations=(), passage_flags=(), mountain_chests=(), mountain_flags=(), mountain_rewards=(),
         mountain_transients=(), story_flags=(), supply_chests=(), island_location=None, island_flags=(), visit_chests=(),
-        visit_flags=()):
+        visit_flags=(), field_labels=None, field_chests=(), garden_visits=(), session_ints=(),
+        transient_locations=(), transient_strings=(), sail_flags=()):
     independent_flags = tuple(independent_flags)
     final_saved_flags = tuple(final_saved_flags)
     if data[:4] != b'BY\x00\x07':
@@ -201,7 +202,7 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         if chest_id is not None:
             add_chest(chest_id)
         add_flag(name_hash(name), 8)
-    if locations or new_locations or island_location:
+    if locations or new_locations or island_location or transient_locations:
         entry, = [fields(p) for p in struct.unpack_from(f'>{struct_count}I', data, struct_pointers)
                   if uint(fields(p)['Hash']) == name_hash('IsVisitLocation')]
         pointer = entry['DefaultValue']
@@ -227,6 +228,15 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         for scene in (*new_locations, *((island_location,) if island_location else ())):
             location_members.append(append_record(location_members[0], Hash=name_hash(scene),
                                                   Value=name_hash(f'IsVisitLocation.{scene}')))
+        for saved, label in (field_labels or {}).items():
+            if saved not in (*locations, *new_locations):
+                raise ValueError(f'No saved field visit for {label}')
+            # Match stock fields for both direct and struct-based lookups.
+            location_members.append(append_record(location_members[0], Hash=name_hash(label),
+                                                  Value=name_hash(f'IsVisitLocation.{label}')))
+        for label, _ in transient_locations:
+            location_members.append(append_record(location_members[0], Hash=name_hash(label),
+                                                  Value=name_hash(f'IsVisitLocation.{label}')))
         append_array(pointer, location_members)
     for name in independent_flags:
         add_flag(name_hash(name), 8)
@@ -316,6 +326,15 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         append_transient(name, donor)
         members.append(append_record(members[0], Hash=member, Value=name_hash(name)))
     append_group(visit_flags)
+    # Append after every shipped record to preserve the original save order.
+    append_group((f'IsVisitLocation.{label}', None) for label in (field_labels or {}).values())
+    for chest_id in field_chests:
+        add_chest(chest_id)
+        saved_bools += 1
+    append_group(garden_visits)
+    for label, donor in transient_locations:
+        append_transient(f'IsVisitLocation.{label}', donor)
+    append_group(sail_flags)
     append_array(member_pointer, members)
 
     # Preserve the stock Boolean record order and append the new flags.
@@ -324,7 +343,7 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
     saved_ints = tuple(saved_ints)
     defeat_counters = tuple(defeat_counters)
     mirror_ids = tuple(mirror_ids)
-    if saved_ints or defeat_counters or mirror_ids or transient_ints:
+    if saved_ints or defeat_counters or mirror_ids or transient_ints or session_ints:
         int_pointer = tables['Int']
         offsets, number = array(uint(int_pointer), 0xc1)
         ints = {uint(fields(ptr)['Hash']): ptr for ptr in struct.unpack_from(f'>{number}I', data, offsets)}
@@ -364,6 +383,10 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
             append_array(ptr, entries)
         for name in transient_ints:
             add_int(name, native_defeat, DefaultValue=0, ResetTypeValue=9, SaveFileIndex=0xffffffff)
+        # The timer's reset policy survives a scene change. Use the same
+        # policy without a save slot for results handed back to a host.
+        for name in session_ints:
+            add_int(name, native_defeat, DefaultValue=0, ResetTypeValue=8, SaveFileIndex=0xffffffff)
         append_array(int_pointer, list(ints.values()))
 
     if transient_floats:
@@ -380,6 +403,22 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
             default_bits, = struct.unpack('>I', struct.pack('>f', default))
             by_hash[key] = append_record(donor, Hash=key, DefaultValue=default_bits)
         append_array(pointer, list(by_hash.values()))
+
+    if transient_strings:
+        pointer = tables['String64']
+        offsets, number = array(uint(pointer), 0xc1)
+        strings64 = list(struct.unpack_from(f'>{number}I', data, offsets))
+        hashes = {uint(fields(item)['Hash']): item for item in strings64}
+        donor = hashes[name_hash('Shop_SelectItemName')]
+        if uint(fields(donor)['SaveFileIndex']) != 0xffffffff:
+            raise ValueError('Expected an unsaved String64')
+        for name in transient_strings:
+            key = name_hash(name)
+            if key in hashes:
+                raise ValueError(f'GameData already contains {name}')
+            hashes[key] = append_record(donor, Hash=key)
+            strings64.append(hashes[key])
+        append_array(pointer, strings64)
 
     if transient_vectors:
         pointer = tables['Vector3']

@@ -135,12 +135,18 @@ def payload(data, name):
 
 
 def recolor(data, part):
+    dress = part in DRESS_MATERIALS
+    variants = ((variant, albedo(part, variant), dress_color(variant) if dress else color_map(part, variant))
+                for variant in (DRESSES if dress else VARIANTS))
+    yield from recolor_astc(data, albedo(part), variants)
+
+
+def recolor_astc(data, name, variants):
     # As in snaildev99's OoT Character Select, each ASTC block is independent.
     # Decode a temporary grid in physical order, including all mip levels.
     # Repacking in that same order preserves the console's tiled layout.
     import astc_encoder as ae
 
-    name = albedo(part)
     start, size, (bw, bh), srgb = payload(data, name)
     count = size // 16
     cols = min(128, count)
@@ -154,15 +160,13 @@ def recolor(data, part):
     swizzle = ae.ASTCSwizzle.from_str('RGBA')
     original = ctx.decompress(blocks, ae.ASTCImage(ae.ASTCType.U8, width, height), swizzle).data
 
-    dress = part in DRESS_MATERIALS
-    for variant in (DRESSES if dress else VARIANTS):
-        color = dress_color(variant) if dress else color_map(part, variant)
+    for variant, target, color in variants:
         pixels = bytearray(original)
         for i, (r, g, b) in enumerate(struct.iter_unpack('BBBx', original)):
             pixels[i * 4:i * 4 + 3] = color(r, g, b)
         color.cache_clear()
         encoded = ctx.compress(ae.ASTCImage(ae.ASTCType.U8, width, height, 1, bytes(pixels)), swizzle)
-        result = bytearray(rename_albedo(data, albedo(part, variant), name))
+        result = bytearray(rename_albedo(data, target, name))
         # Keep padding and protected blocks byte-for-byte, avoiding a second
         # lossy pass over areas such as the crest.
         for block in range(count):

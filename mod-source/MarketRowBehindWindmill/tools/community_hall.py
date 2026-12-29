@@ -6,6 +6,7 @@ from pathlib import Path
 import castle_cat
 import character_talk as talk
 import hall_clock
+import field_scenes
 import pond_round
 import waystone_travel as travel
 
@@ -344,12 +345,21 @@ def location_labels():
     import mansion_garden as garden
 
     return {LEGACY_AREA: AREA, garden.LEGACY_AREA: garden.AREA,
-            castle.LEGACY_AREA: castle.AREA, sea.LEGACY_AREA: sea.AREA,
-            sea.LEGACY_NOWHERE: sea.NOWHERE, light_temple.LOCATION: 'LightAges_LightTemple'}
+            castle.LEGACY_AREA: castle.AREA, sea.LEGACY_AREA: field_scenes.PREVIOUS[sea.AREA],
+            sea.LEGACY_NOWHERE: field_scenes.PREVIOUS[sea.NOWHERE], light_temple.LOCATION: 'LightAges_LightTemple'}
+
+
+def field_labels():
+    """Pair legacy visit keys with the field menu and message names."""
+    import flooded_wasteland as sea
+
+    return {sea.LEGACY_AREA: field_scenes.label(sea.AREA), sea.LEGACY_NOWHERE: field_scenes.label(sea.NOWHERE),
+            field_scenes.PREVIOUS[field_scenes.SNOW]: field_scenes.label(field_scenes.SNOW),
+            field_scenes.PREVIOUS[field_scenes.ASH]: field_scenes.label(field_scenes.ASH)}
 
 
 def scene_migrations():
-    """Only scene IDs starting with a stock MapMenuInfo name need migration."""
+    """Restore the current and pending scenes from all previous releases."""
     import inside_hyrule_castle as castle
     import light_temple
     import mansion_garden as garden
@@ -357,9 +367,12 @@ def scene_migrations():
     aliases = location_labels()
     # The temple already has its own scene prefix, independent of its visit key.
     del aliases[light_temple.LOCATION]
-    aliases[garden.epilogue.LEGACY_AREA] = garden.epilogue.AREA
+    aliases[garden.epilogue.LEGACY_AREA] = garden.AREA
+    aliases[garden.epilogue.RETIRED_AREA] = garden.AREA
     for scene in (*castle.QUEST_WORKS, *castle.kings.dreams.AREAS.values()):
         aliases[castle.LEGACY_AREA + scene.removeprefix(castle.AREA)] = scene
+    aliases = {old: field_scenes.MIGRATIONS.get(scene, scene) for old, scene in aliases.items()}
+    aliases.update(field_scenes.MIGRATIONS)
     return aliases
 
 

@@ -8,5 +8,12 @@
   "mod-source/MarketRowBehindWindmill/tools/sail_art/Majora.rgb.z",
   "mod-source/MarketRowBehindWindmill/tools/sail_art/Twilight.rgb.z",
   "mod-source/MarketRowBehindWindmill/tools/sail_art/Hall.rgba.z",
-  "mod-source/MarketRowBehindWindmill/tools/sail_art/Harbor.rgba.z"
+  "mod-source/MarketRowBehindWindmill/tools/sail_art/Harbor.rgba.z",
+  "mod-source/MarketRowBehindWindmill/tools/sail_art/Peaks.rgb.z",
+  "mod-source/MarketRowBehindWindmill/tools/field_art/DesertProvince.astc.z",
+  "mod-source/MarketRowBehindWindmill/tools/field_art/DualityPeaks.astc.z",
+  "mod-source/MarketRowBehindWindmill/tools/field_art/Mini_DesertProvince.astc.z",
+  "mod-source/MarketRowBehindWindmill/tools/field_art/Mini_DualityPeaks.astc.z",
+  "mod-source/MarketRowBehindWindmill/tools/field_art/Mini_MirageSea.astc.z",
+  "mod-source/MarketRowBehindWindmill/tools/field_art/MirageSea.astc.z"
 ]

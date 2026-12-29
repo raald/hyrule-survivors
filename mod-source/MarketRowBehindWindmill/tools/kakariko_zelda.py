@@ -310,7 +310,7 @@ def compile_logic(romfs, destination, module=MODULE):
     if module == SHELTER_MODULE:
         # The handoff uses the adult torso slots. Keep both speakers loaded
         # under the fade, then leave just the non-player character.
-        from princess_plan import IMPA, LESSON, READY, SENT
+        from princess_plan import IMPA, LESSON, READY, RELICS, SENT
         from kings_second_helping import STARTED
         import sea_refuge
         child_era, adult_era = flag_states(travel.ERA)
@@ -330,7 +330,10 @@ def compile_logic(romfs, destination, module=MODULE):
         done, before_homecoming = flag_states(DONE)
         # Declining the first change leaves Link on the porch before
         # BEGUN is set. He can hear the lighthouse errand himself.
-        helping = before_homecoming
+        # Mirror ImpaAtHome when both relics bypass the sea report.
+        paired, _ = both(flag(RELICS[0]), flag(RELICS[1]))
+        _, still_at_sea = both(flag(BEGUN), paired)
+        helping, _ = both(before_homecoming, still_at_sea)
         for key in (SENT, LESSON, READY, STARTED):
             helping, _ = both(helping, flag_states(key)[1])
         control(IMPA, both(helping, adult), wait_for_talk=True)

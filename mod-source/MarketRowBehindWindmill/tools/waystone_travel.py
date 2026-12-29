@@ -107,6 +107,20 @@ class EventGraph:
         return self.append(name, data, params)
 
 
+def configure_arrival(chart, *, reveal_name):
+    from evfl.util import make_index
+    from light_temple import wait_for_loading
+
+    chart.events.clear()
+    event = EventGraph(chart)
+    reveal = event.action(reveal_name, 'UISystemActor', 'EventEventFadeIn',
+                          {'Color': 0, 'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Length': 1})
+    reset = event.action('RestoreFreeCamera', 'EventCamera',
+                         'EventTriggerSendReserveCameraResetMessageToPlayerCamera', {'CameraResetPolicy': 1}, reveal)
+    chart.entry_points[0].main_event = make_index(wait_for_loading(event, reset))
+    chart.actors.pop(0)
+
+
 def offer_time_travel(graph, cards):
     from evfl.util import make_index
     import character_talk as talk

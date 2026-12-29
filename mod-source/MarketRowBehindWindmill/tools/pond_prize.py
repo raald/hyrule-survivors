@@ -217,7 +217,7 @@ def personal_best(event, timer, record, following, *, best=BEST):
     return compared(event, 'HasRecordedTime', best[0], NO_RECORD, {0: cursor, 1: faster, 2: faster})
 
 
-def compile_assets(romfs, destination):
+def sequences(romfs):
     from ainb import AINB
     from light_temple import AREAS, waypoints
 
@@ -331,10 +331,15 @@ def compile_assets(romfs, destination):
         binary = AINB.from_dict(dict(graph, Blackboard=graph['Blackboard'] or {'F32': []})).to_binary()
         if AINB.from_binary(binary).to_binary() != binary:
             raise ValueError(f'Could not round-trip {path}')
+        yield path, binary
+
+
+def compile_assets(romfs, destination):
+    for path, binary in sequences(romfs):
         (destination / Path(path).name).write_bytes(binary)
 
 
-def add_sequences(output, resource, raw, assets, api):
+def add_sequences(output, resource, raw, romfs, api):
     from carpenter_prototype import reserve
 
     stock = api.zstool.Byml(raw(flags.PATH)).root['Data']
@@ -342,6 +347,6 @@ def add_sequences(output, resource, raw, assets, api):
     for name in (CAPACITY, WALLET, RUPEES_HELD):
         if flags.name_hash(name) not in fields:
             raise ValueError(f'The stock GameData field {name} is missing')
-    for path in SEQUENCES:
-        output[path] = (assets / Path(path).name).read_bytes()
+    for path, binary in sequences(romfs):
+        output[path] = binary
         reserve(output, resource, raw, path, path)

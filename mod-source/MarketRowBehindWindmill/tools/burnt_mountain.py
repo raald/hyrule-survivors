@@ -5,9 +5,10 @@ from pathlib import Path
 
 import character_talk as talk
 import stone_passage as stone
+import field_scenes
 
-AREA = 'LightAges_BurntMountain'
-WORK = f'Work/Banc/Scene/LightAges/{AREA}.bcett.json'
+AREA = field_scenes.ASH
+WORK = field_scenes.work(AREA)
 WORLD = f'WorldMgr/WorldParam/{AREA}.game__wm__WorldParam.bgyml'
 SUMMIT = 'AshSummit'
 FOOT = 'FromMansionGarden'
@@ -15,11 +16,11 @@ GARDEN_START = 'FromBurntMountain'
 WALK_IN = 'MansionGarden_LaneArrival'
 ARRIVING = 'MansionGarden_RunningFromMountain'
 # Keep the arch fixed. The original mansion's roof overhangs the north
-# walk. The physical wall ends at Z -92.26, the facing masonry at -94.69.
+# walk. The physical wall ends at Z -91.66, the facing masonry at -94.69.
 GARDEN = stone.Portal(42.6, 114.11, -92.04, -math.pi/2, .92)
 LANE_Z = -93.32
 LANE_MOUTH = 24.9
-GARDEN_LANDING = [38.4, GARDEN.y + .08, LANE_Z]
+GARDEN_LANDING = [35.4, GARDEN.y + .08, LANE_Z]
 GARDEN_EXIT = [23.15, GARDEN.y, LANE_Z]
 # Approach the opening slightly left of centre, clear of the house
 # and the jamb. The camera fades as the player passes the front stones.
@@ -96,13 +97,9 @@ def configure(chart, *, event):
         dark = fade(graph, 'CrossFade', 'Out', trip)
         root = run('RunDownAlley', GARDEN_TARGET, wait(graph, 'UnderBanner', 91, dark), complete=False)
     else:
-        def destination(label, area):
-            return pond_round.change_scene(graph, label, area, GARDEN_START,
-                                           boot=talk.event_name(WALK_IN), fade_out=False)
-        # Match the windmill's story routing and first-visit setup. Never
-        # bypass the sages, set their flags or drop into the battle map.
-        trip = garden.choose_garden_state(graph, destination('Garden', garden.AREA),
-                                          destination('SealedGarden', garden.epilogue.AREA))
+        trip = pond_round.change_scene(graph, 'Garden', garden.AREA, GARDEN_START,
+                                       boot=talk.event_name(WALK_IN), fade_out=False)
+        trip = garden.prepare_entry(graph, trip)
         trip = heroes_call.begin(graph, set_flag(graph, 'ClearStrayArrow', garden.finale.PORTAL_HIT, False, trip))
         root = stone.walk_through(graph, stone.PASS, trip)
     chart.entry_points[0].main_event = make_index(root)
@@ -242,52 +239,52 @@ def garden_pass(starts, maps, tables, resource, raw, scene_path, api):
     rock = garden.ROCK_SOURCE
     stone_model, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == rock)
     tile, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == pond_playarea.FLOOR_SOURCE)
-    gates = {}
-    for area in (garden.AREA, garden.epilogue.AREA):
-        paths = [scene_path(area,l) for l in ('Static','Dynamic')]
-        static, dynamic = (api.byml.loads(maps[p]) for p in paths)
-        donor, = (r for r in dynamic['Actors'] if r.get('Name') == garden.ARRIVAL and r['Gyaml']=='StartPos')
-        start = place_start(starts[area], GARDEN_START, area+'/'+GARDEN_START, static, dynamic,
-                            GARDEN_LANDING, [0.,GARDEN.yaw,0.], api, template=donor)
-        ids = identity((static, dynamic))
-        # Continue just the two courses behind the house. Stretching both
-        # courtyard walls to reach the rocks also changes their height and
-        # moves the return wall. Keep the main panels at their original size.
-        end = GARDEN.x + .55
-        apron = tile_wall(dynamic, area+'/LaneWall', (34.78, end), -95., GARDEN.y, 2,
-                          tile, ids, api, pitch=math.pi/2)
-        low, high = GARDEN.y-.4, GARDEN.y+9.
-        outer = {'PassBack': ([end, low, -95.2], [end+.14, high, -89.5]),
-                 'LaneWall': ([34.7, low, -95.2], [end+.14, high, -94.69]),
-                 'LaneReturn': ([34.4, low, -89.75], [end+.14, high, -89.5])}
-        limits = [garden.place_player_block(dynamic, label, box, *ids, api)
-                  for label, box in outer.items()]
-        cameras = garden.hall.place_camera_walls(dynamic, outer, *ids, api, scene=area)
-        backing = []
-        for i,(dx,dz,yaw,scale) in enumerate((
-                (9., .4, .18, [3.6,4.6,4.8]),
-                (2.7,-5.7,-.36, [1.9,2.95,1.6]),
-                (2.3, 5.3, .42, [1.8,2.4,1.5]))):
-            angles = [0., yaw, 0.]
-            point = api.static_props.fit(stone_model,(GARDEN.x+dx,GARDEN.z+dz),GARDEN.y-1.6,angles,scale,api)
-            item = place(static, rock, f'{area}/MountainShoulder{i}', point, angles, scale, *ids, api)
-            backing.append(dict(item, actor=rock, source_actor=rock, source_hash=garden.ROCK_SOURCE_HASH,
-                                source_scene=scene_path('KokiriForest_Child','Dynamic'),
-                                collision_shape=rock+'__Physical',
-                                bounds=api.market_groups.bounds(stone_model, angles, scale, point, api)))
-        seal = place(static, SEAL, area+'/Limestone', pos, turn, size, *ids, api)
-        static['Actors'][-1]['Presence'] = quest.presence(stone.BURNT_OPEN, negated=True)
-        door = stone.crossing(area, GARDEN, FROM_GARDEN, static, ids, maps, resource, api,
-                              logic=GARDEN_LOGIC, seal=dict(seal, actor=SEAL, source_actor=source),
-                              approach=([LANE_MOUTH+1.35,GARDEN.y+1.,LANE_Z], [1.58,2.4,1.35]))
-        door.update(backing=backing, camera=cameras['PassBack'], lane_walls=apron,
-                    player_limits=limits, camera_walls=cameras)
-        gates[area] = dict(door, landing=start, release=GARDEN_EXIT)
-        for path, scene in zip(paths, (static, dynamic)):
-            data = api.byml.dumps(scene)
-            resource.need(path, max(len(data)+65536, resource.get(path)+len(data)-len(maps[path])+8192))
-            maps[path] = data
-    return gates
+    area = garden.AREA
+    paths = [scene_path(area,l) for l in ('Static','Dynamic')]
+    static, dynamic = (api.byml.loads(maps[p]) for p in paths)
+    donor, = (r for r in dynamic['Actors'] if r.get('Name') == garden.ARRIVAL and r['Gyaml']=='StartPos')
+    start = place_start(starts[area], GARDEN_START, area+'/'+GARDEN_START, static, dynamic,
+                        GARDEN_LANDING, [0.,GARDEN.yaw,0.], api, template=donor)
+    ids = identity((static, dynamic))
+    # Continue just the two courses behind the house. Stretching both
+    # courtyard walls to reach the rocks also changes their height and
+    # moves the return wall. Keep the main panels at their original size.
+    end = GARDEN.x + .55
+    apron = tile_wall(dynamic, area+'/LaneWall', (34.78, end), -95., GARDEN.y, 2,
+                      tile, ids, api, pitch=math.pi/2)
+    low, high = GARDEN.y-.4, GARDEN.y+9.
+    outer = {'PassBack': ([end, low, -95.2], [end+.14, high, -89.5]),
+             'LaneWall': ([34.7, low, -95.2], [end+.14, high, -94.69]),
+             'LaneReturn': ([34.4, low, -89.75], [end+.14, high, -89.5])}
+    limits = [garden.place_player_block(dynamic, label, box, *ids, api)
+              for label, box in outer.items()]
+    cameras = garden.hall.place_camera_walls(dynamic, outer, *ids, api, scene=area)
+    backing = []
+    for i,(dx,dz,yaw,scale) in enumerate((
+            (9., .4, .18, [3.6,4.6,4.8]),
+            (2.7,-5.7,-.36, [1.9,2.95,1.6]),
+            (2.3, 5.3, .42, [1.8,2.4,1.5]))):
+        angles = [0., yaw, 0.]
+        point = api.static_props.fit(stone_model,(GARDEN.x+dx,GARDEN.z+dz),GARDEN.y-1.6,angles,scale,api)
+        item = place(static, rock, f'{area}/MountainShoulder{i}', point, angles, scale, *ids, api)
+        backing.append(dict(item, actor=rock, source_actor=rock, source_hash=garden.ROCK_SOURCE_HASH,
+                            source_scene=scene_path('KokiriForest_Child','Dynamic'),
+                            collision_shape=rock+'__Physical',
+                            bounds=api.market_groups.bounds(stone_model, angles, scale, point, api)))
+    seal = place(static, SEAL, area+'/Limestone', pos, turn, size, *ids, api)
+    static['Actors'][-1]['Presence'] = quest.presence(stone.BURNT_OPEN, negated=True)
+    # Local X spans the alley. Overlap the house edge behind the
+    # lantern without moving the trigger out into the courtyard.
+    door = stone.crossing(area, GARDEN, FROM_GARDEN, static, ids, maps, resource, api,
+                          logic=GARDEN_LOGIC, seal=dict(seal, actor=SEAL, source_actor=source),
+                          approach=([LANE_MOUTH+1.35,GARDEN.y+1.,-93.15], [3.6,2.4,1.35]))
+    door.update(backing=backing, camera=cameras['PassBack'], lane_walls=apron,
+                player_limits=limits, camera_walls=cameras)
+    for path, scene in zip(paths, (static, dynamic)):
+        data = api.byml.dumps(scene)
+        resource.need(path, max(len(data)+65536, resource.get(path)+len(data)-len(maps[path])+8192))
+        maps[path] = data
+    return {area: dict(door, landing=start, release=GARDEN_EXIT)}
 
 
 def landscape(static, ash, props, ids, terrain, settings, maps, tables, resource, raw, api):
@@ -451,7 +448,7 @@ def add(static, dynamic, ids, starts, registry, settings, terrain, maps, tables,
     world['Name'] = AREA
     maps[WORLD] = api.byml.dumps(world)
     resource.need(WORLD, len(maps[WORLD])+65536)
-    location = sea.register_location(settings, ash, maps, resource, api, AREA, title=title('en'),
+    location = sea.register_location(settings, ash, maps, resource, api, AREA, raw=raw, title=title('en'),
                                      volume=([0.,126.,0.],[360.,300.,400.]))
     foot = eye(ash, props, ids, maps, tables, resource, raw, api, frost=False)
     door = stone.crossing(AREA, stone.PASS, TO_GARDEN, ash, ids, maps, resource, api, logic=stone.BURNT_LOGIC)

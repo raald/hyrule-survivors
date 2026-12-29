@@ -889,7 +889,6 @@ def load_flows(maps, resource):
 if __name__ == '__main__':
     import castle_royal_entry
     import navi_balloon
-    import organ_room_explore
 
     romfs = Path('lookup-src/romfs')
     bedroom.compile_assets(talk.ASSETS)
@@ -900,5 +899,4 @@ if __name__ == '__main__':
     patrols.compile_assets(romfs, talk.ASSETS)
     bed_glow.compile_assets(romfs, talk.ASSETS)
     castle_royal_entry.compile_assets(romfs, talk.ASSETS)
-    organ_room_explore.compile_assets(talk.ASSETS)
     navi_balloon.compile_scenes(romfs, talk.ASSETS)

@@ -17,8 +17,10 @@ LAKE = 'mod-source/LakeHyliaHousing'
 TEMPLATES = 'installers/templates'
 ART = f'{ROW}/tools/sail_art'
 IMAGES = {f'{TEMPLATES}/mod-info/preview.jpg', f'{TEMPLATES}/hylian-survivors-setup.png'}
-STENCILS = {f'{ART}/{name}.rgb.z' for name in ('Diego', 'Majora', 'Twilight')} | {
-    f'{ART}/{name}.rgba.z' for name in ('Hall', 'Harbor')}
+STENCILS = {f'{ART}/{name}.rgb.z' for name in ('Diego', 'Majora', 'Twilight', 'Peaks')} | {
+    f'{ART}/{name}.rgba.z' for name in ('Hall', 'Harbor')} | {
+    f'{ROW}/tools/field_art/{prefix}{stem}.astc.z' for prefix in ('', 'Mini_')
+    for stem in ('MirageSea', 'DesertProvince', 'DualityPeaks')}
 
 
 def sources(root):

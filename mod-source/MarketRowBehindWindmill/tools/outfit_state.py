@@ -510,9 +510,9 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
                                  DynamicEquipmentSlot=slot, IsVisible=visible) for slot in DUEL_SLOTS]
         if not visible:
             # A menu change may replace the actor before the next outfit tick.
-            big = sheik_blade.actor_is(graph, sheik_blade.current_sword(graph), sheik_blade.BIGGORON)
             melee = sheik_blade.SWORD_SLOT
-            requests[melee] = graph.select(big, sheik_blade.sword_visible(graph, True), requests[melee])
+            requests[melee] = sheik_blade.biggoron_visible(
+                graph, sheik_blade.current_sword(graph), sheik_blade.sword_visible(graph, True), requests[melee])
         return requests
 
     # Only ordinary switches may fit the new sword during an event.
@@ -520,11 +520,9 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
     import fairy_waystone
     import kakariko_zelda
     fit, remove = sheik_blade.refresh(graph, OUTFITS.values(), zelda_worn, duel_worn, player_pack)
-    visible = sheik_blade.outfit_visibility(graph, player_pack, OUTFITS.values(), zelda_worn, duel_worn)
-    refresh_gear = graph.sequence(fit, visible)
-    stone = graph.select_text(event, [(talk.event_name(name), refresh_gear)
+    stone = graph.select_text(event, [(talk.event_name(name), fit)
                                       for name in (fairy_waystone.STONE, ADULT_ARRIVAL)], idle)
-    equipment = graph.select(event, stone, refresh_gear, hold=True)
+    equipment = graph.select(event, stone, fit, hold=True)
     equipment = when_loaded(equipment, equipment)
 
     # Release the slots once, after creation, even if a map load discarded
@@ -553,6 +551,9 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
         equipment = graph.select(loaded, idle, equipment, hold=True)
         sheath = graph.select(loaded, idle, sheath, hold=True)
     refresh = graph.sequence(available, equipment, sheath, graph.wait_frames(6), loop=True)
+    import mountain_roll
+    fall = mountain_roll.track_fall_distance(graph)
+    root['Plugs']['Child'].append({'Name': '', 'Node Index': fall['Node Index']})
     throttle = player_throttle(graph, player_pack)
     root['Plugs']['Child'].append({'Name': '', 'Node Index': throttle['Node Index']})
     entries.append({'Blackboard Index': len(entries), 'Name': FOOTSTEPS_MUTED, 'Notes': '',
@@ -577,7 +578,12 @@ def scheduler(raw, common, temple_cutscenes, player_pack, *, recovery_slots=None
         return graph.sequence(*slots(visible), mark)
 
     restore = graph.select(hidden, gear(True), idle)
-    visibility = when_loaded(restore, graph.select(duel_worn, gear(False), restore))
+    # A menu or outfit change can replace the melee slot between polls.
+    # Release the dress's other slots once, then apply the new outfit's
+    # melee rule on this same frame, including when the knife is stowed.
+    young, sheik = sheik_blade.outfit_visibility(graph, when_sheik, zelda_worn, player_pack)
+    visibility = when_loaded(graph.sequence(restore, young),
+                             graph.select(duel_worn, gear(False), graph.sequence(restore, sheik)))
     # Respond on the event's first frame, independent of the six-frame
     # outfit poll. The stone owns the child's blade until the native draw.
     # Release the live proxy without ever changing the saved selection.

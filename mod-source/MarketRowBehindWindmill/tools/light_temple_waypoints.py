@@ -67,7 +67,6 @@ def append_save_checks(graph, root, romfs, areas):
     clear = tuple(add_node(graph, native[i])['Node Index'] for i in (13, 16, 18))
     from light_temple_finale import AREA as finale_garden, RECOVER as finale_recovery
     import inside_hyrule_castle
-    import organ_room_explore
     import snow_mountain
     import flooded_wasteland
     import mansion_garden as garden
@@ -75,13 +74,13 @@ def append_save_checks(graph, root, romfs, areas):
     checks = {area: save_check(area) for area in areas}
     checks[finale_garden] = finale_recovery
     checks[garden.AREA] = garden.SAVE_RETURN
-    checks[organ_room_explore.AREA] = organ_room_explore.ARRIVE
     checks[flooded_wasteland.AREA] = flooded_wasteland.ARRIVE
     checks[flooded_wasteland.NOWHERE] = flooded_wasteland.ARRIVE
     checks[flooded_wasteland.island.AREA] = flooded_wasteland.ARRIVE
     checks[flooded_wasteland.dusk.AREA] = flooded_wasteland.ARRIVE
     checks.update(dict.fromkeys(inside_hyrule_castle.AREAS, inside_hyrule_castle.ARRIVE))
     checks[snow_mountain.AREA] = snow_mountain.ARRIVE
+    checks[snow_mountain.bowl.AREA] = snow_mountain.bowl.START
     checks[snow_mountain.burnt.AREA] = snow_mountain.ARRIVE
     for area, flow in checks.items():
         reserve = add_node(graph, native[15])

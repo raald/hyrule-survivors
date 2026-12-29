@@ -5,6 +5,7 @@ import zlib
 
 import carpenter_flags as flags
 import character_talk as talk
+import host_balloons
 import community_hall
 import elevator_ai
 import fairy_waystone
@@ -182,6 +183,7 @@ def messages(language):
                                                                  strict=True)}
     return {
         HOST: dict(Welcome=welcome, Free=free, Best=pond_round.time_text(best, pond_prize.BEST),
+                   Passing=host_balloons.line(language, 2),
                    Menu=menu, MenuWithBest=menu, **{'0001': play, '0002': records, '0003': cancel}),
         PAYOUT: rewards,
         EXIT: {'Prompt': leave, '0001': yes, '0002': no},
@@ -364,8 +366,9 @@ def add_actor_packs(maps, tables, config, resource, raw, api):
         path = talk.flow_path(actor)
         maps[path] = (talk.ASSETS / Path(path).name).read_bytes()
         resource.need(path, len(maps[path]) + 8192)
-    compiled = {path: (talk.ASSETS / Path(path).name).read_bytes()
-                for path in (f'AI/{HOST}.root.ainb', talk.flow_path(HOST))}
+    flow = talk.flow_path(HOST)
+    compiled = {flow: (talk.ASSETS / Path(flow).name).read_bytes(),
+                f'AI/{HOST}.root.ainb': host_balloons.stationary(HOST, HOST_IDLE, raw, api, busy=pond_round.ACTIVE)}
     maps.update(make_speaker(HOST, HOST_SOURCE, HOST_SHAPE, HOST_IDLE, compiled, tables, resource, raw, api))
     for actor, (source, _, _) in SCENERY.items():
         if actor in (TORCH, DOOR_TORCH):

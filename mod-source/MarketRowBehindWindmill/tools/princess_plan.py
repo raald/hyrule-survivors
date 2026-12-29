@@ -52,6 +52,8 @@ RUINS_AREAS = {CHAMBER: (32., -21., FENCE_Z + 1.25), DRY_FLOOR: (19., -2.25, FEN
 KAKARIKO_POSITION = (1.35, .610, -3.32)
 SCORE = tuple(f'PrincessPlanFountains{i}' for i in range(3)) + ('PrincessPlanReturnToImpa',)
 MEET, TRAVEL = 'PrincessPlanMeetImpa', 'PrincessPlanUseImpasBed'
+RELICS = (dusk.CARRIED, mountain_book.CARRIED)
+HANDOFF_STEPS = (MEET, HUNT, REPORT, SEARCH, DECODE)
 
 
 @dataclass(frozen=True)
@@ -225,12 +227,12 @@ def stages():
     from textwrap import fill
 
     yield Stage(MEET, 'Speak to Impa at Mirage Sea.',
-                fill('Find Impa by the tent at Mirage Sea as adult Link or Sheik.', 44), (), '')
+                fill('Find Impa by the tent at Mirage Sea as adult Link or Sheik.', 44), RELICS, '')
     yield Stage(HUNT, 'Recover the ancient code.',
                 fill('Two torches west of the sea Zoras mark the way to Dusk Island. '
                      'Find the black disc at the top of the ruined lighthouse.', 44), (dusk.CARRIED,), '')
     yield Stage(REPORT, 'Show Impa the cipher as Sheik.',
-                fill('Return to the tent at Mirage Sea. Impa wishes to speak to Zelda alone.', 44), (), '')
+                fill('Return to the tent at Mirage Sea. Impa wishes to speak to Zelda alone.', 44), RELICS, '')
     yield Stage(SEARCH, 'Find the hidden book.',
                 fill('Enter Duality Peak from Zora’s Fountain. Climb the snowy slope and descend the scorched '
                      'side to find the book.', 44), (mountain_book.CARRIED,), '')
@@ -297,7 +299,8 @@ def expressions():
 
     hero = read(outfit.ACTIVE)  # Sheik and her younger self share the outfit state.
     return {
-        AT_HOME: [read(SENT), read(LESSON), (4,), read(READY), (4,), read(STARTED), (4,), read(DONE), (4,)],
+        AT_HOME: [read(SENT), read(LESSON), (4,), read(READY), (4,), read(STARTED), (4,), read(DONE), (4,),
+                  read(BEGUN), read(dusk.CARRIED), (3,), read(mountain_book.CARRIED), (3,), (4,)],
         LINK_PAD: [hero, (5,), read(STOCK_SONG_DISABLED), (5,), (3,)],
         **{trial.available: [hero, read(LESSON), (3,), read(trial.clear), (5,), (3,)]
            for trial in TRIALS},
@@ -461,7 +464,7 @@ def restart_journal(event, reveal):
 
 def configure_impa(chart):
     from evfl.util import make_index
-    from kings_second_helping import DONE, flag, link, save, set_flag
+    from kings_second_helping import DONE, JOURNAL, flag, link, save, set_flag
     from castle_bedroom import solution_jingle
 
     event = travel.EventGraph(chart)
@@ -542,7 +545,16 @@ def configure_impa(chart):
     entry = flag(event, 'AlreadyReturnedFromTheFeast', DONE, cards['Returned'], entry)
     import heroes_call
     reunion = flag(event, 'ImpasAdvice', outfit.ACTIVE, cards['RematchSheik'], cards['RematchLink'])
-    chart.entry_points[0].main_event = make_index(heroes_call.at_reunion(event, reunion, begin(event, entry)))
+    entry = heroes_call.at_reunion(event, reunion, begin(event, entry))
+    # During a replay the old feast verdict can still be set. Prioritize a
+    # live handoff over tea without reopening an actually completed plan.
+    # This also handles collecting both items without a save/reload.
+    home = shelter_replay.ensure_flags(event, 'AcceptRelics', {BEGUN: True, SENT: True, DONE: False}, invited)
+    home = at_objective(event, 'AlreadyAtHome', (DECODE,), home, checked_step(
+        event, 'BringBothHome', JOURNAL, DECODE, home))
+    for key in RELICS:
+        home = flag(event, 'Brought' + key, key, home, entry)
+    chart.entry_points[0].main_event = make_index(at_objective(event, 'ActiveHandoff', HANDOFF_STEPS, home, entry))
 
 
 def after_guardians(event, trial, cleared):

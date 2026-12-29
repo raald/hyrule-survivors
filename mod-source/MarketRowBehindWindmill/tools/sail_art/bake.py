@@ -17,7 +17,7 @@ def bake(source, width, height=178, *, source_height=1080, stencil=False):
 
 
 if __name__ == '__main__':
-    for name, width in [('Majora', 164), ('Twilight', 164), ('Diego', 188)]:
+    for name, width in [('Majora', 164), ('Twilight', 164), ('Diego', 188), ('Peaks', 188)]:
         bake(Path(__file__).with_name(name + '.svg'), width)
     bake(Path(__file__).with_name('Harbor.svg'), 384, 512, source_height=1440, stencil=True)
     bake(Path(__file__).with_name('Hall.svg'), 384, 316, source_height=889, stencil=True)

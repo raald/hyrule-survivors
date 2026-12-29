@@ -4,6 +4,8 @@ import math
 import mountain_book as book
 import mountain_stories
 import mountain_roll
+import winter_colors
+import goron_bowling as bowl
 from pathlib import Path
 
 import character_talk as talk
@@ -11,9 +13,10 @@ import waystone_travel as travel
 import stone_passage as stone
 import desert_passage as desert
 import burnt_mountain as burnt
+import field_scenes
 
-AREA = 'LightAges_SnowMountain'
-WORK = f'Work/Banc/Scene/LightAges/{AREA}.bcett.json'
+AREA = field_scenes.SNOW
+WORK = field_scenes.work(AREA)
 WORLD = f'WorldMgr/WorldParam/{AREA}.game__wm__WorldParam.bgyml'
 FOUNTAIN = 'ZoraFountain_Adult'
 WINTER_MUSIC = 'ZoraDomain_Adult'
@@ -39,7 +42,7 @@ GATES = (ASCEND, DESCEND)
 PASSAGE_FLAGS = tuple(stone.LOCKS.values())
 # Save indices are append-only. Preserve the three original locks.
 SAVE_FLAGS = (stone.PASS_OPEN, stone.WINDMILL_OPEN, stone.DESERT_OPEN,
-              'IsVisitLocation.'+burnt.AREA, stone.BURNT_OPEN)
+              'IsVisitLocation.'+field_scenes.PREVIOUS[burnt.AREA], stone.BURNT_OPEN)
 # Save order is independent of coordinates and encounter iteration.
 TREASURE = ('Glen', 'Gallery', 'Crown')
 ASH_TREASURE = ('Lookout', 'Balcony', 'Spring', 'Chronicles')
@@ -48,6 +51,16 @@ GALLERY_THAWED = 'SnowMountain_GalleryThawed'
 # The snow banner starts on the last shelf. Keep the existing ash
 # arrival volume independent.
 SUMMIT_VOLUME = ([0., 187., -104.], [156., 16., 30.])
+HIGH_WIND = 'SoundLocator_HighPlaceWind'
+# Pick up the wind on the uphill side of the saddle after the tunnel.
+# Split the middle slope by elevation and meet the upper trail at Z -58.
+WIND_ZONES = {
+    'Ascent': ((-3., 135., -40.), (50., 34., 36.)),
+    'WestBend': ((-52., 152., -40.), (48., 30., 36.)),
+    'Traverse': ((-33., 173., -75.), (86., 40., 34.)),
+    'Crest': ((40., 190., -75.), (60., 22., 34.)),
+    'Summit': ((0., 190., -106.), (152., 22., 28.)),
+}
 
 
 # Keep the Chronicles and retired test chest at their original save indices.
@@ -87,7 +100,8 @@ def original_chests():
 
 RESIDENTS['SnowMountain_Goron05'] = (*RESIDENTS['SnowMountain_Goron01'][:4], (69., -23.), (64., -27.))
 HOT_RESIDENTS = {name.replace('SnowMountain_', 'BurntMountain_'): config for name, config in RESIDENTS.items()}
-FLOWS = (ARRIVE, *RESIDENTS, *HOT_RESIDENTS, *GATES, *desert.GATES, *burnt.FLOWS, *book.STONES, mountain_roll.NAME)
+FLOWS = (ARRIVE, *RESIDENTS, *HOT_RESIDENTS, *GATES, *desert.GATES, *burnt.FLOWS, *book.STONES,
+         mountain_roll.NAME, bowl.START, bowl.REBOUND, bowl.FINISH, bowl.RESULTS)
 TITLES = {
     'en': 'Duality Snow Peak',
     'de': 'Zwiespaltgipfel – Schnee',
@@ -105,7 +119,7 @@ def messages(language):
     prompts = {}
     for actor in (*RESIDENTS, *HOT_RESIDENTS):
         prompts[actor] = talk.pages_table(mountain_stories.pages(actor, language))
-    prompts[mountain_roll.NAME] = mountain_roll.messages(language)
+    prompts.update(bowl.messages(language))
     return prompts | book.inscriptions(language)
 
 
@@ -161,9 +175,8 @@ def compile_assets(romfs, destination):
     compile_gates(destination)
     compile_residents(destination)
     mountain_roll.compile_assets(romfs, destination)
-    import organ_room_explore
     talk.compile_assets(ARRIVE, destination, talk.message_file(ARRIVE), ('Unused',),
-                        configure=partial(organ_room_explore.configure_arrival, reveal_name='RevealSnowPass'))
+                        configure=partial(travel.configure_arrival, reveal_name='RevealSnowPass'))
 
 
 def winter_music(static, ids, raw, scene_path, api):
@@ -244,7 +257,7 @@ def add_gates(village, static, ids, starts, maps, tables, resource, raw, scene_p
     return dict(model=model, routes=passages)
 
 
-def add(village, lake, shared, resource, raw, scene_path, banc_path, api):
+def add(village, lake, shared, resource, raw, scene_path, banc_path, api, romfs):
     from farore_well import START_POSITIONS, identity, place_start
     from lake_details import place
     import pond_playarea
@@ -261,9 +274,17 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api):
     reference, = (r for r in registry if r['__RowId'] == FOUNTAIN)
     music_label, = (r['SoundSceneryName'] for r in registry if r['__RowId'] == WINTER_MUSIC)
     registry.append(dict(reference, BancMain=WORK, __RowId=AREA, SoundSceneryName=music_label))
+    generated = dict(bowl.flows())
+    # The north pass needs new walk targets. Re-emit peak destinations
+    # too, since the longer scene names no longer fit the old string pools.
+    for event, configure in ((desert.TO_TEMPLE, configure_gate), (ASCEND, configure_gate),
+                             (burnt.THAW, burnt.configure), (burnt.FREEZE, burnt.configure),
+                             (burnt.FROM_GARDEN, burnt.configure), (burnt.WALK_IN, burnt.configure)):
+        generated[talk.flow_path(event)] = talk.flowchart(
+            event, talk.message_file(event), ('Unused',), configure=partial(configure, event=event))
     for actor in FLOWS:
         path = talk.flow_path(actor)
-        maps[path] = (talk.ASSETS / Path(path).name).read_bytes()
+        maps[path] = generated.get(path) or (talk.ASSETS / Path(path).name).read_bytes()
         resource.need(path, len(maps[path]) + 8192)
 
     source = byml.loads(raw(scene_path(sea.STOCK, 'Static')))
@@ -292,7 +313,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api):
     del winter['WeatherData']['WeatherWorldSetting']
     maps[WORLD] = byml.dumps(winter)
     resource.need(WORLD, len(maps[WORLD]) + 65536)
-    location = sea.register_location(settings, static, maps, resource, api, AREA, title=title('en'),
+    location = sea.register_location(settings, static, maps, resource, api, AREA, raw=raw, title=title('en'),
                                      volume=SUMMIT_VOLUME)
 
     fountain = scene_path(FOUNTAIN, 'Static')
@@ -333,8 +354,21 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api):
     import mountain_trails
     report['burnt_mountain'] = burnt.add(static, dynamic, ids, starts, registry, settings, terrain,
                                          maps, tables, resource, raw, scene_path, banc_path, api)
+    # Add live sound locators after the ash copy, without changing the mix.
+    wind_scene = scene_path('DeathMountainTrail_Adult', 'Static')
+    wind_id = 14287632280801232964
+    wind, = (a for a in byml.loads(raw(wind_scene))['Actors'] if a['Hash'] == wind_id)
+    if wind['Gyaml'] != HIGH_WIND:
+        raise ValueError('Unexpected summit wind donor')
+    for key, (center, size) in WIND_ZONES.items():
+        entry = place(static, HIGH_WIND, AREA + '/Wind/' + key, list(center), [0.] * 3, list(size), *ids, api)
+        static['Actors'][-1].pop('Bakeable')
+        ambience.append(dict(entry, actor=HIGH_WIND, source_scene=wind_scene, source_hash=wind_id))
     trails = mountain_trails.dress(AREA, static, dynamic, ids, settings, terrain, maps, tables, resource,
                                    raw, scene_path, api, winter=True)
+    report['goron_bowling'] = bowl.add(static, dynamic, starts, registry, settings, maps, tables,
+                                        resource, raw, scene_path, banc_path, api, romfs)
+    report['winter_colors'] = winter_colors.install(maps, tables, resource, raw, api, romfs)
     maps[banc_path(AREA)] = byml.dumps(settings)
     for layer, scene in (('Static', static), ('Dynamic', dynamic)):
         maps[scene_path(AREA, layer)] = byml.dumps(scene)

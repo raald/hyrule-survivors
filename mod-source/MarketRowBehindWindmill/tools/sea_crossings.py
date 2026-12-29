@@ -43,13 +43,12 @@ PASSAGES = {
     # Start just in front of the second opening and overlap the outer
     # wall. A player approaching from either flank also meets the sensor.
     RING: ([11.5, 107., -182.], [6.5, 16., 7.], [9., 114., -181.]),
-    BEACH: ([364., 92., -26.], [13.5, 12., 4.5], [361., 96.95, -26.]),
+    BEACH: ([12., 93., 306.], [10., 35., 11.], [12., 105.3, 311.]),
     # Start the stride 4 m sooner, keep the far edge at the barrier
     # and aim at the sand 2.3 m inside it, even if the fade runs late.
     BRIDGE: ([-113.5, 108., 211.], [3.4, 13., 4.8], [-113.45, 114.0, 213.5]),
-    # The gap between the two tall outcrops in the far corner. Overlap
-    # both outer walls so there is no way around the trigger at the rim.
-    PASS: ([-357., 86., -357.], [25., 27., 25.], [-373., 93.13, -373.]),
+    # North rim, looking straight at the distant fortress.
+    PASS: ([345., 87., -363.], [25., 27., 25.], [353., 97.46, -373.]),
 }
 # Beyond the northern crest and the southern saddle, respectively.
 VISTAS = {RING: (-79., -311.), BRIDGE: (-109.8, 250.)}
@@ -59,13 +58,21 @@ TRAILS = {
     RING: ((25.5, -169.), (13., -179.), (6., -196.), (0., -213.), (-6.5, -229.),
            (-13., -243.), (-24., -256.), (-37., -267.), (-49., -277.), (-62., -285.),
            (-71., -293.), (-75., -300.), (-77., -305.)),
-    BEACH: ((340., -26.), (356., -26.), (370., -26.), (382., -28.), (392., -31.),
-            (400., -35.), (407., -39.), (413., -43.), (418., -47.)),
+    # Looking south, the left shoulder runs east around the dune.
+    # Leave the walk-through opening and its return sensor in place.
+    BEACH: ((10., 289.), (12., 304.), (16., 322.), (21., 328.), (26., 332.),
+            (30., 336.), (32., 341.), (33., 346.), (33., 351.), (32., 356.), (32., 361.),
+            # Beyond the last torches, curl back west up the far side of
+            # the hollow. The final opening slips behind the sand ridge.
+            (30.4, 365.3), (27.7, 368.4), (24.7, 370.5), (21.5, 371.5),
+            (18.6, 371.6), (16., 371.1), (13.7, 370.2), (11.8, 369.1)),
 }
-GATE_SIZES = (1.5, 1.32, 1.13, .96, .81, .67, .54, .41, .29, .24, .20, .17, .14)
+LIT_GATES = {RING: len(TRAILS[RING]), BEACH: 11}
+GATE_SIZES = (1.5, 1.32, 1.13, .96, .81, .67, .54, .41, .29, .24, .20, .17, .14,
+              .125, .11, .096, .083, .071, .06)
 # Show both faces of the asymmetric stonework in a fixed, irregular order.
 # Indices start at the nearest arch on each approach.
-REVERSED_ARCHES = {RING: {1, 2, 5, 8, 9, 11}, BEACH: {0, 3, 4, 7}, BRIDGE: {0, 3}}
+REVERSED_ARCHES = {RING: {1, 2, 5, 8, 9, 11}, BEACH: {0, 3, 4, 7, 11, 14, 15, 17}, BRIDGE: {0, 3}}
 GUARD_RADIUS = {RING: 17.5, BRIDGE: 28.}
 GROVE_LENGTH = 52.
 LOGIC = {event: f'Logic/{event}.logic.module.ainb' for event in PASSAGES}
@@ -99,18 +106,16 @@ RESTS = ((2., -140., 5.5), (-7., -133., 5.5))
 PLINTH = terrace.SHADOW
 PILLAR = 'MirageSea_DistantPillar'
 SHORE_ROCK = 'Land_DesertColossus_Rock_A_01'
-TRAIL_ROCK = 'MirageSea_TrailRock'
+SHORE_ROCK_DONOR = ('HountedWasteland_Adult', 'Dynamic', 10809191797849258513, SHORE_ROCK)
 MESA = 'DesertProvince_Mesa'
 FORTRESS = 'DesertProvince_FortressBackdrop'
 POINT_PATH = 'System/GameGraphics/LocationalLightPointSetting/{}.game__gfx__LocationalLightPointSetting.bgyml'
 FORTRESS_LIGHT = POINT_PATH.format(FORTRESS)
 MOUNTAIN = 'MirageSea_FarMountain'
-TRAIL_ROCK_SCALE = .1
 BACKGROUND = 'Land_GerudoValley_Background_F_01'
 SCENERY = {
     PLINTH: terrace.SHADOW_SOURCE,
     PILLAR: terrace.DONORS[terrace.TOWER],
-    TRAIL_ROCK: ('HountedWasteland_Adult', 'Dynamic', 10809191797849258513, SHORE_ROCK),
     FORTRESS: ('HountedWasteland_Adult', 'Static', 2008683064666520724, 'Land_Desert_GerudoWall_A_01'),
     MESA: ('HountedWasteland_Adult', 'Dynamic', 11841817769268444115, 'Land_GerudoValley_Landscape_Cliff_I_04'),
     MOUNTAIN: (travel.ADULT, 'Dynamic', 2360555775373883650, 'Land_HrlField_MiddleMountain_A_01'),
@@ -164,7 +169,7 @@ def distant_model(name, source, tables, resource, raw, api):
     """Keep the landmarks in view without the donors' baked collision or short draw range."""
     background = None
     radii = dict(calc=800., display=900., load=950.)
-    if name in (MESA, TRAIL_ROCK, MOUNTAIN, FORTRESS):
+    if name in (MESA, MOUNTAIN, FORTRESS):
         # Borrow the skyline's range, but keep the same independent actors
         # as the arches. The passive backdrop uses single pre-actor rendering.
         background = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == BACKGROUND)
@@ -173,9 +178,8 @@ def distant_model(name, source, tables, resource, raw, api):
                                          radii=radii, instance_headroom=131072)
     if background:
         model = next(row for row in tables[api.fmt.ACTORINFO] if row['__RowId'] == name)
-        # The 10% trail copies must keep the same range as full-sized rocks.
         model['ApplyScaleType'] = 'Ignore'
-    radius_scale = {PILLAR: 6.25, TRAIL_ROCK: 1. / TRAIL_ROCK_SCALE}.get(name, 2.)
+    radius_scale = 6.25 if name == PILLAR else 2.
     keep_visible(name, assets, resource, raw, api, radius_scale, background=background)
     return assets, info
 
@@ -237,20 +241,30 @@ def miniature(put, ground, models, api):
         put(RING, PILLAR, pos, turn, scale)
 
 
-def rock_rotation(piece, api, reverse=False):
+def clockwise(position, *, shift=0.):
+    """Turn the former west and north horizons into the north and east rows."""
+    x, y, z = position
+    return [shift-z, y, x]
+
+
+# Keep the distant rock cluster left of the last bend beyond the pass.
+SEA_SHIFT = -11.
+
+
+def rock_rotation(piece, api, turn=0.):
     # Turn around world Y after tilting the stone, preserving its lean.
     pitch, roll = map(math.radians, piece['tilt_xz_deg'])
-    yaw = math.radians(piece['yaw_deg']) + (math.pi if reverse else 0.)
+    yaw = math.radians(piece['yaw_deg']) + turn
     return api.matrix_euler(api.matmul(api.euler_matrix([0., yaw, 0.]), api.euler_matrix([pitch, 0., roll])))
 
 
 def fortress_shelf(dunes, fortress, ids, api):
     from lake_details import place
 
-    # The gate's lowest vertices hang below the visible wall. Raise the
-    # crown to the sill and put its centre 12 m behind the facade.
-    foot = api.local_offset(fortress['position'], fortress['rotation'], [-6., -13.75, -12.])
-    turn = rock_rotation(dict(yaw_deg=216., tilt_xz_deg=[0., -1.5]), api)
+    # Carry the original broad, slightly tilted shelf with the gate.
+    # Lift the shelf 20 cm relative to the sill to close the daylight gap.
+    foot = api.local_offset(fortress['position'], fortress['rotation'], [-6., -13.55, -12.])
+    turn = rock_rotation(dict(yaw_deg=180., tilt_xz_deg=[0., -1.5]), api, fortress['rotation'][1])
     return place(dunes, MESA, FORTRESS + '/Shelf', foot, turn, [31., 2.4, 12.5], *ids, api)
 
 
@@ -263,8 +277,8 @@ def fortress_light(fortress, settings, maps, resource, raw, api):
     source = POINT_PATH.format('26030215_MWXLWEDB')
     torch = api.byml.loads(raw(source))
     torch.update(Name=FORTRESS, Intensity=720., SourceRadius=5., SourceAttenuationDistance=48.)
-    # Local +Z faces the pass. Keep the emitter inside the throat of the
-    # arch, above the rock, so light also catches the approach-facing wall.
+    # Local +Z faces the pass. Tuck the glow into the recess so the
+    # near dune stays outside the light even from the eastern approach.
     position = api.local_offset(fortress['position'], fortress['rotation'], [0., 5., 8.])
     group = dict(setting=FORTRESS_LIGHT, lights=[dict(name=FORTRESS, position=position)])
     scene = outdoor_light_base(maps, api)
@@ -275,17 +289,6 @@ def fortress_light(fortress, settings, maps, resource, raw, api):
         resource.need(key, len(maps[key]) + 8192)
     settings['LocationalLightScenePlacement'] = api.fmt.work(path)
     return dict(group, scene=path, source=source)
-
-
-def trail_rocks(config, put, ground, api):
-    # Both approaches see the same group from opposite sides. Use the far
-    # lip of the sea valley where the stones clear the intervening sand.
-    for event, (cx, cz), sign in ((RING, config['sea_trail_xz'], 1.), (BEACH, config['desert_trail_xz'], -1.)):
-        for piece in config['trail_cluster']:
-            dx, dz = piece['offset_xz']
-            x, z = cx + sign * dx, cz + sign * dz
-            pos = [x, ground(x, z) + piece['above_sand_m'], z]
-            put(event, TRAIL_ROCK, pos, rock_rotation(piece, api, reverse=event == BEACH), [TRAIL_ROCK_SCALE] * 3)
 
 
 def grass_patch(stand, ground, level, rng, event, x, z, size, count):
@@ -643,10 +646,10 @@ def carpet_route(starts, template, maps, tables, resource, raw, scene_path, grou
         maps.update(door_pack(name, tables, resource, raw, api, dict(calc=80., display=120., load=150.),
                               check=True, invisible=True, talk_area=((-reach, -1.25, -reach), (reach, 1.35, half + 1.1))))
 
-    # Northwest corner nearest the pass. Step off toward the plateau,
-    # clear of the rim torches and the carpet's Check radius.
-    x, z = -82.6, -77.3
-    yaw = math.pi / 3
+    # The fortress lies northeast of the terrace. Mirror the shortcut
+    # across its north wall, leaving the Colossus ascent at the west end.
+    x, z = 170.6, -77.3
+    yaw = -math.pi / 3
     # Raise the riding surface from 48 to 58 cm. The full-size floor
     # already floats 70 cm above its origin, versus 28 cm at 40% scale.
     size = CARPET_SCALES[TO_DESERT]
@@ -737,6 +740,8 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
         maps.update(assets)
         sources[actor] = dict(info, source_scene=path, source_hash=key)
     models = {row['__RowId']: row for row in tables[api.fmt.ACTORINFO]}
+    # Even the 6% arches need to be visible from the near side of the valley.
+    models[terrace.ARCH]['ApplyScaleType'] = 'Ignore'
     # Return under the first gate, looking down the slope toward the sea.
     ax, az = TRAILS[RING][0]
     start = [ax, ground(ax, az) + .09, az]
@@ -792,14 +797,21 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
         foot = min(ground(x + d * math.cos(yaw), z - d * math.sin(yaw)) for d in (-side, side))
         stand(event, terrace.ARCH, x, z, yaw, scale, ground(x, z) - foot + min(.32, .26 * scale[1]))
 
-    for event, path in TRAILS.items():
-        for i, ((x, z), size) in enumerate(zip(path, GATE_SIZES[:len(path)], strict=True)):
-            # Use the local tangent so the next opening is visible on the bend.
-            px, pz = path[max(i - 1, 0)]
-            nx, nz = path[min(i + 1, len(path) - 1)]
-            arch(event, i, x, z, [size, .92 * size, .88 * size], nx - px, nz - pz)
-            if i == len(path) - 1:
+    def trail_arch(event, i):
+        path, size = TRAILS[event], GATE_SIZES[i]
+        # Use the local tangent so the next opening is visible on the bend.
+        px, pz = path[max(i - 1, 0)]
+        nx, nz = path[min(i + 1, len(path) - 1)]
+        arch(event, i, *path[i], [size, .92 * size, .88 * size], nx - px, nz - pz)
+
+    for event, count in LIT_GATES.items():
+        path = TRAILS[event]
+        for i in range(count):
+            trail_arch(event, i)
+            if i == count - 1:
                 break
+            (x, z), (nx, nz) = path[i:i+2]
+            size = GATE_SIZES[i]
             # One pair per gap. Sample each foot independently on the slope.
             dx, dz = nx - x, nz - z
             offset = 2.5 * size / math.hypot(dx, dz)
@@ -810,7 +822,8 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
                 tx, tz = (x + nx) / 2 + side * dz, (z + nz) / 2 - side * dx
                 put(event, terrace.TORCH, [tx, ground(tx, tz) - depth, tz], [0.] * 3, [size] * 3)
 
-    palms = sea.add_palms(dunes, [[357., ground(357., z), z] for z in (-33., -19.)],
+    gx, gz = TRAILS[BEACH][1]
+    palms = sea.add_palms(dunes, [[x, ground(x, gz), gz] for x in (gx - 8., gx + 7.)],
                           *dune_ids, raw, scene_path, api, area=sea.NOWHERE)
     stand(RING, KEEL, 13.7, -146.5, -1.12, [1.25] * 3, .78)
 
@@ -858,7 +871,7 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
 
     # Offset from each approach to the walker's left. The arrow follows
     # local +X and the readable face (+Z) looks across the path.
-    for event, x, z in ((RING, 20., -173.), (BEACH, 338., -26.), (BRIDGE, -116., 188.)):
+    for event, x, z in ((RING, 20., -173.), (BEACH, 10., 284.), (BRIDGE, -116., 188.)):
         tx, _, tz = PASSAGES[event][0]
         dx, dz = tx - x, tz - z
         # The lake arrival is just before this sign, between two wide arches.
@@ -886,16 +899,18 @@ def add(shore, shore_dynamic, starts, template, maps, tables, resource, raw, sce
             (-4.2, -148.7, .52, 2), (-10.65, -146.6, .34, 1)):
         skiff_grass(x, z, size, count)
     plumes = reef_grass(config['reef'], shore, sea_ids, ground, level, models[TUFT], api)
-    trail_rocks(rocks, put, ground, api)
-    # The player arrives facing -X, with -Z to their right. Keep the
-    # skyline separate from the shrinking landmarks on the return trail.
-    # Beyond both playable limits, looking back through the gap at the
-    # pass. Use the original distant wall model at its native scene scale.
-    fortress = place(dunes, FORTRESS, FORTRESS, [-449., 107., -494.],
-                     [0., math.radians(36.), 0.], [3.] * 3, *dune_ids, api)
+    # Append distant scenery after the numbered landmarks to keep the
+    # existing sign, skiff and shoreline placement IDs stable.
+    for i in range(LIT_GATES[BEACH], len(TRAILS[BEACH])):
+        trail_arch(BEACH, i)
+    # One gap west along the horizon. Keep the original threefold
+    # miniature and aim down the pass between the two displaced mesas.
+    fortress = place(dunes, FORTRESS, FORTRESS, [351., 106.8, -520.],
+                     [0., math.radians(-8.), 0.], [3.] * 3, *dune_ids, api)
     shelf = fortress_shelf(dunes, fortress, dune_ids, api)
-    horizon = [place(dunes, MESA, f'{MESA}/{i}', rock['position'], rock_rotation(rock, api), rock['scale'],
-                     *dune_ids, api) for i, rock in enumerate(rocks['desert_horizon'])]
+    horizon = [place(dunes, MESA, f'{MESA}/{i}', clockwise(rock['position']),
+                     rock_rotation(rock, api, -math.pi/2), rock['scale'], *dune_ids, api)
+               for i, rock in enumerate(rocks['desert_horizon'])]
     # The lake mesh has one inlet. Screen the two distant water edges
     # with low, overlapping crests outside the sea, clear of the miniature.
     wings = [place(shore, MESA, f'MirageSea/Horizon/{i}', rock['position'], rock_rotation(rock, api),

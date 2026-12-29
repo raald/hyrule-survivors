@@ -1,8 +1,10 @@
 """Rug'n'Soar on Mirage Sea. Only the timer belongs to the global minigame system."""
+from functools import partial
 import math
 from pathlib import Path
 
 import character_talk as talk
+import host_balloons
 import cucco_flight
 import fortress_visit
 import mirage_swim
@@ -106,7 +108,7 @@ def messages(language):
     results = {card: time + b'\n' + line.encode() for card, line in zip(RESULT_CARDS[:2], text[-2:], strict=True)}
     results['Sail'] = time + b'\n' + island.sail_card(ib.WIND_RIG, language)
     sign = TITLE + '\n' + SIGN_TEXT.get(language, SIGN_TEXT['en'])
-    return {HOST: dict(zip(keys, text[:-2], strict=True)), FINISH: results, SIGN: {'Notice': sign}}
+    return {HOST: dict(zip(keys, text[:-2], strict=True)) | {host_balloons.LABEL: host_balloons.line(language, 1)}, FINISH: results, SIGN: {'Notice': sign}}
 
 
 def flag(event, name, key, value, following=None):
@@ -144,15 +146,33 @@ def return_to_beach(event):
                         {'Color': 0, 'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Length': 1}, clear)
 
 
-def configure_host(chart):
+def configure_host(chart, *, config, decks):
     from evfl.util import make_index
+    from light_temple import wait
+    from light_temple_finale import warp_player
+    from light_temple_realm_story import fade
 
     invite, offer, instructions, short, busy, retire = chart.events
     event = travel.EventGraph(chart)
     short.data.nxt = busy.data.nxt = make_index(None)
-    reveal = flag(event, 'OpenCourse', ACTIVE, True)
-    instructions.data.nxt = make_index(rounds.start_round(event, reveal))
-    ready = instructions
+
+    # Look across the glide from carpet seven to the first stone deck.
+    # Finish over the right shoulder so Link doesn't obscure Cucci.
+    left, right = decks[GLIDE_AFTER-1:GLIDE_AFTER+1]
+    gap = [(a+b)/2 for a, b in zip(left, right, strict=True)]
+    x, y, z = config['landing']
+    bx, by, bz = config['cucci']
+    preview = rounds.course_preview(
+        event, instructions, ([x+4., left[1]+11., z-25.], gap, 60.),
+        [('OverTheCarpets', [x-5., y+18., z-10.], decks[2], 56, 59.),
+         ('BehindCucci', [x+2.6, y+3.65, z-5.], [bx, by+1.5, bz], 40, 55.)],
+        rounds.start_round(event, None))
+    # The course controller creates both the bird and the decks on
+    # ACTIVE. Show them during the preview, before starting the timer.
+    ready = wait(event, 'SettleCourse', 8, preview)
+    ready = flag(event, 'OpenCourse', ACTIVE, True, ready)
+    ready = warp_player(event, 'FaceCucci', config['landing'], math.degrees(math.atan2(bx-x, bz-z)), ready)
+    ready = fade(event, 'LeaveHost', 'Out', ready)
     for i, key in enumerate((*PICKUPS, *FLIGHT_FLAGS, cucco.RACE_JOINED, EXPIRED)):
         ready = flag(event, f'Reset{i}', key, False, ready)
     funds = event.switch('EntryFee', 'PouchSystemActor', 'EventQueryHasRuppe',
@@ -191,12 +211,15 @@ def configure_finish(chart):
     chart.entry_points[0].main_event = make_index(check(event, 'StillPlaying', ACTIVE, rounds.stop_round(event, banner)))
 
 
-def compile_assets(romfs, destination):
+def compile_assets(romfs, destination, sea):
     from ainb import AINB
     import kings_second_helping_dreams as sensors
 
+    config = sea['lantern_run']
+    decks, _ = course(config, sea['water_center'][1])
     talk.compile_assets(HOST, destination, talk.message_file(HOST), HOST_CARDS,
-                        interaction=talk.interaction_graph(HOST, HOST, command=IDLE), configure=configure_host)
+                        interaction=talk.interaction_graph(HOST, HOST, command=IDLE),
+                        configure=partial(configure_host, config=config, decks=decks))
     talk.compile_assets(FINISH, destination, talk.message_file(FINISH), RESULT_CARDS, configure=configure_finish)
     logic = sensors.map_logic(romfs, MODULE)
     ranch = AINB.from_binary((romfs / cucco_flight.RANCH).read_bytes()).as_dict()
@@ -322,8 +345,11 @@ def add(config, static, dynamic, starts, start_template, original_bird, carpet, 
     source = scene_path(area, 'Static')
     if not any(a['Gyaml'] == donor and a['Hash'] == key for a in api.byml.loads(raw(source))['Actors']):
         raise ValueError('Missing standing Zora host')
-    compiled = {p: (talk.ASSETS / Path(p).name).read_bytes()
-                for p in (talk.flow_path(HOST), f'AI/{HOST}.root.ainb')}
+    decks, lights = course(config, water_y)
+    brain = f'AI/{HOST}.root.ainb'
+    compiled = {brain: host_balloons.stationary(HOST, IDLE, raw, api, busy=ACTIVE),
+                talk.flow_path(HOST): talk.flowchart(HOST, talk.message_file(HOST), HOST_CARDS,
+                                                     configure=partial(configure_host, config=config, decks=decks))}
     maps.update(make_speaker(HOST, donor, shape, IDLE, compiled, tables, resource, raw, api))
     finish = talk.flow_path(FINISH)
     maps[finish] = (talk.ASSETS / Path(finish).name).read_bytes()
@@ -334,7 +360,6 @@ def add(config, static, dynamic, starts, start_template, original_bird, carpet, 
     bird = cucco.place_dune_bird(static, PREFIX, config, used, srts, raw, scene_path, api, name=cucco.RACE_BIRD)
     static['Actors'][-1]['Name'] = 'LanternCucci'
     refs = {'IslandBird': original_bird, 'CourseBird': bird}
-    decks, lights = course(config, water_y)
     install_chime(maps, tables, resource, raw, api)
     # The stock SimulationCarpet rests .7 m above its base. Match it
     # with a thin walkable box and the same model while it is far away.

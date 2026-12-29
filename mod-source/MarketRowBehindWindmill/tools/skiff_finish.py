@@ -1,4 +1,4 @@
-"""One 512 px BC1 atlas per rack. Each boat uses just the page for its sail."""
+"""Each skiff and its reward sample use one shared 512 px BC1 page."""
 import functools
 import math
 from pathlib import Path
@@ -12,6 +12,7 @@ from sheik_textures import image_info
 
 ATLAS = 'MirageSea_Skiff_Timber_Linen_Trim_Alb'
 NIGHT = 'MirageSea_Skiff_Indigo_Linen_Trim_Alb'
+PEAKS = 'MirageSea_Skiff_Summit_Linen_Trim_Alb'
 MATTE = 'MirageSea_Skiff_Timber_Linen_Flat_Nrb'
 TEMPLATE = f'Tex/{ALBEDO}.bntx.zs'
 # Leave gutters for the mip filters. U runs up the sail and across the carpet.
@@ -20,7 +21,7 @@ WOOD = {'keel': (59, 39, 32), 'teal': (14, 81, 83), 'gold': (225, 160, 65),
         'line': (215, 187, 137), 'mast': (25, 106, 79)}
 PANELS = {'rug': (6, 102, 180, 308), 'sail': (199, 10, 178, 292),
           'planks': (6, 6, 180, 52), 'red': (6, 69, 180, 17)}
-PRINTS = {ib.DEFAULT: PANELS['sail'], ib.DIEGO: (199, 317, 178, 188),
+PRINTS = {ib.PEAKS: (199, 10, 178, 188), ib.DEFAULT: PANELS['sail'], ib.DIEGO: (199, 317, 178, 188),
           ib.WIND_RIG: (199, 6, 178, 146), ib.TWILIGHT: (199, 164, 178, 164),
           ib.MAJORA: (199, 341, 178, 164)}
 PANELS.update({name: (388 + 16*i, 270, 8, 228) for i, name in enumerate(WOOD)})
@@ -178,8 +179,12 @@ def print_pixels(rig):
     return pixels
 
 
-def linen(x, y, night):
-    if night:
+def linen(x, y, atlas):
+    # The original two pages are full. Give the Peaks print its own page
+    # so the sunset and tabby retain their original resolution and UVs.
+    if atlas == PEAKS:
+        rig = ib.PEAKS
+    elif atlas == NIGHT:
         if y < 158:
             return wind_canvas(x, 317 + round((y-6)*188/146))
         rig = ib.TWILIGHT if y < 335 else ib.MAJORA
@@ -195,7 +200,7 @@ def linen(x, y, night):
     return print_pixels(rig)[start:start+3]
 
 
-def pigment(x, y, night=False):
+def pigment(x, y, atlas=ATLAS):
     noise = ((x*11563 + y*8191 + x*y*521) % 31) - 15
     if x < 192 and y < 94:
         # Oxide red strakes with dark caulking, dry edges and bronze nail heads.
@@ -213,13 +218,13 @@ def pigment(x, y, night=False):
         color = base
     elif x < 384:
         if x >= 192:
-            color = linen(x, y, night)
+            color = linen(x, y, atlas)
         else:
             color = pennant(x, y) if y >= 420 else runner(x, y)
         shade = 1. + (.004*noise) - (.07 if (x+y) % 4 == 0 else 0.)
-        # Weather the sun, tabby and mask prints with the same dye wash
+        # Weather the sun, tabby, peaks and mask prints with the same dye wash
         # across the weave. Leave Wind and Twilight at their original values.
-        if x >= 192 and (not night or y >= 335):
+        if x >= 192 and (atlas != NIGHT or y >= 335):
             shade *= .86 + .018*math.sin(x*.17 + math.sin(y*.08)) + .001*noise
     else:
         if y < 256:
@@ -263,9 +268,9 @@ def tiled_offset(x, y, width, height):
     return group*512 + (x&4)*64 + (y&4)*32 + (x&2)*32 + (y&3)*16 + (x&1)*8
 
 
-def textures(template, *, night=False):
-    pixels = [[pigment(x, y, night) for x in range(512)] for y in range(512)]
-    return encode(template, NIGHT if night else ATLAS, pixels)
+def textures(template, *, atlas=ATLAS):
+    pixels = [[pigment(x, y, atlas) for x in range(512)] for y in range(512)]
+    return encode(template, atlas, pixels)
 
 
 def encode(template, atlas, pixels):

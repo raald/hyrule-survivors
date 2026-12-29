@@ -134,7 +134,10 @@ def paving(config, rampart, scene, used, srts, maps, tables, resource, raw, scen
         # the walking surface, keeping the collision on the same transform.
         if pillar:
             y += 1.5
-        thickness = y - config['wall_bottom_y'] if pillar else 3.
+        # The south corner rests on sandstone. A full-height end tile
+        # stretches the edge of the paving into a striped 40 m column.
+        south = center[1] > config['center_xz'][1] + radius
+        thickness = y - config['wall_bottom_y'] if pillar and not south else 3.
         size = [1.02 * depth, 1.02 * width]
         scale = [size[0] / dx, thickness / dy, size[1] / dz]
         turn = [math.pi, yaw, 0.]
@@ -306,7 +309,7 @@ def approach(config, rampart, carpet, scene, used, srts, api):
     arc = config['carpet_arc']
     radius = arc['radius_m']
     start, end = map(math.radians, arc['angles_deg'])
-    # The southwest dune is lower, so add two takeoff steps below the original four.
+    # Approach the northwest corner from the Colossus side of the north wall.
     steps = []
     for i, drop in enumerate(arc['drops_m']):
         theta = start + (end - start) * i / (len(arc['drops_m']) - 1)
@@ -316,10 +319,10 @@ def approach(config, rampart, carpet, scene, used, srts, api):
         if i < 3:
             outward += 1.
         along = arc['along_wall_m'] + radius * (math.sin(theta) - math.sin(start))
-        x, z = point(config['center_xz'], WEST, outer + outward, along)
+        x, z = point(config['center_xz'], NORTH, outer + outward, along)
         pos = [x, rampart['top_y'] - drop, z]
         steps.append(place(scene, carpet['Gyaml'], f'{RAMPART}/Carpet/{i - 1}', pos,
-                           [0., WEST, 0.], [1.] * 3, used, srts, api))
+                           [0., NORTH, 0.], [1.] * 3, used, srts, api))
         del scene['Actors'][-1]['Bakeable']
     return dict(actor=carpet['Gyaml'], source_hash=carpet['Hash'], steps=steps)
 

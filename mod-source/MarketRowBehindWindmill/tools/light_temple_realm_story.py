@@ -172,14 +172,14 @@ def return_to_player(event, following):
                         {'CameraResetPolicy': 1, 'CameraResetInterpolateCountScale': 0.}, follow)
 
 
-def frame_battle_camera(event, following):
+def frame_battle_camera(event, following, *, frames=30):
     from light_temple_realm import camera_params
 
     keep = event.action('KeepTheCenteredBattleCamera', 'EventCamera',
                         'EventTriggerSendKeepStateMessageToPlayerCamera',
                         {'ChangeToManualModeAfterEvent': True, 'IsKeepWithRelativePos': True,
                          'AfterKeepEndInterpolateCountScale': 1., 'KeepManualModeFrame': 30.}, following)
-    camera = camera_params('Player_Event', [0., 2.15, -4.2], [0., 1.3, 1.8], 30, 55.)
+    camera = camera_params('Player_Event', [0., 2.15, -4.2], [0., 1.3, 1.8], frames, 55.)
     camera['EnableCameraAlpha'] = False
     return event.action('MoveBehindThePlayerBeforeCombat', 'EventCamera', 'EventMoveToTargetPosCamera', camera, keep)
 

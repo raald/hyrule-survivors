@@ -544,10 +544,12 @@ def build(romfs, out, *, require_lakeside_song=False):
     import community_hall
     import inside_hyrule_castle
     import mansion_garden
-    import organ_room_explore
     import snow_mountain
     import flooded_wasteland
     import desert_seal
+    import field_maps
+    import field_scenes
+    import mansion_garden_epilogue
     import encounters
     import hall_guests
     import lake_cucco_companion
@@ -622,7 +624,6 @@ def build(romfs, out, *, require_lakeside_song=False):
     speaker_pages.update(pond_tower.messages('en'))
     speaker_pages.update(light_temple.messages('en'))
     speaker_pages.update(mansion_garden.messages('en'))
-    speaker_pages.update(organ_room_explore.messages('en'))
     speaker_pages.update(snow_mountain.messages('en'))
     speaker_pages.update(flooded_wasteland.messages('en'))
     speaker_pages.update(inside_hyrule_castle.messages('en'))
@@ -639,7 +640,7 @@ def build(romfs, out, *, require_lakeside_song=False):
         lake['maps'][ocarina] = ocarina_flow
         resource.need(ocarina, len(ocarina_flow) + max(resource.get(ocarina) - len(stock_ocarina), SCENE_PARSE_HEADROOM))
     farore_well.add(village, lake, shared, resource, raw, scene_path, banc_path, api,
-                    blueprints=blueprints, archery=lake_config['archery_approach'],
+                    romfs=romfs, blueprints=blueprints, archery=lake_config['archery_approach'],
                     gerudo_chests=lake_config['gerudo_waypoint_chests'], forest_chests=row_config['forest_waypoint_chests'],
                     guard_dialogue=row_config['fortress_child_dialogue'],
                     captain_config=row_config['fortress_child_captain'], owl_config=row_config['fortress_owl'],
@@ -662,7 +663,10 @@ def build(romfs, out, *, require_lakeside_song=False):
                         **light_temple.EVENT_DONORS,
                         **community_hall.EVENT_DONORS,
                         **mansion_garden.EVENT_DONORS,
-                        **organ_room_explore.EVENT_DONORS,
+                        character_talk.event_name(snow_mountain.bowl.START): 'FaroreWindArrive',
+                        character_talk.event_name(snow_mountain.bowl.RESULTS): 'FaroreWindArrive',
+                        character_talk.event_name(snow_mountain.bowl.REBOUND): 'MiniGame_BombchuBowling_BulletsNoneFinish',
+                        character_talk.event_name(snow_mountain.bowl.FINISH): 'MiniGame_BombchuBowling_BulletsNoneFinish',
                         character_talk.event_name(snow_mountain.ARRIVE): 'FaroreWindArrive',
                         character_talk.event_name(flooded_wasteland.ARRIVE): 'FaroreWindArrive',
                         character_talk.event_name(flooded_wasteland.island.WELCOME): 'FaroreWindArrive',
@@ -697,15 +701,14 @@ def build(romfs, out, *, require_lakeside_song=False):
                        guests=lake_config['hall_guests'], pond_route=lake_config['pond_zora_route'])
     mansion_garden.add(village, lake, KAKARIKO, row_config['adult_kakariko']['mansion_garden'], shared,
                        resource, raw, scene_path, banc_path, api)
-    organ_room_explore.add_visit(lake, row_config['adult_kakariko']['mansion_garden']['reset_pot'], shared,
-                                resource, raw, scene_path, banc_path, api)
     flooded_wasteland.add(village, lake, lake_config['flooded_wasteland'],
                           row_config['adult_kakariko']['mansion_garden']['reset_pot'], shared, resource, raw,
                           scene_path, banc_path, api, shed_walk=result['lake_report']['details']['shed_walk'])
     inside_hyrule_castle.add(lake, lake_config['inside_hyrule_castle'], lake_config['radii_m'], shared,
                             resource, raw, scene_path, banc_path, api,
                             column_stack=lake_config['light_temple']['decoration']['gallery_column_stack'])
-    snow_mountain.add(village, lake, shared, resource, raw, scene_path, banc_path, api)
+    snow_mountain.add(village, lake, shared, resource, raw, scene_path, banc_path, api, romfs)
+    field_maps.install(lake, resource, raw, dictionaries)
     desert_seal.add(lake, shared, resource, raw, scene_path, api)
     inside_hyrule_castle.kings.add_kakariko(village, scene_path, resource, api)
     inside_hyrule_castle.kings.plan.add(village, lake, shared, resource, raw, scene_path, api)
@@ -731,6 +734,8 @@ def build(romfs, out, *, require_lakeside_song=False):
         files.update(edition['maps'])
         files.update(shared)
         for path, data in files.items():
+            if path.endswith(('.bfevfl', '.bfevfl.zs')):
+                data = mansion_garden_epilogue.visit_keys(field_scenes.destinations(data))
             if outputs.setdefault(path, data) != data:
                 raise ValueError(f'The Kakariko and Lake Hylia builds disagree on {path}')
         sites[site] = dict(edition['report'], source_mod=source, outputs=sorted(files))

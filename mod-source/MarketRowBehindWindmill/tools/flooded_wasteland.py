@@ -6,6 +6,7 @@ from pathlib import Path
 import struct
 
 import bean_ride
+import field_scenes
 import valley_bean
 import sea_markers
 import sea_crossings
@@ -22,7 +23,6 @@ import sky_course
 import character_talk as talk
 import lake_cucco_companion as cucco
 import nowhere_terrace as terrace
-import organ_room_explore as organ
 import pond_playarea as hall
 import pond_round
 import waystone_travel as travel
@@ -30,10 +30,10 @@ import waystone_travel as travel
 # The game spells the region "Hounted" in its terrain and scene paths.
 STOCK = 'HountedWasteland_Adult'
 LEGACY_AREA = 'HountedWasteland_Flooded'
-AREA = 'LightAges_MirageSea'
+AREA = field_scenes.SEA
 VISITED = f'IsVisitLocation.{LEGACY_AREA}'
 LEGACY_NOWHERE = 'HountedWasteland_Nowhere'
-NOWHERE = 'LightAges_DesertProvince'
+NOWHERE = field_scenes.DESERT
 NOWHERE_VISITED = f'IsVisitLocation.{LEGACY_NOWHERE}'
 DUNE_START = 'Dunes'
 RAMPART = terrace.RAMPART
@@ -45,7 +45,7 @@ LAMP_PLANTS = {
     5: 16031620025287948433, 7: 6864258715476316436, 8: 5889429080455946195,
     9: 13674182767492212030, 10: 933543018751849934, 11: 15681477845385204205,
 }
-WORK = f'Work/Banc/Scene/LightAges/{AREA}.bcett.json'
+WORK = field_scenes.work(AREA)
 START = 'WestShore'
 ARRIVE = LEGACY_AREA + '_Arrival'
 CROSSINGS = (lake_cliff_bridge.DEPART, *sea_crossings.PASSAGES)
@@ -304,7 +304,7 @@ def compile_assets(romfs, destination):
                             interaction=talk.interaction_graph(actor, actor, command=command),
                             configure=partial(zora_conversation, command=command))
     talk.compile_assets(ARRIVE, destination, talk.message_file(ARRIVE), ('Unused',),
-                        configure=partial(organ.configure_arrival, reveal_name='RevealShore'))
+                        configure=partial(travel.configure_arrival, reveal_name='RevealShore'))
 
 
 def collision_grid(area):
@@ -726,11 +726,14 @@ def scenery(source, config):
     return dict(Actors=actors, FilePath=WORK)
 
 
-def register_location(settings, static, maps, resource, api, area=AREA, *, title=None, volume=None):
+def register_location(settings, static, maps, resource, api, area=AREA, *, title=None, volume=None, raw=None):
+    import field_maps
     from community_hall import LOCATION_AREAS, LOCATION_INFO, unmapped_location
 
     marker, = (a for a in static['Actors'] if a['Gyaml'] == 'LocationArea')
     marker.update(Dynamic={}, Translate=[12., 75., -22.], Scale=[300., 100., 300.])
+    if area == AREA:
+        marker.update(Translate=[-33.5, 100., -4.15], Scale=[800., 220., 560.])
     if area == NOWHERE:
         marker.update(Translate=[0., 100., 0.], Scale=[810., 200., 810.])
     if volume:
@@ -741,7 +744,8 @@ def register_location(settings, static, maps, resource, api, area=AREA, *, title
     point, = zone['PointDataList']
     if point['InstanceID'] != marker['Hash']:
         raise ValueError('Wasteland location marker does not match the zone')
-    location = unmapped_location(settings, marker, area)
+    location = (field_maps.register(settings, marker, area, raw) if area in field_maps.FIELDS
+                else unmapped_location(settings, marker, area))
     areas[area] = dict(areas[STOCK], Zone=[dict(zone, LocationName=location,
                                               PointDataList=[dict(point, Trans=marker['Translate'])])])
     info = api.byml.loads(old_info)
@@ -938,14 +942,29 @@ def add_nowhere(config, source, marker, west, starts, registry, reference, maps,
 
     # Terrain and the compound grid provide the outer dunes. Leave the
     # flooded field's lake, ruins, triggers and actors out of this scene.
-    work = WORK.replace(AREA, NOWHERE)
+    work = field_scenes.work(NOWHERE)
     static = dict(Actors=[dict(marker)], PhiveHeader=source['PhiveHeader'], FilePath=work)
     dynamic = dict(Actors=[], FilePath=work)
     if NOWHERE in starts or any(row['__RowId'] == NOWHERE for row in registry):
         raise ValueError(f'{NOWHERE} already registered')
     starts[NOWHERE] = {}
+    # Come in below the saddle. The horse waits off the east flank
+    # of the first arch, clear of the return trigger.
+    ground = sea_crossings.sand_height(raw)
+
+    def above_sand(x, z):
+        return [x, ground(x, z) + .1, z]
+
+    # The north dune is about ten metres higher than the former takeoff.
+    # Retain all six separate floors and the last 1.2 m step to the roof.
+    arc = config['carpet_arc']
+    rim = arc['drops_m'][-1]
+    drops = [rim + 2.2*i for i in reversed(range(len(arc['drops_m'])))]
+    config = dict(config, landing=above_sand(6., 255.), horse_home=above_sand(16., 261.),
+                  horse_warp=above_sand(16., 265.), horse_entry=above_sand(15., 269.),
+                  cucci=above_sand(-62., -117.5), carpet_arc=dict(arc, along_wall_m=106., drops_m=drops))
     landing = config['landing']
-    rotation = [0., math.radians(config['landing_yaw_degrees']), 0.]
+    rotation = [0., math.pi, 0.]
     arrival = place_start(starts[NOWHERE], DUNE_START, NOWHERE + '/Arrival', static, dynamic,
                           landing, rotation, api, template=west)
     starts[NOWHERE][''] = dict(starts[NOWHERE][DUNE_START])
@@ -973,16 +992,22 @@ def add_nowhere(config, source, marker, west, starts, registry, reference, maps,
     roof['rings'] = terrace.masonry(config, roof, *args)
     roof['mist'] = terrace.floor_mist(config, roof, static, used, srts, maps, resource, raw, scene_path, api)
     roof['torches'] = terrace.torches(config, roof, dynamic, used, srts, raw, scene_path, api)
+    # Trim 5% of the original width from the west only. Run the entire
+    # south wall through the backstop, inside the sea crossing sensor.
+    (_, _, gate_z), (_, _, depth), target = sea_crossings.PASSAGES[sea_crossings.BEACH]
+    west, east = -limit + .05 * (2 * limit), limit
+    north, south = -limit, gate_z + depth - 4.
+    if not gate_z < target[2] < south - 1.:
+        raise ValueError('The sea crossing needs room to finish before the wall')
     boundary, horse_rim = [], []
-    for axis in (0, 2):
-        for sign in (-1, 1):
-            # The heightfield drops away at about 400 m. Keep the rim
-            # inside it with matching player and horse barriers.
-            pieces = math.ceil(2 * limit / 32.)
-            length = 2 * limit / pieces
+    for axis, sides, low, high in ((0, (west, east), north, south), (2, (north, south), west, east)):
+        # Overlap adjacent 4 m donor boxes by a metre, including the corners.
+        pieces = math.ceil((high - low) / 32.)
+        length = (high - low) / pieces
+        for sign, edge in zip((-1, 1), sides):
             for i in range(pieces):
-                pos, size = [sign * limit, 40., sign * limit], [.5, 35., .5]
-                pos[2 - axis] = -limit + (i + .5) * length
+                pos, size = [edge, 40., edge], [.5, 35., .5]
+                pos[2 - axis] = low + (i + .5) * length
                 size[2 - axis] = (length + 1.) / 4
                 boundary.append(place(dynamic, PLAYER_BARRIER, f'{NOWHERE}/Edge/{axis}/{sign}/{i}',
                                       pos, [0.] * 3, size, used, srts, api))
@@ -992,14 +1017,15 @@ def add_nowhere(config, source, marker, west, starts, registry, reference, maps,
 
     settings = field_settings(raw, banc_path, api, reference)
     settings.update(Banc={'Main': work}, WorldMgrName=api.fmt.work(WORLD), IsEnableRide=True)
-    location = register_location(settings, static, maps, resource, api, NOWHERE)
+    location = register_location(settings, static, maps, resource, api, NOWHERE, raw=raw)
     maps[banc_path(NOWHERE)] = api.byml.dumps(settings)
     for layer, scene in (('Static', static), ('Dynamic', dynamic)):
         maps[scene_path(NOWHERE, layer)] = api.byml.dumps(scene)
     return dict(area=NOWHERE, source=STOCK, location=location, arrival=arrival, landing=landing, cucci=bird,
                 collision=dict(source=STOCK, folder=PHYSICS, tiles=GRID_SIZE ** 2),
                 rampart=rampart, roof=roof, triforce=triforce, horse_anchors=horses,
-                boundary=dict(actor=PLAYER_BARRIER, limit=limit, sections=boundary, horse_sections=horse_rim),
+                boundary=dict(actor=PLAYER_BARRIER, limit=limit, sections=boundary, horse_sections=horse_rim,
+                              bounds_xz=[west, east, north, south]),
                 enemy_exclusion=quiet)
 
 
@@ -1023,7 +1049,11 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
     valley_starts = valley_bean.legacy_starts(village, lake, starts, scene_path, api)
     for actor in FLOWS:
         path = talk.flow_path(actor)
-        maps[path] = (talk.ASSETS / Path(path).name).read_bytes()
+        if actor in sea_crossings.PROVINCE_ROUTES:
+            maps[path] = talk.flowchart(actor, talk.message_file(actor), ('Unused',),
+                                        configure=partial(sea_crossings.configure, event=actor))
+        else:
+            maps[path] = (talk.ASSETS / Path(path).name).read_bytes()
         resource.need(path, len(maps[path]) + 65536)
 
     layers = ('Static', 'Dynamic')
@@ -1203,7 +1233,7 @@ def add(village, lake, config, pot, shared, resource, raw, scene_path, banc_path
         resource.need(path, resource.get(path) + max(0, len(shared[path]) - len(old)) + 8192)
 
     settings = field_settings(raw, banc_path, api, reference)
-    location = register_location(settings, static, maps, resource, api)
+    location = register_location(settings, static, maps, resource, api, raw=raw)
     split = len(config['reef'])
     markers = plants[split:]
     points = [(p['position'][0], p['sand_y'], p['position'][2]) for p in markers]

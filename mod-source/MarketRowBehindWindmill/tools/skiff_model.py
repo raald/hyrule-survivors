@@ -29,6 +29,8 @@ def path_for(model):
 
 
 def atlas_for(model):
+    if model in (MODELS[ib.PEAKS], SAMPLE_MODELS[ib.PEAKS]):
+        return finish.PEAKS
     night = (RACK_MODEL, *(m[r] for m in (MODELS, SAMPLE_MODELS) for r in ib.LEFT))
     return finish.NIGHT if model in night else finish.ATLAS
 
@@ -207,7 +209,7 @@ def sail_width(u, rig):
         return 1-u
     if rig == ib.WIND_RIG:
         return finish.wind_width(u)
-    # Match the raked head and long straight edge of the three embroidered prints.
+    # Match the raked head and long straight edge of the embroidered prints.
     return 1-.2*u/.76 if u <= .76 else .8*(1-u)/.24
 
 
@@ -218,7 +220,7 @@ def sail_uv(u, v, rig):
 
 
 def rack(rigs):
-    """Bamboo rods tied to the native timber rails. Leave the bare slot empty."""
+    """Bamboo rods tied to the native timber rails. Collectibles hang on separate, gated actors."""
     mesh = Mesh()
     for rig, x in zip(rigs, RODS, strict=True):
         mesh.spar((x, .435, .19), (x, 1.94, .19), .029, 'cedar')
@@ -298,8 +300,7 @@ def geometry(deck, rig=ib.DEFAULT):
     mesh = Mesh()
     hull(mesh, deck)
     figurehead(mesh)
-    if rig != ib.BARE:
-        rigging(mesh, rig)
+    rigging(mesh, rig)
     return mesh
 
 
@@ -380,7 +381,7 @@ def bind_model(actor, model_name, mesh, maps, tables, files, resource, raw, api,
         if paint:
             textures = finish.encode(raw(finish.TEMPLATE), atlas, paint())
         else:
-            textures = finish.textures(raw(finish.TEMPLATE), night=atlas == finish.NIGHT)
+            textures = finish.textures(raw(finish.TEMPLATE), atlas=atlas)
         for key, data in textures.items():
             maps[key] = data
             resource.need(key, max(resource.get(finish.TEMPLATE), len(data)) + 65536)

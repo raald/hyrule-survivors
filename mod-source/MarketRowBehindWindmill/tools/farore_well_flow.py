@@ -7,6 +7,7 @@ import io
 from pathlib import Path
 
 import bridge_blueprint as bridges
+import field_scenes
 import carpenter_flags as flags
 import carpenter_mission as mission
 import carpenter_prototype as prototype
@@ -522,13 +523,12 @@ def encode_warp(flow):
     return binary
 
 
-def compile_arrival_sequence(romfs, courtyard_room):
+def compile_arrival_sequence(romfs, courtyard_room, destination=talk.ASSETS):
     import island_boat
     import carpenter_construction as construction
     import community_hall
     import inside_hyrule_castle
     import lake_cucco_companion
-    import organ_room_explore
     import snow_mountain
     import flooded_wasteland
     import light_temple
@@ -536,8 +536,8 @@ def compile_arrival_sequence(romfs, courtyard_room):
     import outfit_state
     import sheik_blade
 
-    construction.compile_asset(romfs, talk.ASSETS, asset_name=ARRIVAL_SEQUENCE,
-                               course_active=flooded_wasteland.sky_course.ACTIVE,
+    return construction.compile_asset(romfs, destination, asset_name=ARRIVAL_SEQUENCE,
+                               course_active=(flooded_wasteland.sky_course.ACTIVE, snow_mountain.bowl.ACTIVE),
                                arrival_rooms=(*quest.ROOMS.items(), (forest.MAIN_START, forest.MAIN_ROOM),
                                               (forest.CHILD_START, courtyard_room),
                                               (quest.DEKU_BOSS_DOOR_START, quest.DEKU_BOSS_DOOR_ROOM)),
@@ -546,7 +546,13 @@ def compile_arrival_sequence(romfs, courtyard_room):
                                # marker across garden saves and the Day 1 bed preview.
                                clear_on_entry=dict.fromkeys(('Market_Child', inside_hyrule_castle.AREA),
                                                             inside_hyrule_castle.kings.OUTSIDE),
-                               reset_flags=(*outfit_state.TRANSIENT_FLAGS, sheik_blade.HIDE_MASTER_SHEATH,
+                               mark_on_entry={flooded_wasteland.AREA: flooded_wasteland.VISITED,
+                                              flooded_wasteland.NOWHERE: flooded_wasteland.NOWHERE_VISITED,
+                                              snow_mountain.AREA: 'IsVisitLocation.' + field_scenes.PREVIOUS[snow_mountain.AREA],
+                                              snow_mountain.burnt.AREA: 'IsVisitLocation.' + field_scenes.PREVIOUS[snow_mountain.burnt.AREA]},
+                               reset_flags=(*mansion_garden.epilogue.SUMMONED, *snow_mountain.bowl.FLAGS[1:],
+                                            *snow_mountain.bowl.TRANSIENT,
+                                            *outfit_state.TRANSIENT_FLAGS, sheik_blade.HIDE_MASTER_SHEATH,
                                             *lake_cucco_companion.TRANSIENT_FLAGS, *flooded_wasteland.sky_course.FLIGHT_FLAGS,
                                             flooded_wasteland.island.island_boat.RENTED,
                                             flooded_wasteland.island.island_boat.RIDING,
@@ -559,16 +565,19 @@ def compile_arrival_sequence(romfs, courtyard_room):
                                                flooded_wasteland.island.island_crest.ON_SAND),),
                                map_flags=((flooded_wasteland.AREA, flooded_wasteland.sky_course.mirage_swim.IN_SEA),
                                           (flooded_wasteland.island.AREA, island_boat.LAUNCHED)),
-                               arrival_flags=island_boat.arrival_flags(),
+                               # Only the score ceremony needs the summit after the Codex.
+                               arrival_flags=(*island_boat.arrival_flags(),
+                                              (snow_mountain.AREA, snow_mountain.book.CARRIED,
+                                               (snow_mountain.bowl.RETURN,), snow_mountain.mountain_roll.AT_FOOT, False)),
                                map_variants=(((flooded_wasteland.island.AREA, flooded_wasteland.AREA),
                                               island_boat.DEFAULT_OUT,
                                               tuple((flag, island_boat.OUT[rig], island_boat.UNLOCKS.get(rig))
                                                     for rig, flag in island_boat.PREFERENCES.items())),),
                                no_autosave=(mansion_garden.AREA, community_hall.AREA,
                                             *light_temple.AREAS, light_temple.realm.AREA, mansion_garden.finale.AREA,
-                                            organ_room_explore.AREA, flooded_wasteland.AREA, flooded_wasteland.NOWHERE,
+                                            flooded_wasteland.AREA, flooded_wasteland.NOWHERE,
                                             flooded_wasteland.island.AREA, flooded_wasteland.dusk.AREA, *inside_hyrule_castle.AREAS,
-                                            snow_mountain.AREA, snow_mountain.burnt.AREA))
+                                            snow_mountain.AREA, snow_mountain.burnt.AREA, snow_mountain.bowl.AREA))
 
 
 def compile_assets(romfs, source):
@@ -577,7 +586,6 @@ def compile_assets(romfs, source):
     import build_row as api
     import bowling_schedule
     import inside_hyrule_castle
-    import organ_room_explore
     import snow_mountain
     import flooded_wasteland
     import carpenter_tent
@@ -603,13 +611,12 @@ def compile_assets(romfs, source):
     config = json.loads((api.MOD / 'row.json').read_text())
     lake_config = json.loads((api.MOD.parent / 'LakeHyliaHousing/housing.json').read_text())
     pond_playarea.compile_assets(romfs, talk.ASSETS)
-    organ_room_explore.compile_assets(talk.ASSETS)
     snow_mountain.compile_assets(romfs, talk.ASSETS)
     flooded_wasteland.compile_assets(romfs, talk.ASSETS)
     flooded_wasteland.shelter.compile_shade(romfs, talk.ASSETS)
     flooded_wasteland.valley_bean.compile_assets(romfs, talk.ASSETS)
     flooded_wasteland.sea_crossings.compile_assets(romfs, talk.ASSETS)
-    flooded_wasteland.sky_course.compile_assets(romfs, talk.ASSETS)
+    flooded_wasteland.sky_course.compile_assets(romfs, talk.ASSETS, lake_config['flooded_wasteland'])
     inside_hyrule_castle.compile_assets(talk.ASSETS, romfs)
     inside_hyrule_castle.royal_entry.compile_assets(romfs, talk.ASSETS)
     hall_guests.compile_assets(lake_config['hall_guests'], talk.ASSETS)

@@ -1,5 +1,6 @@
 """The western headland, a one-time island deed and a private grassy island."""
 import math
+import field_scenes
 from itertools import combinations
 from pathlib import Path
 
@@ -151,15 +152,15 @@ LEND = {
 
 SAILS = {
     'en': ("Which rig should we use?\nYour boat will return to the pier.", "Wind's Sail", 'Twilight Stitch',
-           "Majora's Swath", 'Default Cloth', "Diego's Delight", 'No Sail'),
+           "Majora's Swath", 'Default Cloth', "Diego's Delight", "Peak's Breeze"),
     'de': ('Welche Takelung möchtest du?\nDein Boot kehrt zum Steg zurück.', 'Windsegel', 'Dämmerstich',
-           'Majoras Tuch', 'Standardtuch', 'Diegos Freude', 'Ohne Segel'),
+           'Majoras Tuch', 'Standardtuch', 'Diegos Freude', 'Gipfelbrise'),
     'fr': ('Quelle voile choisir ?\nLa barque reviendra au ponton.', 'Voile du vent', 'Point du crépuscule',
-           'Étoffe de Majora', 'Toile classique', 'Joie de Diego', 'Sans voile'),
+           'Étoffe de Majora', 'Toile classique', 'Joie de Diego', 'Brise du sommet'),
     'es': ('¿Cómo quieres navegar?\nTu barca volverá al muelle.', 'Vela del viento', 'Punto crepuscular',
-           'Manto de Majora', 'Lona original', 'Delicia de Diego', 'Sin vela'),
+           'Manto de Majora', 'Lona original', 'Delicia de Diego', 'Brisa de la cima'),
     'it': ('Come vuoi navigare?\nLa barca tornerà al molo.', 'Vela del vento', 'Punto crepuscolo',
-           'Drappo di Majora', 'Tela originale', 'Gioia di Diego', 'Senza vela'),
+           'Drappo di Majora', 'Tela originale', 'Gioia di Diego', 'Brezza di vetta'),
 }
 
 
@@ -213,7 +214,7 @@ def messages(language):
     }
     racks = {}
     for name, rigs in RACKS.items():
-        pages = {key: hints.get(language, hints['en']) if len(set(options) - {island_boat.BARE}) <= 1 else question
+        pages = {key: hints.get(language, hints['en']) if len(options) <= 1 else question
                  for key, options in rack_options(rigs)}
         racks[name] = {**pages, '0004': cancel, **{f'{i:04d}': labels[r] for i, r in enumerate(rigs, 1)}}
     return {SELLER: {'Offer': offer, 'Short': short, 'Deed': deed, 'Owned': owned,
@@ -802,7 +803,7 @@ def add(config, source, marker, template, water, starts, registry, reference, ma
     import waystone_travel as travel
     from community_hall import CAMERA_BARRIER, place_barrier
 
-    work = sea.WORK.replace(sea.AREA, AREA)
+    work = field_scenes.work(AREA)
     static = dict(Actors=[dict(marker)], PhiveHeader={'PlacementGroups': []}, FilePath=work)
     dynamic = dict(Actors=[], FilePath=work)
     ids = identity((static, dynamic))

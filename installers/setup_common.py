@@ -94,11 +94,13 @@ def stage_source(payload, *, patch_only=False):
     allowed = {
         f'{row}/BFRES-LICENSE.txt',
         *(f'{row}/princess_plan_text/{lang}.json' for lang in ('de', 'es', 'fr', 'it')),
-        *(f'{row}/sail_art/{name}.rgb.z' for name in ('Diego', 'Majora', 'Twilight')),
+        *(f'{row}/sail_art/{name}.rgb.z' for name in ('Diego', 'Majora', 'Twilight', 'Peaks')),
+        *(f'{row}/field_art/{prefix}{stem}.astc.z' for prefix in ('', 'Mini_')
+          for stem in ('MirageSea', 'DesertProvince', 'DualityPeaks')),
         *(f'{row}/sail_art/{name}.rgba.z' for name in ('Hall', 'Harbor')),
     }
     if set(assets) != allowed:
-        raise ValueError('Expected the format license, four translations and five sail and sign build assets.')
+        raise ValueError('Expected the format license, four translations and the sail, sign and field map build assets.')
     for name in assets:
         target = payload / name
         target.parent.mkdir(parents=True, exist_ok=True)

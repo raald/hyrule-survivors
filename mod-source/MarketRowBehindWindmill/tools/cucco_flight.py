@@ -183,4 +183,11 @@ def rental_jump(raw, common, height):
     stop = graph.select(graph.read(RIDING), graph.write(RIDING, False),
                         graph.native('DropItem.root', 'OneshotDoNothing'))
     root['Plugs']['Child'].append({'Name': '', 'Node Index': stop['Node Index']})
+    # B must neither release the guard nor launch the player off the ball.
+    # Bypass the whole Jump command, including both native and Cucci impulses.
+    from goron_bowling import ACTIVE
+    gate = graph.select(graph.read(ACTIVE), graph.native('DropItem.root', 'OneshotDoNothing'), root)
+    root['Flags'].remove('Is Root Node')
+    gate['Flags'].append('Is Root Node')
+    data['Commands'][0]['Root Node Index'] = gate['Node Index']
     return graph.binary()

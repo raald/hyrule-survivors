@@ -31,8 +31,8 @@ def install(nodes, read, add, branch, boolean, end):
         node['Plugs']['Child'] = [{'Name': '', 'Node Index': child} for child in children]
         return node['Node Index']
 
-    def enable(*keys):
-        return sequence(*(index(nodes[4], GameDataFullName=name, Value=True) for name in keys))
+    def enable(*keys, value=True):
+        return sequence(*(index(nodes[4], GameDataFullName=name, Value=value) for name in keys))
 
     def when(name, yes, no=end):
         return branch(index(boolean, GameDataFullName=name, IsDirect=False), yes, no)
@@ -122,6 +122,19 @@ def install(nodes, read, add, branch, boolean, end):
         when(plan.BEGUN, missing(q.JOURNAL, princess)),
         any_of((outfit.ACTIVE, plan.BEGUN, plan.FINISHED_ONCE), enable(outfit.COMPANIONS)),
     ]
+
+    # Both relics are retained by some replay routes. An active early
+    # journal is authoritative even if the previous feast still says Done.
+    # Do this after the legacy inferences, before the native challenge sync.
+    # Neither possession alone nor a completed journal may restart the plan.
+    handoff = sequence(enable(plan.BEGUN, plan.SENT), write(q.JOURNAL, plan.DECODE))
+    replay = sequence(enable(q.DONE, q.STARTED, call.STRUCK, call.WON, value=False),
+                      write(call.JOURNAL, call.PLAN))
+    repair = sequence(when(q.DONE, replay), handoff)
+    early = end
+    for step in reversed(plan.HANDOFF_STEPS):
+        early = objective(q.JOURNAL, step, repair, early)
+    story.append(when(plan.RELICS[0], when(plan.RELICS[1], early)))
 
     def resume(step):
         return sequence(enable(call.STARTED, call.TEMPLE_CLEARED, temple.FINISHED_ONCE, call.TRAVEL_HINT_PENDING),

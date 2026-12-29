@@ -17,15 +17,19 @@ These builders work without game files. On Windows, use `py` in place of `python
 
 ## Longshot 4.3.1 stable
 
+Version 4.5.1 includes Goron Bowl Roll, the Peak's Breeze sail and the new local maps.
+The six files in `tools/field_art` supply the custom map pixels. The builder reads
+the texture containers from your RomFS. No previous mod build is required.
+
 Use the original game 1.1.1 RomFS folder and allow several GB of temporary storage.
-The builder generates the native mod locally, then checks and packs two version 4.4.0 files.
+The builder generates the native mod locally, then checks and packs two version 4.5.1 files.
 
 ### Windows PowerShell
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r mod-source\MarketRowBehindWindmill\requirements.txt mmh3==5.3.1
-.\.venv\Scripts\python.exe installers\build_longshot_440.py --romfs "D:\Game\romfs" --builder "D:\Tools\longshot-builder-v4.3.1-windows-x64.exe"
+.\.venv\Scripts\python.exe installers\build_longshot_451.py --romfs "D:\Game\romfs" --builder "D:\Tools\longshot-builder-v4.3.1-windows-x64.exe"
 ```
 
 ### Linux
@@ -33,11 +37,11 @@ py -3.12 -m venv .venv
 ```sh
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r mod-source/MarketRowBehindWindmill/requirements.txt mmh3==5.3.1
-.venv/bin/python installers/build_longshot_440.py --romfs "/path/to/romfs" --builder "/path/to/longshot-builder"
+.venv/bin/python installers/build_longshot_451.py --romfs "/path/to/romfs" --builder "/path/to/longshot-builder"
 ```
 
 Add and enable both files from `dist/longshot-split/` in Longshot, Assets first.
-Disable the old single-package edition. For later builds, repeat the last command.
+Disable any older editions of both parts. For later builds, repeat the last command.
 
 The builder shares identical components and outfit meshes to fit Longshot’s limit of
 1,024 declarations per package. It checks dependencies, content and patches in a temporary

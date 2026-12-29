@@ -62,7 +62,8 @@ def descriptions(game, assets):
 
 
 def main(default_build=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=f'Build The Light Between Ages {VERSION} as two matching archives for stable Longshot.')
     parser.add_argument('--builder', type=Path, required=True, help='Longshot stable 4.3.1 executable')
     parser.add_argument('--romfs', type=Path, required=True, help='Original game 1.1.1 romfs directory')
     parser.add_argument('--from-build', type=Path, default=default_build,

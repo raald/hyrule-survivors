@@ -132,7 +132,7 @@ def patch_modules(native, common, optics, fallback, plates):
         position = echo.grounded_position(graph)
         departure = echo.capture_departure(graph, position, fallback)
         menu = graph.write(REQUESTED, True)
-        gardens = (garden.AREA, garden.epilogue.AREA)
+        gardens = (garden.AREA,)
         garden_menu = graph.select(graph.read(FINISHED_ONCE), menu, use_spell)
         outside = in_temple(graph, garden_menu, use_spell, areas=gardens)
         input_route['Node Index'] = in_temple(graph, menu, outside)['Node Index']

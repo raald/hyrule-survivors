@@ -1,5 +1,4 @@
 """Call the real sages in the garden after clearing the Temple of Light."""
-import copy
 from functools import partial
 from pathlib import Path
 
@@ -13,12 +12,15 @@ from waystone_travel import EventGraph
 
 
 LEGACY_AREA = 'MarketRowWindmill_MansionGardenSealed'
-AREA = 'LightAges_MansionGardenSealed'
+RETIRED_AREA = 'LightAges_MansionGardenSealed'
 COMPLETE = 'MansionGarden_SealComplete'
 ACTORS = tuple(actor.replace('MansionGarden_', 'MansionGarden_True') for actor in sages.ACTORS)
-SUMMONED = tuple(actor + 'Summoned' for actor in ACTORS)
+# Leave existing saves and all subsequent slot numbers intact. The old
+# summon bits are retired and never consulted, including on an old save.
+RETIRED = tuple(actor + 'Summoned' for actor in ACTORS)
+SUMMONED = tuple(actor + 'Visiting' for actor in ACTORS)
 REPLAY_PENDING = 'MansionGarden_SealReplayPending'
-SAVE_FLAGS = (COMPLETE, *SUMMONED, REPLAY_PENDING)
+SAVE_FLAGS = (COMPLETE, *RETIRED, REPLAY_PENDING)
 MENU = 'MansionGarden_SealedSagesHelp'
 LOGIC = f'Logic/{LEGACY_AREA}.logic.module.ainb'
 PAGES = ('Secret', 'Confidence', 'Afterward')
@@ -133,6 +135,16 @@ ALL_HERE = {
 }
 
 
+def visit_keys(data):
+    # The checked-in menu, controllers and replay events have string
+    # pools with absolute offsets. Both suffixes occupy eight bytes.
+    for old, new in zip(RETIRED, SUMMONED, strict=True):
+        if len(old) != len(new):
+            raise ValueError('Recompile garden assets for longer summon keys')
+        data = data.replace(old.encode() + b'\0', new.encode() + b'\0')
+    return data
+
+
 def messages(language):
     return {
         MENU: {**spell.messages((MENU,), language)[MENU],
@@ -188,7 +200,7 @@ def compile_assets(destination, romfs):
     logic.write(destination / Path(LOGIC).name)
 
 
-def add_summons(dynamic, area, garden_area, layout, position, spirits, used, srts, api, scene_path):
+def add_summons(dynamic, area, layout, position, spirits, used, srts, api, scene_path):
     from fortress_visit import work_path
     from lake_details import place
     from light_temple import SAGES
@@ -207,7 +219,7 @@ def add_summons(dynamic, area, garden_area, layout, position, spirits, used, srt
         ghost = spawn(actor, actor, old['position'], old['rotation'], old['scale'])
         references.append((actor, ghost['hash']))
         ghosts.append(dict(ghost, actor=actor, source_actor=native, speaker=speaker, source_hash=old['hash'],
-                           source_scene=scene_path(garden_area, 'Dynamic'), flag=flag, song=echo.SAGE_CUES[sage],
+                           source_scene=scene_path(area, 'Dynamic'), flag=flag, song=echo.SAGE_CUES[sage],
                            collision_shape=None, opacity=sages.OPACITY))
     dynamic.setdefault('AiGroups', []).append({
         'Hash': api.windmill_elevator.fresh_id(f'{area}/SagesHelp', used), 'Logic': work_path(LOGIC),
@@ -216,28 +228,12 @@ def add_summons(dynamic, area, garden_area, layout, position, spirits, used, srt
     return ghosts
 
 
-def add(static, dynamic, *, garden_area, layout, settings, portal, rock, spirits, registry, starts, maps, tables,
-        resource, raw, api, scene_path, banc_path):
-    from farore_well import identity
-    from lake_details import place
+def install(spirits, maps, tables, resource, raw, api):
+    """The original garden hosts both the quest spirits and the summonable sages."""
     from lake_talk import make_speaker
-    from light_temple import FINISHED_ONCE, SAGES
+    from light_temple import SAGES
     import light_temple_realm as realm
 
-    static, dynamic = copy.deepcopy((static, dynamic))
-    removed = {portal['hash'], rock['hash'], *(beam['hash'] for beam in portal['beams'].values()),
-               *(spirit['hash'] for spirit in spirits)}
-    for scene in (static, dynamic):
-        scene['Actors'] = [actor for actor in scene['Actors'] if actor['Hash'] not in removed]
-        if 'AiGroups' in scene:
-            scene['AiGroups'] = [group for group in scene['AiGroups']
-                                 if all(ref.get('Reference') not in removed for ref in group.get('References', ()))]
-    used, srts = identity((static, dynamic))
-
-    black = list(portal['position'])
-    black[1] += .12
-    seal = place(dynamic, finale.SEALED_PORTAL, f'{AREA}/BlackTriforce', black, portal['rotation'],
-                 portal['scale'], used, srts, api)
     for actor, old, (_, native, _, _, idle) in zip(ACTORS, spirits, SAGES, strict=True):
         command = sages.idle_command(old['actor'], idle)
         animation = (realm.RAURU_AS, realm.RAURU_PROJECT) if command == realm.IDLE else None
@@ -245,27 +241,6 @@ def add(static, dynamic, *, garden_area, layout, settings, portal, rock, spirits
         compiled = {path: (talk.ASSETS / Path(path).name).read_bytes() for path in assets}
         maps.update(make_speaker(actor, native, None, command, compiled, tables, resource, raw, api,
                                  close_talk=True, animation_override=animation, talk_radius_scale=.8))
-    ghosts = add_summons(dynamic, AREA, garden_area, layout, black, spirits, used, srts, api, scene_path)
-    supplies = finale.place_supplies(static, layout, used, srts, raw, api, scene_path, area=AREA)
-    starts[AREA] = copy.deepcopy(starts[garden_area])
-    work = f'Work/Banc/Scene/LightAges/{AREA}.bcett.json'
-    base_light = portal['light_scene']
-    light = api.byml.loads(maps[base_light])
-    light_path = api.LIGHT_SCENE.format(AREA)
-    maps[light_path] = api.byml.dumps(light)
-    resource.need(light_path, len(maps[light_path]) + max(resource.get(base_light) - len(maps[base_light]), 65536))
-    for layer, scene in (('Static', static), ('Dynamic', dynamic)):
-        scene['FilePath'] = work
-        path = scene_path(AREA, layer)
-        maps[path] = api.byml.dumps(scene)
-        resource.need(path, len(maps[path]) + 65536)
-    path = banc_path(AREA)
-    maps[path] = api.byml.dumps(dict(settings, Banc={'Main': work}, LocationalLightScenePlacement=api.fmt.work(light_path)))
-    resource.need(path, len(maps[path]) + 8192)
-    donor, = (row for row in registry if row['__RowId'] == garden_area)
-    registry.append(dict(donor, __RowId=AREA, BancMain=work))
     for path in (LOGIC, talk.flow_path(MENU)):
-        maps[path] = (talk.ASSETS / Path(path).name).read_bytes()
+        maps[path] = visit_keys((talk.ASSETS / Path(path).name).read_bytes())
         resource.need(path, len(maps[path]) + 65536)
-    return dict(scene=AREA, flag=FINISHED_ONCE, seal=dict(seal, actor=finale.SEALED_PORTAL),
-                sages=ghosts, supplies=supplies, spell_event=talk.event_name(MENU), light_scene=light_path)

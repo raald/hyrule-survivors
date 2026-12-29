@@ -1,12 +1,14 @@
 """Package the carpenter pedestal quest and both ages' warp destinations."""
 import math
 from pathlib import Path
+import struct
 import zlib
 
 import carpenter_construction as construction
 import carpenter_flags as flags
 import bridge_blueprint as bridges
 import heroes_call
+import field_scenes
 from character_patrol import OPERATOR_HOME_FLAG
 import carpenter_mission as mission
 import carpenter_prototype as prototype
@@ -205,8 +207,10 @@ def add_events(maps, resource, api, speaker_pages, event_donors, *, additional_f
     import sky_course
     import kings_second_helping as kings
 
+    import goron_bowling
+
     item_scenes = {talk.event_name(key) for key in (palm_island.SELLER, palm_island.island_hut.DIEGO,
-                                                    pond_playarea.PAYOUT, sky_course.FINISH)}
+                                                    pond_playarea.PAYOUT, sky_course.FINISH, goron_bowling.RESULTS)}
 
     registrations = {
         flow.WELL_ARRIVE: 'FaroreWindArrive',
@@ -263,7 +267,6 @@ def add_events(maps, resource, api, speaker_pages, event_donors, *, additional_f
 def add_text(maps, resource, api, speaker_pages, lake_speakers):
     import community_hall
     import inside_hyrule_castle
-    import organ_room_explore
     import snow_mountain
     import flooded_wasteland
     import housing_localization as localized
@@ -328,8 +331,8 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
                                    flooded_wasteland.LEGACY_NOWHERE: flooded_wasteland.nowhere_title(language),
                                    palm_island.AREA: palm_island.title(language),
                                    dusk.AREA: dusk.words(language)[0],
-                                   snow_mountain.AREA: snow_mountain.title(language),
-                                   snow_mountain.burnt.AREA: snow_mountain.burnt.title(language),
+                                   field_scenes.PREVIOUS[snow_mountain.AREA]: snow_mountain.title(language),
+                                   field_scenes.PREVIOUS[snow_mountain.burnt.AREA]: snow_mountain.burnt.title(language),
                                    **inside_hyrule_castle.kings.map_labels(language)}
             files[name] = dialogue.append_message_labels(files[name], labels)
         files.update(replacements)
@@ -344,7 +347,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         files[fairy_waystone.MESSAGE] = dialogue.make_message_table(fairy_waystone.messages(language))
         sites = (pond_playarea.messages(language) | pond_tower.messages(language)
                  | light_temple.messages(language, locale=locale) | mansion_garden.messages(language)
-                 | organ_room_explore.messages(language) | snow_mountain.messages(language)
+                 | snow_mountain.messages(language)
                  | flooded_wasteland.messages(language)
                  | inside_hyrule_castle.messages(language))
         sites[kakariko_gate_greeting.FLOW] = kakariko_gate_greeting.messages(language)
@@ -355,11 +358,19 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         # Reuse the final localized names for the map-independent location keys.
         locations = community_hall.LOCATION_MESSAGES
         indices, strings, *_ = dialogue.message_index(files[locations])
-        files[locations] = dialogue.append_message_labels(files[locations], {
-            label: strings[indices[scene]].removesuffix(b'\0')
-            for scene, label in community_hall.location_labels().items()})
+        labels = {label: strings[indices[scene]].removesuffix(b'\0')
+                  for aliases in (community_hall.location_labels(), community_hall.field_labels())
+                  for scene, label in aliases.items()}
+        # WarpEvent's location tag (2, 24) resolves a String64 as a key
+        # in this language's Location.msbt. Keep its targets plain text
+        # because native location substitutions do not expand nested tags.
+        for dungeon, menu_key in field_scenes.MENU_KEYS.items():
+            key = field_scenes.menu_title(dungeon).encode('ascii')
+            labels[menu_key] = struct.pack('<BHHHH', 14, 2, 24, len(key)+4, len(key)) + key + b'\xff\xff'
+        files[locations] = dialogue.append_message_labels(files[locations], labels)
         light_temple.memories.add_menu_labels(files, language)
-        names = {pond_playarea.HOST + '_Name': pond_playarea.host_name(language),
+        names = {snow_mountain.mountain_roll.NAME + '_Name': snow_mountain.bowl.words.line(language)[0],
+                 pond_playarea.HOST + '_Name': pond_playarea.host_name(language),
                  pond_tower.HOST + '_Name': pond_tower.host_name(language),
                  mansion_garden.zelda.LINK + '_Name': mansion_garden.zelda.LINK_NAME.get(language, 'Link')}
         names.update(inside_hyrule_castle.visitors.names(language))
@@ -680,13 +691,12 @@ def move_blueprints(edition, layouts, files, models, scene_path, api):
             files[path] = maps[path]
 
 
-def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blueprints, archery, gerudo_chests, forest_chests,
+def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, romfs, blueprints, archery, gerudo_chests, forest_chests,
         guard_dialogue, captain_config, owl_config, courtyard, ferry, spirit_ladder, temple, well_position, deku_fences,
         fire_chest, test_pedestals, well_encounter, extra_speaker_pages, waystone_config, event_donors):
     """Put the quest into both compatible Longshot packages."""
     import community_hall
     import inside_hyrule_castle
-    import organ_room_explore
     import snow_mountain
     import flooded_wasteland
     import mansion_garden
@@ -953,10 +963,18 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                                           light_temple.combat.phantom.HIT_STREAK,
                                           *mansion_garden.finale.AMMO_STOCK.values(),
                                           *mansion_garden.zelda.outfit_state.TRANSIENT_INTS, lake_cucco_companion.RIDING_GEAR),
+                          session_ints=snow_mountain.bowl.ROUND_INTS,
                           defeat_counters=(*pond_round.DEFEAT_KEYS, *kings.dreams.SKELETON_ACTORS.values(),
                                            *kings.plan.DEFEAT_ACTORS),
                           location_aliases=community_hall.location_labels(),
-                          new_locations=(snow_mountain.AREA, snow_mountain.burnt.AREA),
+                          new_locations=(field_scenes.PREVIOUS[snow_mountain.AREA], field_scenes.PREVIOUS[snow_mountain.burnt.AREA]),
+                          field_labels=community_hall.field_labels(),
+                          transient_locations=tuple((key, shadow_ferry.DEPARTURE_FLAG)
+                                                    for key in field_scenes.MENU_KEYS.values()),
+                          transient_strings=tuple(map(field_scenes.menu_title, field_scenes.MENU_KEYS)),
+                          field_chests=(snow_mountain.desert.tower_chest_id(),),
+                          garden_visits=tuple((key, shadow_ferry.DEPARTURE_FLAG)
+                                              for key in mansion_garden.epilogue.SUMMONED),
                           passage_flags=snow_mountain.SAVE_FLAGS, mountain_chests=snow_mountain.original_chests(),
                           mountain_flags=(snow_mountain.THAWED,),
                           mountain_rewards=((snow_mountain.treasure_ids()[-1],mountain_book.CARRIED),),
@@ -968,7 +986,10 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                                         *((name, shadow_ferry.DEPARTURE_FLAG) for name in (*dusk.LEGACY, *dusk.EXTRA))),
                           visit_chests=tuple((key, shadow_ferry.DEPARTURE_FLAG) for key in dusk.supply_ids()),
                           visit_flags=(*((key, shadow_ferry.DEPARTURE_FLAG) for key in dusk.VISIT_FLAGS),
-                                       (snow_mountain.GALLERY_THAWED, None)),
+                                       (snow_mountain.GALLERY_THAWED, None),
+                                       *((key, shadow_ferry.DEPARTURE_FLAG) for key in
+                                         (*snow_mountain.bowl.FLAGS, *snow_mountain.mountain_roll.PLACEMENT_FLAGS,
+                                          *snow_mountain.bowl.TRANSIENT))),
                           locations=(hall_area, mansion_garden.LEGACY_AREA, light_temple.LOCATION,
                                      inside_hyrule_castle.LEGACY_AREA, flooded_wasteland.LEGACY_AREA,
                                      flooded_wasteland.LEGACY_NOWHERE, palm_island.AREA),
@@ -1044,17 +1065,15 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                              (palm_island.island_boat.WIND, None),
                              (palm_island.island_boat.DEFAULT_OUT, shadow_ferry.DEPARTURE_FLAG),
                              (palm_island.island_boat.WIND_OUT, shadow_ferry.DEPARTURE_FLAG))
-                          + tuple(item for rig in palm_island.island_boat.EXTRAS
-                                  for item in ((palm_island.island_boat.PREFERENCES[rig], None),
-                                               (palm_island.island_boat.OUT[rig], shadow_ferry.DEPARTURE_FLAG)))
-                          + tuple((flag, None) for flag in palm_island.island_boat.UNLOCKS.values()),
+                          + tuple(palm_island.island_boat.original_sail_flags(shadow_ferry.DEPARTURE_FLAG)),
+                          sail_flags=palm_island.island_boat.peaks_flags(shadow_ferry.DEPARTURE_FLAG),
                           final_chest_ids=(palm_island.sail_chest_id(),),
                           post_chest_transients=tuple((flag, shadow_ferry.DEPARTURE_FLAG)
                                                       for flag in palm_island.island_boat.TRANSIENTS))
     files.update({FLOW: (talk.ASSETS / flow.ASSET).read_bytes(), flags.PATH: game_data,
-                  construction.ON_LOAD: (talk.ASSETS / flow.ARRIVAL_SEQUENCE).read_bytes(),
+                  construction.ON_LOAD: flow.compile_arrival_sequence(romfs, courtyard['room_id'], None),
                   prototype.POUCH_ACTOR_INFO: registry})
-    pond_prize.add_sequences(files, resource, raw, talk.ASSETS, api)
+    pond_prize.add_sequences(files, resource, raw, romfs, api)
     resource.need(FLOW, len(files[FLOW]) + 8192)
     prototype.reserve(files, resource, raw, flags.PATH, flags.PATH)
     sequence = construction.ON_LOAD
@@ -1079,7 +1098,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, blu
                             additional_flows=(fortress_visit.CHILD_CAPTAIN,
                                               *arrivals, *light_temple.FLOWS,
                                               *community_hall.FLOWS, *mansion_garden.FLOWS,
-                                              *organ_room_explore.FLOWS, *snow_mountain.FLOWS,
+                                              *snow_mountain.FLOWS,
                                               *flooded_wasteland.FLOWS,
                                               *inside_hyrule_castle.FLOWS,
                                               *inside_hyrule_castle.kings.SYSTEM_FLOWS,

@@ -18,6 +18,8 @@ CRATER = 'DeathMountainCrater_Adult'
 DOMAIN = 'ZoraDomain_Adult'
 FORT = 'GerudoFortress_Adult'
 WATER = ice.WATER
+AURORA = 'EftLoc_IceCavern_Aurora'
+SKY = 'EftLoc_SnowMountain_DistantAurora'
 ICE = ice.FLOE
 HOT = 'BurntMountain_Melt'
 FLAME = 'Obj_FireWall_A_01'
@@ -163,6 +165,7 @@ def lights(area, groups, settings, maps, resource, raw, api):
 def dress(area, static, dynamic, ids, settings, terrain, maps, tables, resource, raw, scene_path, api, *, winter):
     from lake_details import place
     from sea_shelter import FILL
+    import winter_colors
 
     # Both maps use the same custom water actor.
     water = None if winter else ice.meltwater(maps,tables,resource,raw,api)
@@ -170,7 +173,7 @@ def dress(area, static, dynamic, ids, settings, terrain, maps, tables, resource,
     donors, sources = {}, {}
 
     def put(name, label, position, yaw=0., size=(1.,1.,1.), *, params=None):
-        target = dynamic if name==WATER or name in book.STONES else static
+        target = dynamic if name in (WATER, winter_colors.WHITE, SKY) or name in book.STONES else static
         if name in DONORS:
             source,layer,key,shape = DONORS[name]
             path = scene_path(source,layer)
@@ -248,8 +251,24 @@ def dress(area, static, dynamic, ids, settings, terrain, maps, tables, resource,
                 ('EftLoc_ZoraFountain_DryIce',46,81,.32,.28),
                 ('EftLoc_IceCavern_StartPoint_Smoke_00',-43,-6,.12,.58),
                 ('EftLoc_IceCavern_StartPoint_Smoke_00',26,-10,.12,.46),
-                ('EftLoc_IceCavern_Aurora',-12,-8,6.6,.48))):
+                (AURORA,-12,-8,5.6,.72))):
             mist.append(put(name,f'Mist/{i}',(x,mt.surface(x,z)+rise,z),size=(scale,)*3))
+
+    if winter:
+        import encounters as packs
+        # Keep the native cave radius local. Only the entrance curtain
+        # needs to stay active when viewed from the far summit.
+        def distant(source, components, param, private):
+            components['GameLifeConditionRef'] = '?ActorSystem/GameLifeCondition/Landmark300m.game__actor__LifeCondition.bgyml'
+
+        path, data = packs.clone_pack(AURORA, resource, tables, raw, api, distant, name=SKY)
+        maps[path] = data
+        sky, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == SKY)
+        sky.update(ApplyScaleType='Ignore', CalcRadius=285., DisplayRadius=300., LoadRadius=350.)
+        mist.append(put(SKY, 'Aurora/0', (-30., 268., 118.), -.25, (2.55,)*3))
+    else:
+        for i, (x, z, rise, scale, yaw) in enumerate(((-34, 108, 4.8, .68, .68), (-23, 96, 5.2, .72, -.85))):
+            mist.append(put(AURORA, f'Aurora/{i}', (x, mt.surface(x, z)+rise, z), yaw, (scale,)*3))
 
     if winter:
         field_guards.install('Wolfos_White', maps, tables, resource, raw, api)
@@ -262,6 +281,8 @@ def dress(area, static, dynamic, ids, settings, terrain, maps, tables, resource,
         if enemy.startswith('Keese'):
             params['FlyingUser_WandarMaxRange'] = 3.
         kind = field_guards.prepare(enemy, params)
+        if winter and kind == 'Enemy_Tektite_Blue':
+            kind = winter_colors.WHITE
         if kind != 'Enemy_'+enemy:
             # Keep the original survey entry for the private pack.
             source, layer, donor, shape = DONORS['Enemy_'+enemy]

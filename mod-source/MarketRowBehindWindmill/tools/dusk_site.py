@@ -1,5 +1,6 @@
 """Install Dusk Island and the torch passage into the native sea build."""
 import math
+import field_scenes
 import random
 from collections import Counter
 from functools import partial
@@ -359,7 +360,14 @@ def greenery(forms, scene, ids, tables, raw, scene_path, api):
                 else:
                     size = rng.uniform(1.05,1.84)
                     scale = [size/dims[0],size*rng.uniform(.6,1.28)/dims[1],size*.85/dims[2]]
-                    rocks.append(rooted(village.WEIGHT,x,z,scale,.33*size))
+                    sink = .33*size
+                    if i == 2 and x < cx:
+                        # Keep the seaward bearing of the old quay, but move
+                        # its stone onto the bank and preserve its natural shape.
+                        bearing = math.radians(ruins.WALLS[i][1][0])
+                        x,z = cx+17.25*math.sin(bearing),cz+17.25*math.cos(bearing)
+                        scale, sink = [1.]*3, .12
+                    rocks.append(rooted(village.WEIGHT,x,z,scale,sink))
                 added += 1
                 if added==goal:
                     break
@@ -427,6 +435,42 @@ def centrepieces(put, forms, flame):
     return sockets
 
 
+GATE_LEAVES = ('DuskIsland_GateLeft', 'DuskIsland_GateRight')
+
+
+def lighthouse_gate(put, base, maps, tables, resource, raw, api):
+    """Fit the desert seal's paired doors across the original 3.8 m opening."""
+    from castle_throne import GATE_DONORS
+    from lake_details import make_runtime_actor
+
+    x,z = dusk.TOWER
+    scale = .318
+    leaves = {}
+    for key, name, (source, scene, donor), side in zip(
+            ('Seal', 'SealRight'), GATE_LEAVES, GATE_DONORS, (-1, 1), strict=True):
+        model, = (a for a in tables[api.fmt.ACTORINFO] if a['__RowId'] == source)
+        half = (model['ModelAabbMax']['X'] - model['ModelAabbMin']['X']) / 2
+        # A smooth face runs from below the sill into the lintel. Extend
+        # past the jambs and overlap at the join so there is no grab edge.
+        slab = dict(min=[-half-.25, -.45, -.8], max=[half+.25, 15.3, .8])
+        output, _, _ = make_runtime_actor(name, source, None, tables, resource, raw, api,
+                                           dict(calc=460., display=520., load=550.),
+                                           slab_bounds=slab, instance_headroom=192*1024)
+        path, = output
+        pack = api.zstool.Sarc(output[path])
+        files = {k: pack.read(k) for k in pack.names()}
+        shape = api.paths(name)['shape']
+        data = api.byml.loads(files[shape])
+        data['Box'][0]['MaterialPresets'] = ['Material_Metal']
+        files[shape] = api.byml.dumps(data)
+        maps[path] = api.zsmod.sarc_pack(files, like=output[path])
+        pos = (x + side*half*scale, base-.1, z+10.24)
+        leaf = put(name, key, pos, size=(scale,)*3, live=True)
+        leaves[key] = dict(leaf, source_actor=source, source_scene=scene, source_hash=donor, shape=slab)
+    stone.art.camera_collision(GATE_LEAVES, maps, resource, api)
+    return leaves
+
+
 def combat(static, ids, level, forms, shutter, sockets, maps, resource, api):
     """Each arena has five positions. Only selected enemies are created."""
     import character_talk as talk
@@ -486,7 +530,8 @@ def combat(static, ids, level, forms, shutter, sockets, maps, resource, api):
             controls.append(('Beach',beach))
         add_presence(static,dusk.module(party),[*controls,*bindings],ids[0],maps,resource,api)
     hills = [(key+'Hill', forms[i]['hill']) for i,key in enumerate(dusk.LAND)]
-    add_presence(static,dusk.module(dusk.GATE),[('Seal',shutter), *hills, *sockets.items()],ids[0],maps,resource,api)
+    add_presence(static, dusk.module(dusk.GATE), [*shutter.items(), *hills, *sockets.items()],
+                 ids[0], maps, resource, api, binary=dusk.paired_gate())
 
     tx,tz = dusk.TOWER
     y = level+stone.BASE
@@ -546,7 +591,7 @@ def add(config, shore, moving, ground, source, marker, template, water, starts, 
     from farore_well import identity, place_start
 
     level = water['Translate'][1]
-    work = sea.WORK.replace(sea.AREA,dusk.AREA)
+    work = field_scenes.work(dusk.AREA)
     if dusk.AREA in starts or any(r['__RowId']==dusk.AREA for r in registry):
         raise ValueError('Duplicate Dusk Island registration')
     import palm_island
@@ -587,13 +632,14 @@ def add(config, shore, moving, ground, source, marker, template, water, starts, 
         models[name] = stone.art.install(name,mesh,boxes,maps,tables,resource,raw,api,far=True,
                                          atlas=atlas,painter=painter,**options)
         x,y,z = center
-        placements[label] = actor(static,ids,api,name,label,(x,level+y,z),live=name==stone.SEAL)
+        placements[label] = actor(static,ids,api,name,label,(x,level+y,z))
     stone.tower(install,api)
     stone.landforms(models,maps,tables,resource,raw,api)
     placements['Door'] = actor(static,ids,api,stone_passage.ARCH,'Door',(tx,base-.12,tz+10.98),
                                size=(1.25,1.31,1.2))
     coast.install(maps,tables,resource,raw,api)
     put = partial(actor,static,ids,api)
+    gate = lighthouse_gate(put, base, maps, tables, resource, raw, api)
     shore_audio = coast.coast(put,dusk.CENTERS,level)
     sockets = centrepieces(put,forms,flame)
     torches,lights = [],[]
@@ -622,7 +668,7 @@ def add(config, shore, moving, ground, source, marker, template, water, starts, 
     garden = greenery(forms,static,ids,tables,raw,scene_path,api)
     for kind in ('Wolfos', 'Stalfos', *field_guards.SHORT_RANGE):
         field_guards.install(kind, maps, tables, resource, raw, api)
-    fight = combat(static,ids,level,forms,placements['Shutter'],sockets,maps,resource,api)
+    fight = combat(static,ids,level,forms,gate,sockets,maps,resource,api)
     starts[dusk.AREA] = {}
     route['horizon'] = dock.horizon(shore,moving,static,ids,level,maps,tables,resource,raw,api,scene_path)
     landing = [cx,forms[0]['top']+.38,cz+22.]

@@ -1,13 +1,21 @@
-"""One talkable, steerable trail Goron per mountain. Reuse the player's skiff helm."""
+"""One rolling Goron per visit, steered with the player's skiff controls."""
+import math
+
 import character_talk as talk
+import host_balloons
 import island_boat as boat
 
 NAME = 'Mountain_GoronRide'
+# Keep the two existing session slots in place. The former dismiss-summit
+# bit now selects a single Snow placement at load time, before AI starts.
+AT_FOOT = 'MountainRide_DismissSummit'
+PLACEMENT_FLAGS = (AT_FOOT, 'MountainRide_DismissFoot')
 SOURCE = 'Npc_Goron_009_Child'
 TRAIL = 'DeathMountainTrail_Child'
 DONOR = 12073146686458436967
 # The trail actor's Rolling_Middle sphere has a 0.6 m radius and centre height.
 TOP = 1.20
+OFFER_CARDS = ('Offer', 'Invite')
 TEXT = {
     'en': ("Hop on, brother! You steer, I roll.\nJump to get off. Ready?", "Let's roll", "I'll walk"),
     'de': ("Steig auf, Bruder! Du lenkst, ich rolle.\nZum Absteigen springst du. Bereit?", 'Los geht’s', 'Ich laufe'),
@@ -26,7 +34,8 @@ TEXT = {
 
 def messages(language):
     offer, yes, no = TEXT.get(language, TEXT['en'])
-    return {'Offer': offer, '0001': talk.choice_period(yes), '0002': talk.choice_period(no)}
+    return {'Offer': offer, host_balloons.LABEL: host_balloons.line(language, 0),
+            '0001': talk.choice_period(yes), '0002': talk.choice_period(no)}
 
 
 def configure(chart):
@@ -35,7 +44,8 @@ def configure(chart):
     import sky_course as race
     import waystone_travel as travel
 
-    offer, = chart.events
+    import goron_bowling as bowl
+    offer, invite = chart.events
     event = travel.EventGraph(chart)
     # The starter may have stopped anywhere on the trail. Warp relative to it.
     from light_temple import wait
@@ -49,14 +59,17 @@ def configure(chart):
     warp = event.action('Mount', 'Player_Event', 'EventPlayerWarpToTargetActor', {
         'ActorName': talk.STARTER, 'InstanceName': '', 'TargetActorKind': 0, 'OffsetBase': 1,
         'PositionOffset': [0., TOP + .14, 0.], 'YAngle': 0.,
-        'IsWaitEnd': True, 'UseDemoWait': True, 'ASCommand': 'EvtWait'}, start)
+        'IsWaitEnd': True, 'UseDemoWait': True, 'ASCommand': 'EvtWait'}, wait(event, 'SeatRider', 4, start))
     reset = race.flag(event, 'Coast', boat.THROTTLE, False, warp)
     quiet = race.flag(event, 'NoWake', boat.POWERED, False, reset)
-    pond_round.choice(offer, event, {0: fade(event, 'Cover', 'Out', quiet)}, default=1, name='Accept')
+    game = pond_round.change_scene(event, 'Bowl', bowl.AREA, bowl.TOP, boot=talk.event_name(bowl.START))
+    pond_round.choice(invite, event, {0: game}, labels=(4, 2), name='Confirm')
+    pond_round.choice(offer, event, {0: fade(event, 'Cover', 'Out', quiet), 1: invite},
+                      labels=(1, 3, 2), name='Accept')
 
 
 def compile_flow(destination):
-    talk.compile_assets(NAME, destination, talk.message_file(NAME), ('Offer',), configure=configure)
+    talk.compile_assets(NAME, destination, talk.message_file(NAME), OFFER_CARDS, configure=configure)
 
 
 STAND, CURL, ROLL, DASH = 'Act_Normal_Wait', 'Ball_Wait', 'Run_GoronRoll_01', 'Run_GoronRoll_02'
@@ -65,6 +78,11 @@ MAX_STEP = .69
 # The seat's corner is .778 m from the pivot. Keep a little over one
 # sprint frame at the perimeter, without the old second 35 cm inset.
 CLEARANCE = .94
+# Start outside the rotating seat and its guard even on diagonals.
+PROBE_START = .87
+# Sweep at least one full frame even at sprint speed so a narrow obstacle
+# cannot fall between consecutive rays. The perimeter is checked separately.
+PROBE_END = PROBE_START + boat.SPEED / 30 + .02
 # Inside faces of the player-only walls in snow_terrain.form. The overlaps
 # at the pass let the centre of the ball cross the two sheet boundaries.
 RIDE_ZONES = ((-71., -114., 71., 129.), (69., -36., 124., -10.), (122., -50., 164., 10.))
@@ -75,6 +93,20 @@ LIFE = 'RiderLife'
 DRY = 'LastDryFooting'
 # Room for the 60 cm ball and the rider to approach it again.
 HEAT_MARGIN = 1.25
+
+
+def ground_probe(query, inp, vector, output, position):
+    # Cast from below our own seat. Both maps use GroundObject for the
+    # mountain itself, so the skiff's ground exclusion cannot be used.
+    return query('PhysicsRayCastDistanceToGroundFromPosition', {
+        'Bool': [inp('IsIncludeWater', False), inp('IsNoHitGroundObject', False),
+                 inp('IsOnlyGroundAndObjectAndWater', True)],
+        'Float': [inp('RayLength', 1.86), inp('YOffset', .88)],
+        'Vector3F': [vector('Position', position)]},
+        {'Int': [output('HitMaterial', False)],
+         'Bool': [output('IsLastMotionStatic', False), output('IsRayHitGround')],
+         'Float': [output('DistanceToGround', False), output('GroundHeight', False)],
+         'Vector3F': [output('GroundHitNormal', False), output('GroundHitPos')]}, options=('CalcOnce',))
 
 
 def ride_graph(common, cucco, rock):
@@ -125,17 +157,7 @@ def ride_graph(common, cucco, rock):
                          {'Float': [output('f32_' + k, k in active) for k in 'XYZ']})
 
         def ground(position):
-            # Cast from below our own seat. Both maps use GroundObject for the
-            # mountain itself, so the skiff's ground exclusion cannot be used.
-            return query('PhysicsRayCastDistanceToGroundFromPosition', {
-                'Bool': [inp('IsIncludeWater', False), inp('IsNoHitGroundObject', False),
-                         inp('IsOnlyGroundAndObjectAndWater', True)],
-                'Float': [inp('RayLength', 1.86), inp('YOffset', .88)],
-                'Vector3F': [vector('Position', position)]},
-                {'Int': [output('HitMaterial', False)],
-                 'Bool': [output('IsLastMotionStatic', False), output('IsRayHitGround')],
-                 'Float': [output('DistanceToGround', False), output('GroundHeight', False)],
-                 'Vector3F': [output('GroundHitNormal', False), output('GroundHitPos')]}, options=('CalcOnce',))
+            return ground_probe(query, inp, vector, output, position)
 
         pivot = query('ActorGetPosition', {}, {'Vector3F': [output('Position')]})
         requested = read(boat.RIDING)
@@ -179,7 +201,14 @@ def ride_graph(common, cucco, rock):
         # body height parks the ride without locking the steering.
         here, there = ground(pivot), ground(ahead(pivot, LOOKAHEAD))
         drop = invert(here, 1)
-        slope = vertical(minus(there, here, 1, 1))
+        # A miss directly under the pivot used to strand the ball even
+        # on reboarding. Bridge a seam only with two supported samples
+        # ahead, both within a legal step of the current wheel height.
+        near = ground(ahead(pivot, .30))
+        lip = axes(vertical(minus(near, pivot, 1)))
+        unsupported = combine('Conjunction', drop, either(invert(near, 1),
+                              below(lip, -MAX_STEP, 1), invert(below(lip, MAX_STEP, 1))))
+        slope = vertical(choose(drop, minus(there, pivot, 1), minus(there, here, 1, 1)))
         rise = axes(slope)
         # Physics rays can miss HitOnlyPlayer. Check the wheel's course
         # independently, including while sprinting along the summit wall.
@@ -192,11 +221,17 @@ def ride_graph(common, cucco, rock):
             return combine('Conjunction', between(0, left, right), between(2, north, south))
 
         outside = invert(either(*(inside(probe, *zone) for zone in RIDE_ZONES)))
-        # Only the downhill carrier starts at the foot of the mountain.
-        # Home is immutable while rolling, unlike the current elevation.
+        # Only Ash has lava.
+        import burnt_mountain
         import mountain_trails as trails
-        home = query('ActorGetHomePosition', {}, {'Vector3F': [output('HomePosition')]})
-        burnt = below(axes(home), 126., 1)
+        from carpenter_construction import CURRENT_BANC
+
+        current = query('GetNonStructGameDataString64', {
+            'Int': [inp('GameDataIndex', -1)], 'String': [inp('GameDataFullName', CURRENT_BANC)],
+            'Bool': [inp('IsDirect', False)]}, {'String': [output('Value')]}, options=('DispError',))
+        burnt = query('StringIsEqual', {'String': [inp('StringA', '', current), inp('StringB', burnt_mountain.AREA)]},
+                      {'Bool': [output('IsEqual')]})
+
         def heat(point, *, locate=False):
             footprint = axes(point, 'XZ')
             centre = flat(point)
@@ -243,7 +278,7 @@ def ride_graph(common, cucco, rock):
             # Leave clearance for the square seat, including at the summit.
             edge = axes(offset(2.5), 'XZ')
             room = either(*(inside(edge, *zone) for zone in RIDE_ZONES))
-            wall = obstruction(plus(pivot, [0., .9, 0.]), .64*sign, 2.15*sign, direction=lateral)
+            wall = obstruction(plus(pivot, [0., .9, 0.]), PROBE_START*sign, 2.15*sign, direction=lateral)
             invalid = either(invert(room), wall, invert(ray, 1), below(distance, 1.4),
                              below(step, -.6, 1), invert(below(step, .6, 1)))
             return invert(invalid), plus(target, lift)
@@ -253,10 +288,10 @@ def ride_graph(common, cucco, rock):
         park = choose(left, a, b)
         ports['park'] = park
         ports['aside'] = invert(either(invert(below(radius, 1.38)), invert(either(left, right)), heat(park)))
-        unsafe = either(outside, drop, invert(there, 1), below(rise, -MAX_STEP, 1),
+        unsafe = either(outside, unsupported, invert(there, 1), below(rise, -MAX_STEP, 1),
                         invert(below(rise, MAX_STEP, 1)), below(dot, .55),
-                        obstruction(plus(pivot, [0., 1.08, 0.]), .68, CLEARANCE),
-                        obstruction(plus(pivot, [0., 2.45, 0.]), .68, CLEARANCE))
+                        obstruction(plus(pivot, [0., 1.08, 0.]), PROBE_START, PROBE_END),
+                        obstruction(plus(pivot, [0., 2.45, 0.]), PROBE_START, PROBE_END))
         moving = combine('Conjunction', riding, invert(unsafe))
         fast = combine('Conjunction', moving, read(boat.THROTTLE))
         ports.update(moving=moving, fast=fast, talk=invert(requested))
@@ -337,6 +372,38 @@ def ride_graph(common, cucco, rock):
     rolling = graph.select(signals['fast'], play(DASH), play(ROLL))
     waiting = graph.select(signals['riding'], play(CURL), play(STAND))
     pose = graph.select(signals['moving'], rolling, waiting)
+    effects = ride_effects(graph, signals['riding'], signals['moving'], rock=rock)
+    actions = (pose, *effects,
+               watch,
+               graph.native('ElevatorLiftMove.module', 'ExecuteLODHoldDisableCounter'),
+               graph.native('NpcMusician.utility.root', 'ExecuteLODForbidModelOnlyLODForAI'))
+    children = nodes[0]['Plugs']['Child']
+    children.insert(0, {'Name': '', 'Node Index': enable['Node Index']})
+    children.extend({'Name': '', 'Node Index': n['Node Index']} for n in actions)
+    host_balloons.attach(graph, NAME, disabled=signals['riding'])
+    return graph.binary()
+
+
+def track_fall_distance(graph):
+    """Refresh Link's fall reference at the moving seat until dismount."""
+    import field_scenes
+    import goron_bowling as bowl
+    from light_temple_spell import CURRENT_SCENE
+
+    # This player action takes the current player position on every
+    # update, including the last mounted one before a jump or forced stop.
+    sync = graph.native('Player.event.root', 'OneshotEventPlayerRequestUpdateFallDistancePos')
+    sync['Properties']['Bool'][0]['Default Value'] = True
+    idle = graph.dummy()
+    current = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
+                           GameDataFullName=CURRENT_SCENE)
+    areas = (field_scenes.SNOW, field_scenes.ASH, bowl.AREA)
+    local = graph.select_text(current, [(area, sync) for area in areas], idle)
+    # The skiff shares the helm bits. Don't refresh ordinary falls at sea.
+    return graph.select(graph.read(boat.RIDING), graph.select(graph.read(boat.ON_SKIFF), local, idle), idle)
+
+
+def ride_effects(graph, riding, moving, *, rock=None):
     donor = 'DgnObj_MovableBox.root'
     guard = graph.native(donor, 'QueryPhysicsGetRigidBodyByControllerAndBodyName',
                          ControllerName='Body', RigidBodyName=boat.GUARD)
@@ -350,19 +417,12 @@ def ride_graph(common, cucco, rock):
         pin['Default Value'] = settings[pin['Name']]
     launch = graph.native('Common.event.root', 'OneShotXLinkSearchAndEmit',
                           ELinkCall=False, SLinkCall=True, XLinkKeyName='GoronRoll_Start')
-    # Arm the horse's body strike only while rolling under power.
-    strike = graph.native('Obj_FallingRock_A_01.root', 'ExecuteSensorHitSetupAttack', archive=rock, AttackType=1)
-    actions = (pose, graph.select(signals['moving'], strike, graph.dummy()),
-               graph.select(signals['moving'], rumble, graph.dummy()),
-               graph.select(signals['riding'], launch, graph.dummy()), graph.select(signals['riding'], on, off),
-               boat.publish_live(graph, boat.ON_SKIFF, signals['riding']),
-               watch,
-               graph.native('ElevatorLiftMove.module', 'ExecuteLODHoldDisableCounter'),
-               graph.native('NpcMusician.utility.root', 'ExecuteLODForbidModelOnlyLODForAI'))
-    children = nodes[0]['Plugs']['Child']
-    children.insert(0, {'Name': '', 'Node Index': enable['Node Index']})
-    children.extend({'Name': '', 'Node Index': n['Node Index']} for n in actions)
-    return graph.binary()
+    attack = ()
+    if rock is not None:
+        strike = graph.native('Obj_FallingRock_A_01.root', 'ExecuteSensorHitSetupAttack', archive=rock, AttackType=1)
+        attack = (graph.select(moving, strike, graph.dummy()),)
+    return (*attack, graph.select(moving, rumble, graph.dummy()), graph.select(riding, launch, graph.dummy()),
+            graph.select(riding, on, off), boat.publish_live(graph, boat.ON_SKIFF, riding))
 
 
 def compile_assets(romfs, destination):
@@ -379,7 +439,7 @@ def compile_assets(romfs, destination):
     compile_flow(destination)
 
 
-def contact_attack(files, components, controller, native, resource, raw, api):
+def contact_attack(files, components, controller, native, resource, raw, api, name, radius):
     """Epona's body hit, with a player attack sensor on a rolling object."""
     from carpenter_flags import name_hash
     fmt, byml = api.fmt, api.byml
@@ -395,7 +455,7 @@ def contact_attack(files, components, controller, native, resource, raw, api):
         return byml.loads(archive.read(path))
 
     def sensor(kind, tag, role, data):
-        path = f'Phive/{kind}Param/{NAME}_Roll.phive__{kind}Param.bgyml'
+        path = f'Phive/{kind}Param/{name}_Roll.phive__{kind}Param.bgyml'
         controller[tag+'NamePathAry'] = [dict(Name=role, FilePath=fmt.work(emit(path, data)))]
 
     for key, archive, path in (
@@ -406,10 +466,14 @@ def contact_attack(files, components, controller, native, resource, raw, api):
     attack = stock(horse, 'GameBalance/AttackParam/Animal_Horse.game__gamebalance__AttackParam.bgyml')
     body, = (a for a in attack['AttackParams'] if a['AtSensors']==[name_hash('Body')])
     body['AttackType'] = byml.U32(name_hash('Default'))
+    if radius is not None:
+        # The dungeon spires are immune to the horse's Body damage. Both
+        # the ice and the Tektites accept a hammer impact.
+        body['DamageType'] = byml.U32(name_hash('Hammer'))
     attack['AttackParams'] = [body]
-    path = emit(f'GameBalance/AttackParam/{NAME}.game__gamebalance__AttackParam.bgyml', attack)
+    path = emit(f'GameBalance/AttackParam/{name}.game__gamebalance__AttackParam.bgyml', attack)
     table = dict(Category='GameParameterTableDefault', Components={'gamebalance_AttackParam': '?'+path})
-    path = emit(f'GameParameter/GameParameterTable/{NAME}.engine__actor__GameParameterTable.bgyml', table)
+    path = emit(f'GameParameter/GameParameterTable/{name}.engine__actor__GameParameterTable.bgyml', table)
     components['GameParameterTableRef'] = '?'+path
 
     # Keep the trail Goron's tracking controller, with no HitToPlayer filter.
@@ -424,14 +488,18 @@ def contact_attack(files, components, controller, native, resource, raw, api):
     sensor('ContactCollectionSensor', 'CColSensor', 'Atk', rider.read(receipt))
     shape = stock(horse, 'Phive/ShapeParam/Animal_Horse_Atk.phive__ShapeParam.bgyml')
     sphere, = shape['Sphere']
-    sphere['Center'] = fmt.f3((0., .67, .15))
+    if radius is not None:
+        sphere['Radius'] = radius
+        shape['AutoCalc'].update(Tensor=fmt.f3([.4 * radius**2]*3), Volume=4*math.pi*radius**3/3)
+    center = (0., .9 if radius else .67, .15)
+    sphere['Center'] = fmt.f3(center)
     for k, shift in (('Center', 0.), ('Min', -sphere['Radius']), ('Max', sphere['Radius'])):
-        shape['AutoCalc'][k] = fmt.f3([v+shift for v in (0., .67, .15)])
-    path = emit(f'Phive/ShapeParam/{NAME}_Roll.phive__ShapeParam.bgyml', shape)
+        shape['AutoCalc'][k] = fmt.f3([v+shift for v in center])
+    path = emit(f'Phive/ShapeParam/{name}_Roll.phive__ShapeParam.bgyml', shape)
     controller['ShapeNamePathAry'].append(dict(Name='RollHit', FilePath=fmt.work(path)))
 
 
-def install(maps, tables, resource, raw, scene_path, api):
+def install(maps, tables, resource, raw, scene_path, api, *, name=NAME, course_ai=None, radius=None):
     """Use the trail model and animations without the patrol, damage or quest AI."""
     import bean_ride
     import character_idle
@@ -449,12 +517,12 @@ def install(maps, tables, resource, raw, scene_path, api):
     commands = character_idle.command_roots(raw(bindings['ASRef'][1:] + '.zs'))
     if not {STAND, CURL, ROLL, DASH} <= commands.keys():
         raise ValueError('Missing trail Goron motion')
-    output, _, _ = make_runtime_actor(NAME, SOURCE, None, tables, resource, raw, api,
+    output, _, _ = make_runtime_actor(name, SOURCE, None, tables, resource, raw, api,
                                       dict(calc=400., display=425., load=450.), slab_bounds=[SEAT])
     archive, = output
     pack = api.zstool.Sarc(output[archive])
     files = {k: pack.read(k) for k in pack.names()}
-    keys = api.paths(NAME)
+    keys = api.paths(name)
     actor = byml.loads(files[keys['actor']])
     components = actor['Components']
     components.update(ASRef=bindings['ASRef'], AnimationRef=bindings['AnimationRef'],
@@ -465,20 +533,23 @@ def install(maps, tables, resource, raw, scene_path, api):
     resource.need(sound, len(files[sound]) + 8192)
     bank = components['AnimationRef'][1:]
     files[bank] = native.read(bank)
-    row, = (r for r in tables[fmt.ACTORINFO] if r['__RowId'] == NAME)
+    row, = (r for r in tables[fmt.ACTORINFO] if r['__RowId'] == name)
     row['AnimationResources'] = byml.loads(files[bank])['AnimationResources']
     resource.need(bank, len(files[bank]) + 8192)
 
-    talk.bind_actor(NAME, files, actor, resource, raw, api, close_talk=True)
-    client = f'Attention/ClientParam/{NAME}_Talk.game__attention__ClientParam.bgyml'
-    params = byml.loads(files[client])
-    # The seated rider is directly over the speaker and inside the guard.
-    params['CheckList'] = [p for p in params['CheckList'] if p['CheckType'] != name_hash('Line')]
-    for check in params['CheckList']:
-        fan = check['CheckTypeAreaFan']
-        if fan['AttentionFanRadius']:
-            fan.update(AttentionFanAngle=180.)
-    lod = sea_guay.keep_active(NAME, files, components, raw, api)
+    if course_ai is None:
+        talk.bind_actor(name, files, actor, resource, raw, api, close_talk=True)
+        client = f'Attention/ClientParam/{name}_Talk.game__attention__ClientParam.bgyml'
+        params = byml.loads(files[client])
+        # The seated rider is directly over the speaker and inside the guard.
+        params['CheckList'] = [p for p in params['CheckList'] if p['CheckType'] != name_hash('Line')]
+        for check in params['CheckList']:
+            fan = check['CheckTypeAreaFan']
+            if fan['AttentionFanRadius']:
+                fan.update(AttentionFanAngle=180.)
+        files[client] = byml.dumps(params)
+        resource.need(client, len(files[client]) + 8192)
+    lod = sea_guay.keep_active(name, files, components, raw, api)
     policy = byml.loads(files[lod])
     policy.update(EnableRescueDistanceLimit=False, UseActiveAsMoving=True)
     controller, body, unit, shape = (byml.loads(files[keys[k]])
@@ -487,11 +558,15 @@ def install(maps, tables, resource, raw, scene_path, api):
                                           IsCharacterController=False, RigidBodyName='Physical')]
     shape['Box'][0]['MaterialPresets'] = ['Material_Character']
     bean_ride.rider_contact(controller, body, unit)
-    boat.add_guard(NAME, controller, body, unit, files, raw, resource, api,
+    boat.add_guard(name, controller, body, unit, files, raw, resource, api,
                    half_x=.53, half_z=.53, top=TOP, height=2.4)
-    contact_attack(files, components, controller, native, resource, raw, api)
-    fairy_waystone.bind_root(NAME, files, components, resource, api)
-    for path, data in ((client, params), (lod, policy), (keys['actor'], actor), (keys['body'], body),
+    contact_attack(files, components, controller, native, resource, raw, api, name, radius)
+    if course_ai is None:
+        course_ai = ride_graph(api.zstool.Sarc(raw('Pack/AI.Global.Product.111.pack.zs')),
+                               api.zstool.Sarc(raw('Pack/Actor/Animal_Cucco.pack.zs')),
+                               api.zstool.Sarc(raw('Pack/Actor/Obj_FallingRock_A_01.pack.zs')))
+    fairy_waystone.bind_root(name, files, components, resource, api, binary=course_ai)
+    for path, data in ((lod, policy), (keys['actor'], actor), (keys['body'], body),
                        (keys['controller'], controller), (keys['body_controller'], unit), (keys['shape'], shape)):
         files[path] = byml.dumps(data)
         resource.need(path, len(files[path]) + 8192)
@@ -504,13 +579,24 @@ def place_ride(area, dynamic, ids, api, *, winter):
     from lake_details import place
     from snow_terrain import surface
 
-    # Face downhill at the snowy summit and uphill at the burnt landing.
-    x, z, tx, tz = (27., -102.4, 34., -96.) if winter else (-31., 114.8, -27., 109.)
-    record = place(dynamic, NAME, area+'/'+NAME, [x, surface(x, z), z],
-                   [0., math.atan2(tx-x, tz-z), 0.], [1.]*3, *ids, api)
-    placed = dynamic['Actors'][-1]
-    placed.pop('Bakeable')
-    placed.update(Name=NAME, MoveRadius=400.)
+    def host(summit):
+        x, z, tx, tz = (27., -102.4, 34., -96.) if summit else (-31., 114.8, -27., 109.)
+        yaw = math.atan2(tx-x, tz-z) + (-math.pi/2 if summit else math.pi/2)
+        label = NAME + ('_Codex' if winter and not summit else '')
+        record = place(dynamic, NAME, area+'/'+label, [x, surface(x, z), z],
+                       [0., yaw, 0.], [1.]*3, *ids, api)
+        placed = dynamic['Actors'][-1]
+        placed.pop('Bakeable')
+        placed.update(Name=label, MoveRadius=400.)
+        if winter:
+            # Mutually exclusive for the entire visit, even if the player
+            # opens the Codex chest while riding.
+            placed['Presence'] = dict(FlagName=AT_FOOT, IsCheckLazy=False, IsNegation=summit)
+        return record
+
+    record = host(winter)
+    if winter:
+        record['codex_host'] = host(False)
     return dict(record, actor=NAME, event=talk.event_name(NAME), source_scene=TRAIL, source_layer='Static',
                 source_hash=DONOR, source_actor=SOURCE, source_shape='Npc_Goron_GON_Rolling_Middle',
                 seat=SEAT, guard=boat.GUARD, sounds=['GoronRoll_Start', 'GoronRoll'],

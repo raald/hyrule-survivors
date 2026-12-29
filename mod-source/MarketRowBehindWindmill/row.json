@@ -389,14 +389,6 @@
       "entrance_ivy_hash": 17099715170254215271,
       "entrance_left_climb_wall_hashes": [13498203450448290264, 13601952925443288480],
       "entrance_left_climb_shift_m": 1.5,
-      "reset_pot_xz": [-18.15, -75.7],
-      "fight_torch": {
-        "source_actor": "Land_Kakariko_Bonfire_A_01",
-        "source_hash": 9493416190969098691,
-        "source_scene": "Banc/KakarikoVillage/KakarikoVillage_Adult_Dynamic.bcett.byml.zs",
-        "shape": "Land_Kakariko_Bonfire_A_01__Physical",
-        "xz": [-15.0, -92.5]
-      },
       "reset_pot": {
         "source_actor": "Land_Kokiri_LampPlantPot_A_02",
         "source_hash": 17225779437036668126,

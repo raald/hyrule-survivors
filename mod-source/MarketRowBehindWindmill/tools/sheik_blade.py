@@ -210,6 +210,11 @@ def current_sword(graph):
     return graph.native(PLAYER, 'QueryEquipmentUserGetDynamicEquipmentActorLink', DynamicEquipmentSlot=SWORD_SLOT)
 
 
+def sword_drawn(graph, player_pack):
+    return graph.native(DRAWN_DONOR, 'QueryEquipmentUserIsStateDrawnDynamicEquipmentSlot',
+                        archive=player_pack, DynamicEquipmentSlot=SWORD_SLOT)
+
+
 def actor_is(graph, actor, name):
     return graph.native(PLAYER, 'QueryCheckActorFileName', Actor=actor, ActorFileName=name)
 
@@ -285,8 +290,7 @@ def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
     # A proxy created already sheathed can follow the player's root instead
     # of the back socket. Bind it in hand first, then use the same slot-only
     # stow request as Dm_SY_GetInEvent/Event632. Never start an attack.
-    drawn = graph.native(DRAWN_DONOR, 'QueryEquipmentUserIsStateDrawnDynamicEquipmentSlot',
-                         archive=player_pack, DynamicEquipmentSlot=SWORD_SLOT)
+    drawn = sword_drawn(graph, player_pack)
     stow = graph.native(PLAYER, 'OneShotEquipmentUserRequestChangeState',
                         DynamicEquipmentSlot=SWORD_SLOT, EquipmentState=2)
     # Check the live slot again after creation so a menu swap can't stow a
@@ -312,7 +316,7 @@ def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
     fallback = DREAM_BLADES[travel.KOKIRI_SWORD]
     loan = graph.select(actor_is(graph, sword, fallback), idle, equip(fallback), hold=True)
     ordinary = graph.select_text(selected, [(BIGGORON, keep_big), *ordinary_cases], remove)
-    dream_gear = graph.select_text(selected, dream_cases, loan)
+    dream_gear = graph.select_text(selected, [(BIGGORON, keep_big), *dream_cases], loan)
     current_banc = graph.native('NpcCommon.event.root', 'QueryGetNonStructGameDataString64',
                                 GameDataFullName=CURRENT_BANC)
     combat_night = graph.select_text(current_banc,
@@ -327,31 +331,35 @@ def refresh(graph, outfits, zelda_head, duel_worn, player_pack):
     return child, remove
 
 
-def outfit_visibility(graph, player_pack, outfits, zelda_worn, duel_worn):
-    """Track visibility by slot, since native equipment can replace the hidden actor."""
+def biggoron_visible(graph, sword, show, otherwise):
+    # The adult actor can occupy the child's slot for a frame before the
+    # full-sized child adapter binds. Neither owes its visibility to a flag.
+    for name in (BIGGORON, CHILD_BIGGORON):
+        otherwise = graph.select(actor_is(graph, sword, name), show, otherwise)
+    return otherwise
+
+
+def outfit_visibility(graph, when_sheik, zelda_worn, player_pack):
+    """Render the live melee actor independently of the slower equipment poll."""
     idle = graph.dummy()
     hidden = graph.read(HIDDEN)
-
-    reveal = graph.sequence(sword_visible(graph, True), graph.write(HIDDEN, False))
-    restore = graph.select(hidden, reveal, idle, hold=True)
-    mark = graph.select(hidden, idle, graph.write(HIDDEN, True))
-    hide = graph.sequence(sword_visible(graph, False), mark)
+    show = graph.sequence(sword_visible(graph, True), graph.select(hidden, graph.write(HIDDEN, False), idle))
+    hide = graph.sequence(sword_visible(graph, False), graph.select(hidden, idle, graph.write(HIDDEN, True)))
+    restore = graph.select(hidden, show, idle)
     sword = current_sword(graph)
-    # Do not render Sheik's dagger on the stowed attachment. Record this
-    # hide too, so a native menu swap to Link's blade also unhides the slot.
-    drawn = graph.native(DRAWN_DONOR, 'QueryEquipmentUserIsStateDrawnDynamicEquipmentSlot',
-                         archive=player_pack, DynamicEquipmentSlot=SWORD_SLOT)
-    dagger = graph.select(drawn, reveal, hide, hold=True)
-    proxy = graph.select(actor_is(graph, sword, ACTOR), dagger, restore, hold=True)
-    adult = with_adult_sheik(graph, outfits, proxy, restore)
-    swords_only = restore
-    for actor in (*SWORDS, *ZELDA_BLADES.values(), *DREAM_BLADES.values()):
-        swords_only = graph.select(actor_is(graph, sword, actor), hide, swords_only, hold=True)
-    outfit = graph.select(zelda_worn, swords_only, restore, hold=True)
-    as_child = graph.select(graph.native(PLAYER, 'QueryIsPlayerChild'), outfit, restore, hold=True)
-    in_child_era = graph.select(graph.read(travel.ERA), as_child, adult, hold=True)
-    # The per-frame observer owns all six slots while adult Zelda is worn.
-    return graph.select(duel_worn, idle, in_child_era, hold=True)
+    # A native menu swap can put the real sword back before the next
+    # equipment poll. Keep it covered until the replacement finishes.
+    blades = restore
+    for name in (*SWORDS, *ZELDA_BLADES.values(), *DREAM_BLADES.values()):
+        blades = graph.select(actor_is(graph, sword, name), hide, blades)
+    blades = biggoron_visible(graph, sword, show, blades)
+    knife = actor_is(graph, sword, ACTOR)
+    # The costume already has a knife at the hip. Only the drawn
+    # Kokiri/Master proxy needs a separate visible model.
+    in_hand = graph.select(sword_drawn(graph, player_pack), show, hide)
+    sheik = when_sheik(graph.select(knife, in_hand, blades), restore)
+    zelda = graph.select(zelda_worn, graph.select(knife, hide, blades), restore)
+    return zelda, sheik
 
 
 def build_sheath(sheath, raw, common, resources, api):

@@ -66,8 +66,8 @@ def light_sets(site, stock_path, combined, project_for, resource, raw, api, *, o
 
 
 def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=None, no_autosave=(),
-                  reset_flags=(), map_flags=(), clear_on_entry=None, course_active=None, copy_on_entry=(),
-                  map_variants=(), arrival_flags=()):
+                  reset_flags=(), map_flags=(), mark_on_entry=None, clear_on_entry=None, course_active=None,
+                  copy_on_entry=(), map_variants=(), arrival_flags=()):
     """Select project lighting and initialize the private dungeon arrivals."""
     import ainb
 
@@ -170,13 +170,13 @@ def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=No
     nodes[57]['Plugs']['Child'][2]['Node Index'] = by_string(
         query['Node Index'], {work(UNBUILT_SCENES[site]): target for site, target in lights.items()}, apply['Node Index'])
 
-    if course_active:
+    for course in course_active or ():
         # A warp, death or reload forfeits this run. Leave other games' timers alone.
         stop = sequence(write_flag('MiniGame_IsTimerCounting', False),
-                        write_flag('MiniGame_IsTimerCountDown', False), write_flag(course_active, False))
-        before_presence['Plugs']['Child'].insert(0, {'Node Index': by_flag(course_active, stop, no_change), 'Name': ''})
+                        write_flag('MiniGame_IsTimerCountDown', False), write_flag(course, False))
+        before_presence['Plugs']['Child'].insert(0, {'Node Index': by_flag(course, stop, no_change), 'Name': ''})
 
-    if no_autosave or clear_on_entry or map_flags or map_variants or arrival_flags:
+    if no_autosave or mark_on_entry or clear_on_entry or map_flags or map_variants or arrival_flags:
         current = append('UserDefined', 'SeqQueryGetNonStructGameDataString64', inputs={
             'Bool': [dict(talk.input_value('IsDirect', False), Flags=['Uses Default', 'Is Output'])],
             'Int': [talk.input_value('GameDataIndex', -1)],
@@ -193,12 +193,14 @@ def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=No
 
     # Route a one-time placement by the same destination start as the
     # dungeon room selector. Clear it on every other map and entrance.
-    for area, required, starts, flag in arrival_flags:
+    for area, required, starts, flag, on_match in arrival_flags:
         start = nodes[129]
         if start['Properties']['String'][0]['Default Value'] != 'OverrideTraverseStartPosName':
             raise ValueError('Unexpected map entry start selector')
         off = write_flag(flag, False)
-        pick = by_string(start['Node Index'], dict.fromkeys(starts, write_flag(flag, True)), off)
+        on = write_flag(flag, True)
+        match, default = (on, off) if on_match else (off, on)
+        pick = by_string(start['Node Index'], dict.fromkeys(starts, match), default)
         route = by_string(current, {area: by_flag(required, pick, off)}, off)
         before_presence['Plugs']['Child'].insert(0, {'Node Index': route, 'Name': ''})
 
@@ -215,6 +217,48 @@ def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=No
         route = by_string(current, dict.fromkeys(areas, select), no_change)
         clear = [write_flag(flag, False) for flag in (normal, *(v for _, v, _ in variants))]
         before_presence['Plugs']['Child'].insert(0, {'Node Index': sequence(*clear, route), 'Name': ''})
+
+    if mark_on_entry:
+        import field_scenes
+        # A previous unmapped location can leave the minus screen on
+        # MapInvisible. Select the local view only for these four fields.
+        # Leave the player's independent minimap toggle alone.
+        value = append('UserDefined', 'SeqQueryCalcStringHashMurMur3',
+                       inputs={'String': [talk.input_value('String', 'Field')]},
+                       outputs={'Pointer': [{'Name': 'MurMur3Hash', 'Classname': 'const u32', 'Is Output': True}]},
+                       props={'Bool': [talk.prop('IsCalcHashOnInit', False), talk.prop('OutputOnlyOnEnter', False)]})
+        nodes[value]['Flags'].append('Is Query')
+        show = append('UserDefined', 'SeqOneShotSetNonStructGameDataEnum', queries=[value], inputs={
+            'Int': [dict(talk.input_value('GameDataIndex', -1), Flags=['Uses Default', 'Is Output'])],
+            'String': [talk.input_value('GameDataFullName', 'UI_CurrentMapType')],
+            'Pointer': [dict(talk.input_value('Value', None, value), Classname='const u32')]},
+            props={'Bool': [talk.prop('ExecuteEveryFrame', False)]})
+        nodes[value]['Plugs']['Generic'] = [{'Node Index': show, 'Name': 'MurMur3Hash'}]
+        routes = {area: sequence(write_flag(flag, True),
+                                 write_flag('IsVisitLocation.' + field_scenes.label(area), True), show)
+                  for area, flag in mark_on_entry.items()}
+        before_presence['Plugs']['Child'].insert(0, {'Node Index': by_string(current, routes, no_change), 'Name': ''})
+
+        # The title and visit check share a menu key. Set both before
+        # actor initialization on entry and save loads. For every other
+        # scene, restore the original dungeon name and discovery state.
+        def title(dungeon, label):
+            return append('UserDefined', 'SeqOneShotSetNonStructGameDataString64', inputs={
+                'Int': [talk.input_value('GameDataIndex', -1)],
+                'String': [talk.input_value('GameDataFullName', field_scenes.menu_title(dungeon)),
+                           talk.input_value('Value', label)]},
+                props={'Bool': [talk.prop('ExecuteEveryFrame', False)]})
+
+        for dungeon, menu_key in field_scenes.MENU_KEYS.items():
+            visited = write_flag('IsVisitLocation.' + menu_key, True)
+            hidden = write_flag('IsVisitLocation.' + menu_key, False)
+            routes = {area: sequence(title(dungeon, field_scenes.label(area)), visited)
+                      for area, owner in field_scenes.FIELD_ALIASES.items() if owner == dungeon}
+            original = title(dungeon, dungeon)
+            # Native discovery may run later on the first dungeon entry.
+            routes[dungeon] = routes[dungeon + '_MQ'] = sequence(original, visited)
+            other = sequence(original, by_flag('IsVisitLocation.' + dungeon, visited, hidden))
+            before_presence['Plugs']['Child'].insert(0, {'Node Index': by_string(current, routes, other), 'Name': ''})
 
     if clear_on_entry:
         routes = {area: write_flag(flag, False) for area, flag in clear_on_entry.items()}
@@ -273,13 +317,14 @@ def work(path):
 
 
 def compile_asset(romfs, destination, *, asset_name=Path(ON_LOAD).name, arrival_rooms=(), drain_repair=False,
-                  hall_light=None, no_autosave=(), reset_flags=(), map_flags=(), clear_on_entry=None, course_active=None,
-                  copy_on_entry=(), map_variants=(), arrival_flags=()):
+                  hall_light=None, no_autosave=(), reset_flags=(), map_flags=(), mark_on_entry=None,
+                  clear_on_entry=None, course_active=None, copy_on_entry=(), map_variants=(), arrival_flags=()):
     import ainb
 
     graph = on_load_graph((romfs / ON_LOAD).read_bytes(), arrival_rooms=arrival_rooms, drain_repair=drain_repair,
                           hall_light=hall_light, no_autosave=no_autosave, reset_flags=reset_flags, map_flags=map_flags,
-                          clear_on_entry=clear_on_entry, course_active=course_active, copy_on_entry=copy_on_entry,
+                          mark_on_entry=mark_on_entry, clear_on_entry=clear_on_entry,
+                          course_active=course_active, copy_on_entry=copy_on_entry,
                           map_variants=map_variants, arrival_flags=arrival_flags)
     # AINB 0x408 reserves a 0x38-byte blackboard header even when empty.
     # An explicit empty F32 group makes the writer emit that full header.
@@ -288,4 +333,6 @@ def compile_asset(romfs, destination, *, asset_name=Path(ON_LOAD).name, arrival_
     decoded = ainb.AINB.from_binary(binary).as_dict()
     if decoded != graph:
         raise ValueError('The construction map entry sequence failed its round-trip check')
-    (destination / asset_name).write_bytes(binary)
+    if destination is not None:
+        (destination / asset_name).write_bytes(binary)
+    return binary

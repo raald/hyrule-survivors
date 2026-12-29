@@ -58,16 +58,17 @@ TRANSIENTS = (ON_SECOND, POWERED, *BERTHS)
 ON_SKIFF = 'MirageSea_OnSkiffDeck'
 FOOTSTEPS_MUTED = 'MutedBoatFootsteps'
 PLAYER_WALK = 'AI/Player.action.walk.module.ainb'
+PLAYER_WAIT = 'AI/Player.action.wait.module.ainb'
 LAUNCHED = 'MirageSea_SkiffLaunched'
 WIND = 'PalmIsland_WindSail'
 DEFAULT_OUT = 'MirageSea_SunsetSkiffOut'
 WIND_OUT = 'MirageSea_WindSkiffOut'
 # Keep the original flags and actor IDs so the Wind rig survives an upgrade.
-DEFAULT, WIND_RIG, TWILIGHT, MAJORA, DIEGO, BARE = 'Default', 'Wind', 'Twilight', 'Majora', 'Diego', 'Bare'
+DEFAULT, WIND_RIG, TWILIGHT, MAJORA, DIEGO, PEAKS = 'Default', 'Wind', 'Twilight', 'Majora', 'Diego', 'Peaks'
 LEFT = (WIND_RIG, TWILIGHT, MAJORA)
-RIGHT = (DEFAULT, DIEGO, BARE)
-EXTRAS = (TWILIGHT, MAJORA, DIEGO, BARE)
-UNLOCKS = {rig: f'PalmIsland_Found{rig}' for rig in (*LEFT, DIEGO)}
+RIGHT = (DEFAULT, DIEGO, PEAKS)
+EXTRAS = (TWILIGHT, MAJORA, DIEGO, PEAKS)
+UNLOCKS = {rig: f'PalmIsland_Found{rig}' for rig in (*LEFT, DIEGO, PEAKS)}
 ITEMS = {rig: f'PalmIsland_Cloth{rig}' for rig in UNLOCKS}
 PREFERENCES = {WIND_RIG: WIND, **{rig: f'PalmIsland_{rig}Sail' for rig in EXTRAS}}
 OUT = {DEFAULT: DEFAULT_OUT, WIND_RIG: WIND_OUT, **{rig: f'MirageSea_{rig}SkiffOut' for rig in EXTRAS}}
@@ -77,6 +78,22 @@ MIDSHIPS = [-2.49, -.36, 1.11]
 SPEED = 7.15 * 1.3  # full speed in m/s, cruise uses half
 STICK_THRESHOLD = .15
 ROAM_M = 850.
+
+
+def original_sail_flags(transient):
+    # Keep both retired Bare records in their original slots. The selector
+    # ignores them, so an old bare skiff gets Default Cloth on next entry.
+    for rig in (TWILIGHT, MAJORA, DIEGO):
+        yield PREFERENCES[rig], None
+        yield OUT[rig], transient
+    yield 'PalmIsland_BareSail', None
+    yield 'MirageSea_BareSkiffOut', transient
+    for rig in (*LEFT, DIEGO):
+        yield UNLOCKS[rig], None
+
+
+def peaks_flags(transient):
+    return ((UNLOCKS[PEAKS], None), (PREFERENCES[PEAKS], None), (OUT[PEAKS], transient))
 
 
 def publish_live(graph, flag, query):
@@ -97,6 +114,14 @@ def player_throttle(graph, player_pack):
     return graph.select(graph.read(RIDING), publish_live(graph, THROTTLE, stick), graph.dummy())
 
 
+def rider_yaw(graph, player_pack, degrees):
+    # Use the player's hookshot turn control alongside its speed control.
+    turn = graph.native('Player.action.hookshotshoot.module', 'ExecutePlayerUpdateAngularVelocity',
+                        archive=player_pack, AngularVelocity=(0., math.radians(degrees), 0.))
+    turn['Properties']['Bool'] = [talk.prop('IsRadianPerFrame', True)]
+    return turn
+
+
 def helm_turn(graph, player_pack):
     """Steer from the player's own eight-way input relative to their facing."""
     direction = graph.native('Player.action.grabpushpull.module', 'QueryPlayerCalcActorRelativeDigitalInput',
@@ -104,11 +129,7 @@ def helm_turn(graph, player_pack):
     index = direction['Node Index']
 
     def yaw(degrees):
-        # Use the player's hookshot turn control alongside its speed control.
-        turn = graph.native('Player.action.hookshotshoot.module', 'ExecutePlayerUpdateAngularVelocity',
-                            archive=player_pack, AngularVelocity=(0., math.radians(degrees), 0.))
-        turn['Properties']['Bool'] = [talk.prop('IsRadianPerFrame', True)]
-        return turn
+        return rider_yaw(graph, player_pack, degrees)
 
     # As in grabpushpull, 7/0/1 are forward and 3/4/5 backward.
     # Ease off in the two forward diagonals. Commit to one side for a
@@ -127,7 +148,11 @@ def helm_turn(graph, player_pack):
                   for sector, turn in enumerate(turns)]
                  + [{'Node Index': straight['Node Index'], 'Name': '', 'Is Default': True}],
     }
-    return graph.select(stick_active(graph, player_pack), select, straight)
+    ordinary = graph.select(stick_active(graph, player_pack), select, straight)
+    # On a bowling handoff, turn with the ball before the next downhill
+    # input. The regular skiff and free mountain ride keep the same helm.
+    import goron_bowl_motion
+    return goron_bowl_motion.turn_rider(graph, yaw, ordinary)
 
 
 def steady_rider(player_pack, common):
@@ -249,9 +274,9 @@ def arrival_flags():
     import sea_shelter as tent
     import sky_course
 
-    return ((sea.AREA, palm_island.OWNED, (routes.FROM_LAKE, sea.START), BEAN_BERTH),
+    return ((sea.AREA, palm_island.OWNED, (routes.FROM_LAKE, sea.START), BEAN_BERTH, True),
             (sea.AREA, palm_island.OWNED, (routes.RIDGE, tent.CASTLE_START, tent.START, tent.SONG_START,
-                                         'ReturnFromDreamWorld', sky_course.RETURN), TENT_BERTH))
+                                         'ReturnFromDreamWorld', sky_course.RETURN), TENT_BERTH, True))
 
 
 def owner_berths(config, level):

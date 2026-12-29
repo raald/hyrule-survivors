@@ -79,13 +79,13 @@ def compile_assets(romfs, destination):
                              {talk.event_name(finale.ARRIVE): stop}, redirect['Node Index'])
         destination_id = string(1, 'Sequence_ReservedNextBanc')
         destination_gate = select(destination_id, dict.fromkeys((*areas, ''), stop) |
-                                  {garden.AREA: boot, garden.epilogue.AREA: boot, finale.AREA: escape_boot},
+                                  {garden.AREA: boot, finale.AREA: escape_boot},
                                   redirect['Node Index'])
         kakariko_boot = select(string(1, 'Sequence_ReservedBootEventName'),
                                {talk.event_name(garden.RETURN_EVENT): stop}, redirect['Node Index'])
         sealed_boot = select(string(1, 'Sequence_ReservedBootEventName'),
                              {talk.event_name(finale.REVEAL): stop}, redirect['Node Index'])
-        garden_exit = select(destination_id, {'': stop, garden.AREA: boot, garden.epilogue.AREA: boot,
+        garden_exit = select(destination_id, {'': stop, garden.AREA: boot,
                                               flooded_wasteland.NOWHERE: sealed_boot} |
                              dict.fromkeys(garden.RETURN_AREAS, kakariko_boot), redirect['Node Index'])
         source_gate = select(string(1, construction.CURRENT_BANC),
@@ -100,7 +100,9 @@ def compile_assets(romfs, destination):
 
 
 def add_sequences(maps, resource, raw):
+    import field_scenes
+
     for path in (ON_MAIN, ON_EVENT):
         binary = (talk.ASSETS / Path(path).name).read_bytes()
-        maps[path] = binary
+        maps[path] = field_scenes.destinations(binary)
         resource.need(path, resource.get(path) + len(binary) - len(raw(path)))

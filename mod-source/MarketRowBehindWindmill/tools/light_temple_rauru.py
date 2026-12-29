@@ -86,8 +86,9 @@ def prepare_link(actor, tables, resource, raw, api, *, age_index, talk_radius_sc
     from lake_talk import make_speaker
     from light_temple_echo import IDLES, MODELS
 
+    import field_scenes
     paths = (talk.flow_path(actor), f'AI/{actor}.root.ainb')
-    compiled = {path: (talk.ASSETS / Path(path).name).read_bytes() for path in paths}
+    compiled = {path: field_scenes.destinations((talk.ASSETS / Path(path).name).read_bytes()) for path in paths}
     return make_speaker(actor, MODELS[age_index], shape, IDLES[age_index], compiled, tables, resource, raw, api,
                         front_talk=True, talk_radius_scale=talk_radius_scale)
 

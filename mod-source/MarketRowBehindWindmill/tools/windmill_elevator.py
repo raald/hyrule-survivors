@@ -4,6 +4,7 @@ import hashlib
 import math
 import zlib
 
+import field_scenes
 import game_formats as fmt
 import elevator_ai
 
@@ -12,7 +13,7 @@ SHADOW = 'Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs'
 
 
 def fresh_id(label, used):
-    value = byml.U64(int.from_bytes(hashlib.sha256(label.encode()).digest()[:8], 'little') | (1 << 63))
+    value = byml.U64(int.from_bytes(hashlib.sha256(field_scenes.placement_key(label).encode()).digest()[:8], 'little') | (1 << 63))
     if value in used:
         raise ValueError(f'Placement/rail ID collision for {label}')
     used.add(value)

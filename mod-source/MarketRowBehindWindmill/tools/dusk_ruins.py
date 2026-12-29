@@ -88,6 +88,17 @@ def paint():
             shade -= 54
         elif fissure < 4:
             shade += 19
+        # Small pits, light-catching flakes and short hairline branches.
+        # Keep the rose and the carved band on their original atlas strips.
+        if 256 <= j < 448:
+            grit = field(.45*i, .53*j)
+            shade += 7*grit + 5*field(.17*i, .41*j)
+            if grit < -.81:
+                shade -= 38
+            elif field(.45*i-.45, .53*j-.53) < -.81:
+                shade += 31
+            if 5 < fissure < 29 and abs(vein+.055*(fissure-13)+.18*grain) < .048:
+                shade -= 25
         moss = min(1., max(0., 2.6*(cloud + .38*vein + .25*grain + .24*drip - .53) - .84*h))
         return tuple(byte((1-moss)*k + moss*m + shade*(1-.46*moss))
                      for k, m in zip((127,129,122), (72, 86, 59)))
@@ -158,6 +169,40 @@ def pillar_sites(i):
         yield frame(bearing, radius)(0., -.32, 0.), math.radians(bearing), group, scale
 
 
+def chipped_edge(mesh, lower, shoulder, upper, finish, bevel, detail):
+    """Chip a short stretch of one bevel, leaving both corners and the cap intact."""
+    # The placement RNG also controls the physical blocks and scattered
+    # rubble. Derive the cut from the edge itself to leave those unchanged.
+    seed = sum(round(32*c)*w for c,w in zip(shoulder[0], (101, 29, 71)))
+    wear = random.Random(seed)
+    start = wear.uniform(.12, .65)
+    stops = (0., start, start+wear.uniform(.11, .23), 1.)
+
+    def samples(edge):
+        a,b = edge
+        return [tuple(x+(y-x)*t for x,y in zip(a,b)) for t in stops]
+
+    foot, rim, cap = map(samples, (lower, shoulder, upper))
+    for j in (1, 2):
+        # Break into the upper lip, a little deeper on one side. The
+        # solid retains the old walkable outline to avoid catching feet.
+        x,y,z = rim[j]
+        dx,_,dz = cap[j]
+        cut = wear.uniform(.28, .76)
+        rim[j] = (x+(dx-x)*cut, y-wear.uniform(.035, .105), z+(dz-z)*cut)
+
+    for bottom, top, panel in ((foot,rim,finish), (rim,cap,bevel)):
+        first = len(mesh.vertices)
+        u,v,w,h = panel
+        for k, (a,b) in enumerate(zip(stops, stops[1:])):
+            face(mesh, bottom[k], bottom[k+1], top[k+1], top[k],
+                 (u+w*a, v, w*(b-a), h), max(1,detail))
+        if detail == 0:
+            # At long range draw the original quad with the two ends of
+            # this strip. This also keeps the far basin in its index budget.
+            mesh.indices[2].extend(first+i for i in (0,9,10,0,10,3))
+
+
 def fragment(mesh, bodies, rng, bearing, radius, side, *, drowned, basin):
     """Build individual staggered courses. No collision stretches across a breach."""
     at = frame(bearing, radius)
@@ -177,8 +222,13 @@ def fragment(mesh, bodies, rng, bearing, radius, side, *, drowned, basin):
         for k in range(4):
             finish = panel if k==0 and panel else slate(rng, 176, 113)
             nxt = (k+1)%4
-            face(mesh, lower[k], lower[nxt], shoulder[nxt], shoulder[k], finish, detail)
-            face(mesh, shoulder[k], shoulder[nxt], upper[nxt], upper[k], slate(rng,150,22), detail)
+            bevel = slate(rng,150,22)
+            if k == (1 if panel else 0):
+                chipped_edge(mesh, (lower[k],lower[nxt]), (shoulder[k],shoulder[nxt]),
+                             (upper[k],upper[nxt]), finish, bevel, detail)
+            else:
+                face(mesh, lower[k], lower[nxt], shoulder[nxt], shoulder[k], finish, detail)
+                face(mesh, shoulder[k], shoulder[nxt], upper[nxt], upper[k], bevel, detail)
         if bottom > low:
             face(mesh, *lower[::-1], slate(rng), detail)
         face(mesh, *upper, slate(rng), detail)
@@ -247,10 +297,12 @@ def court(index):
     rng = random.Random(364+index)
     mesh, bodies = art.Mesh(), []
     beach, quay = WALLS[index]
-    walls = [
-        fragment(mesh, bodies, rng, *beach, -1 if index == 4 else 1, drowned=False, basin=index in (1,3)),
-        fragment(mesh, bodies, rng, *quay, (-1)**(index+1), drowned=True, basin=False),
-    ]
+    walls = [fragment(mesh, bodies, rng, *beach, -1 if index == 4 else 1,
+                      drowned=False, basin=index in (1,3))]
+    # Leave the third grove's west shore to a single native stone. Keep
+    # the old footprint reserved in the planting pass for a clear view.
+    if index != 2:
+        walls.append(fragment(mesh, bodies, rng, *quay, (-1)**(index+1), drowned=True, basin=False))
     return mesh, bodies, dict(pillars=[], walls=walls)
 
 
