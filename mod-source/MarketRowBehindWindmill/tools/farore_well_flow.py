@@ -525,18 +525,24 @@ def encode_warp(flow):
 
 def compile_arrival_sequence(romfs, courtyard_room, destination=talk.ASSETS):
     import island_boat
+    import shelter_replay
     import carpenter_construction as construction
     import community_hall
     import inside_hyrule_castle
     import lake_cucco_companion
     import snow_mountain
+    import the_hike
     import flooded_wasteland
     import light_temple
     import mansion_garden
     import outfit_state
     import sheik_blade
 
+    # UpperSquareArrive is reserved only by the confirmed carpenter reset.
+    # Regular construction uses a project-specific reveal at the same start.
+    clear = tuple((journal, mission.NOT_STARTED) for journal in mission.MISSIONS.values())
     return construction.compile_asset(romfs, destination, asset_name=ARRIVAL_SEQUENCE,
+                               journal_resets=(*shelter_replay.journal_resets(), (quest.TEST_ARRIVE, {}, clear)),
                                course_active=(flooded_wasteland.sky_course.ACTIVE, snow_mountain.bowl.ACTIVE),
                                arrival_rooms=(*quest.ROOMS.items(), (forest.MAIN_START, forest.MAIN_ROOM),
                                               (forest.CHILD_START, courtyard_room),
@@ -577,16 +583,19 @@ def compile_arrival_sequence(romfs, courtyard_room, destination=talk.ASSETS):
                                             *light_temple.AREAS, light_temple.realm.AREA, mansion_garden.finale.AREA,
                                             flooded_wasteland.AREA, flooded_wasteland.NOWHERE,
                                             flooded_wasteland.island.AREA, flooded_wasteland.dusk.AREA, *inside_hyrule_castle.AREAS,
-                                            snow_mountain.AREA, snow_mountain.burnt.AREA, snow_mountain.bowl.AREA))
+                                            snow_mountain.AREA, snow_mountain.burnt.AREA, snow_mountain.bowl.AREA,
+                                            the_hike.AREA))
 
 
 def compile_assets(romfs, source):
     from functools import partial
 
+    import area_intro
     import build_row as api
     import bowling_schedule
     import inside_hyrule_castle
     import snow_mountain
+    import the_hike
     import flooded_wasteland
     import carpenter_tent
     import fortress_visit
@@ -611,7 +620,9 @@ def compile_assets(romfs, source):
     config = json.loads((api.MOD / 'row.json').read_text())
     lake_config = json.loads((api.MOD.parent / 'LakeHyliaHousing/housing.json').read_text())
     pond_playarea.compile_assets(romfs, talk.ASSETS)
+    the_hike.compile_assets(talk.ASSETS)
     snow_mountain.compile_assets(romfs, talk.ASSETS)
+    area_intro.compile_assets(romfs, talk.ASSETS)
     flooded_wasteland.compile_assets(romfs, talk.ASSETS)
     flooded_wasteland.shelter.compile_shade(romfs, talk.ASSETS)
     flooded_wasteland.valley_bean.compile_assets(romfs, talk.ASSETS)

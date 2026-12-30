@@ -2,15 +2,15 @@
 
 ![The Light Between Ages at sunset](preview.jpg)
 
-2 new regions (sea & desert), explorable Hyrule Castle, 1 Dungeon, 2 main and 2 side quests, 3 new playable characters, new mini-games
+Explore three new regions and Hyrule Castle, discover a new dungeon and play as three additional characters. Includes two main quests, two side quests, mini-games and a customizable boat.
 
 ## Getting started
 
-Use Ocarina of Time version 1.1.1. After freeing the carpenters, talk to
+Use game version 1.1.1. After freeing the carpenters, talk to
 the carpenter chief in Gerudo Valley. You can also start by exploring
 Kakariko Village or Lake Hylia.
 
-## Credits
+## Additional Credits
 
 - **snaildev99** wrote the MIT-licensed BFRES tools in
   [OoT Character Select](https://github.com/snaildev99/OoT-Character-Select).

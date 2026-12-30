@@ -268,6 +268,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
     import community_hall
     import inside_hyrule_castle
     import snow_mountain
+    import the_hike
     import flooded_wasteland
     import housing_localization as localized
     import lake_cucco_companion
@@ -329,6 +330,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
                                    flooded_wasteland.LEGACY_AREA: flooded_wasteland.DESTINATIONS.get(
                                        language, flooded_wasteland.DESTINATIONS['en'])[1],
                                    flooded_wasteland.LEGACY_NOWHERE: flooded_wasteland.nowhere_title(language),
+                                   the_hike.AREA: the_hike.title(language),
                                    palm_island.AREA: palm_island.title(language),
                                    dusk.AREA: dusk.words(language)[0],
                                    field_scenes.PREVIOUS[snow_mountain.AREA]: snow_mountain.title(language),
@@ -347,7 +349,7 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         files[fairy_waystone.MESSAGE] = dialogue.make_message_table(fairy_waystone.messages(language))
         sites = (pond_playarea.messages(language) | pond_tower.messages(language)
                  | light_temple.messages(language, locale=locale) | mansion_garden.messages(language)
-                 | snow_mountain.messages(language)
+                 | snow_mountain.messages(language) | the_hike.messages(language)
                  | flooded_wasteland.messages(language)
                  | inside_hyrule_castle.messages(language))
         sites[kakariko_gate_greeting.FLOW] = kakariko_gate_greeting.messages(language)
@@ -695,9 +697,11 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, rom
         guard_dialogue, captain_config, owl_config, courtyard, ferry, spirit_ladder, temple, well_position, deku_fences,
         fire_chest, test_pedestals, well_encounter, extra_speaker_pages, waystone_config, event_donors):
     """Put the quest into both compatible Longshot packages."""
+    import area_intro
     import community_hall
     import inside_hyrule_castle
     import snow_mountain
+    import the_hike
     import flooded_wasteland
     import mansion_garden
     import pond_prize
@@ -1066,6 +1070,10 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, rom
                              (palm_island.island_boat.DEFAULT_OUT, shadow_ferry.DEPARTURE_FLAG),
                              (palm_island.island_boat.WIND_OUT, shadow_ferry.DEPARTURE_FLAG))
                           + tuple(palm_island.island_boat.original_sail_flags(shadow_ferry.DEPARTURE_FLAG)),
+                          appended_locations=(the_hike.AREA,),
+                          route_flags=((the_hike.FROM_LAKE, light_temple.echo.FLAG_DONOR),
+                                       *((name, None) for name in snow_mountain.peak_intro.SHOWN.values()),
+                                       *((name, None) for name in area_intro.SHOWN.values())),
                           sail_flags=palm_island.island_boat.peaks_flags(shadow_ferry.DEPARTURE_FLAG),
                           final_chest_ids=(palm_island.sail_chest_id(),),
                           post_chest_transients=tuple((flag, shadow_ferry.DEPARTURE_FLAG)
@@ -1088,7 +1096,10 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, rom
     for reveal in (snow_mountain.burnt.FLASH, snow_mountain.burnt.WALK_IN):
         event_donors[talk.event_name(reveal)] = 'FaroreWindArrive'
     event_donors.update(dict.fromkeys(map(talk.event_name, dusk.TRIPS), 'Dm_SY_BancChangeGo'))
-    event_donors.update(dict.fromkeys(map(talk.event_name, dusk.REVEALS.values()), 'FaroreWindArrive'))
+    # Let the five guards play their entrance and idle animations during the arc.
+    for key, reveal in dusk.REVEALS.items():
+        event_donors[talk.event_name(reveal)] = (
+            'DeathMountainCrater_Arrive' if key in dusk.LAND else 'FaroreWindArrive')
     event_donors.update(dict.fromkeys(map(talk.event_name, arrivals), 'FaroreWindArrive'))
     for actor in (fairy_waystone.STONE, *outfit_arrivals, *prototype.REVEALS.values()):
         path = talk.flow_path(actor)
@@ -1098,7 +1109,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, *, rom
                             additional_flows=(fortress_visit.CHILD_CAPTAIN,
                                               *arrivals, *light_temple.FLOWS,
                                               *community_hall.FLOWS, *mansion_garden.FLOWS,
-                                              *snow_mountain.FLOWS,
+                                              *snow_mountain.FLOWS, *area_intro.FLOWS, the_hike.RETURN,
                                               *flooded_wasteland.FLOWS,
                                               *inside_hyrule_castle.FLOWS,
                                               *inside_hyrule_castle.kings.SYSTEM_FLOWS,

@@ -6,9 +6,9 @@ using System.Threading.Tasks;
 
 [assembly: System.Reflection.AssemblyTitle("Hyrule Survivors Setup")]
 [assembly: System.Reflection.AssemblyProduct("Hyrule Survivors")]
-[assembly: System.Reflection.AssemblyVersion("4.5.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.5.1.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("4.5.1")]
+[assembly: System.Reflection.AssemblyVersion("4.5.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.5.2.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("4.5.2")]
 
 internal sealed class Setup : Form
 {
@@ -225,7 +225,7 @@ internal sealed class Setup : Form
         };
         imagePicker.Click += (sender, e) =>
         {
-            using (var picker = new OpenFileDialog { Filter = "Game image (*.nup)|*.nup", Title = "Choose your Ocarina of Time .nup" })
+            using (var picker = new OpenFileDialog { Filter = "Game image (*.nup)|*.nup", Title = "Choose your game .nup" })
             {
                 string current = SetupPaths.Clean(manualSource.Text);
                 if (File.Exists(current)) picker.InitialDirectory = Path.GetDirectoryName(current);

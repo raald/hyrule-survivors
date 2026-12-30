@@ -1,8 +1,25 @@
-Python source code files for modifying existing games to create a mod folder.
+# The Light Between Ages · Hyrule Survivors 4.5.2
 
-See [BUILDING.md](BUILDING.md) for instructions for all systems.
+Explore Mirage Sea, the Desert Province and Duality Peak, visit Dusk Island,
+step inside Hyrule Castle and discover the Temple of Light. The mod adds two
+main quests, two side quests, mini-games and three playable characters.
 
-## Credits
+Version 4.5.2 adds winding approaches to Snow Peak and Ash Peak, first-visit
+cinematics and updated maps. It also improves Dusk Island’s tower, the stone
+arches and the skiff’s sails.
+
+## Build from source
+
+Follow the [build guide](BUILDING.md) to create the two Longshot packages
+or a native mod folder from your own game files. Use game version 1.1.1.
+For Longshot, enable **Assets 4.5.2** first, then **Main 4.5.2**.
+
+## Where to start
+
+After freeing the carpenters, speak with the carpenter chief in Gerudo
+Valley. You can also explore Kakariko Village or Lake Hylia on your own.
+
+## Additional Credits
 
 - **snaildev99** wrote the MIT-licensed BFRES tools in
   [OoT Character Select](https://github.com/snaildev99/OoT-Character-Select).

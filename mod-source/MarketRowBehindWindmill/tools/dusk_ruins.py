@@ -3,11 +3,14 @@ import math
 import random
 
 import dusk_island as dusk
+import hike_finish
 import snow_models as art
 import snow_relief as relief
+import weathered_stone
 from dusk_masonry import byte, quantize
 
 ATLAS = 'DuskIsland_Forgotten_Watch_Stones_Alb'
+NORMAL = ATLAS.removesuffix('_Alb') + '_Nrb'
 ROSE = (256, 128, 370.)  # centre in texels and texels per metre
 BAND = (256, 480, 105.)
 MARKER = 'LightAges_WatchRemnant'
@@ -70,7 +73,7 @@ def paint():
     """Weathered limestone with chisel highlights and moss in the recesses."""
     rng = random.Random(1389)
     field = art.noise_field(rng)
-    depth = [[relief_height(i, j) for i in range(512)] for j in range(512)]
+    heights = [[0.] * 512 for _ in range(512)]
 
     def sample(i, j):
         grain = field(.30*i, .30*j)
@@ -79,13 +82,14 @@ def paint():
         drip = field(.115*i, .009*j)
         shade = 26*cloud + 14*vein + 11*grain + 12*drip + rng.gauss(0, 7)
         fissure = (i + .4*j + 19*cloud + 6*vein + 2*grain) % 103
-        h = depth[j][i]
-        # Oblique light from the upper left and a short cast shadow.
-        slope = depth[min(511,j+2)][min(511,i+2)] - depth[max(0,j-2)][max(0,i-2)]
-        shadow = max(0., depth[max(0,j-5)][max(0,i-4)] - h)
-        shade += 19*h + 34*slope - 17*shadow
+        h = relief_height(i, j)
+        # Keep the colour of the lichen separate from the relief. The
+        # carved rose, fillets and chipped edges catch the current light.
+        shade += 12*h
+        heights[j][i] = 5.2*h + .75*vein + .62*grain + .44*cloud
         if fissure < 1.8 or grain < -.86:
             shade -= 54
+            heights[j][i] -= 1.65
         elif fissure < 4:
             shade += 19
         # Small pits, light-catching flakes and short hairline branches.
@@ -95,15 +99,37 @@ def paint():
             shade += 7*grit + 5*field(.17*i, .41*j)
             if grit < -.81:
                 shade -= 38
+                heights[j][i] -= .86
             elif field(.45*i-.45, .53*j-.53) < -.81:
                 shade += 31
             if 5 < fissure < 29 and abs(vein+.055*(fissure-13)+.18*grain) < .048:
                 shade -= 25
+                heights[j][i] -= .64
         moss = min(1., max(0., 2.6*(cloud + .38*vein + .25*grain + .24*drip - .53) - .84*h))
         return tuple(byte((1-moss)*k + moss*m + shade*(1-.46*moss))
                      for k, m in zip((127,129,122), (72, 86, 59)))
 
-    return [[sample(i, j) for i in range(512)] for j in range(512)]
+    color = [[sample(i, j) for i in range(512)] for j in range(512)]
+    normals = [[None] * 512 for _ in range(512)]
+    for top, bottom in ((0, 256), (256, 448), (448, 512)):
+        weathered_stone.shade_panel(color, heights, normals, (0, top, 512, bottom))
+    return color, normals
+
+
+def install_finish(maps, resource, raw):
+    finish = art.rigid.finish
+    if f'Tex/{NORMAL}.bntx.zs' in maps:
+        return
+    template = raw(finish.TEMPLATE)
+    for name, pixels in zip((ATLAS, NORMAL), paint()):
+        path = f'Tex/{name}.bntx.zs'
+        maps[path] = finish.encode_page(template, name, pixels, linear=name == NORMAL, normal_mips=name == NORMAL)
+        resource.need(path, max(resource.get(finish.TEMPLATE), len(maps[path])) + 65536)
+
+
+def dress_wall(mesh):
+    art.rigid.align_tangents(mesh)
+    return mesh
 
 
 def frame(degrees, radius):
@@ -313,7 +339,8 @@ def build(install, forms, level, api, parts, place):
         mesh, bodies, plan = court(i)
         bounds, shape = relief.solids(bodies, api)
         label = f'WatchCourt{i+1}'
-        install(label, mesh, [bounds], ATLAS, paint, center=(x,form['top']-level,z), terrain_shape=shape)
+        install(label, dress_wall(mesh), [bounds], ATLAS, None, normal_map=NORMAL,
+                center=(x,form['top']-level,z), terrain_shape=shape)
         for j, (base, yaw, group, scale) in enumerate(pillar_sites(i)):
             slot = j+1 if i == 0 and j >= 1 else j
             u, y, v = base
@@ -334,8 +361,10 @@ def pass_markers(winter, put, surface, maps, tables, resource, raw, api):
         mesh, pieces = art.Mesh(), []
         fragment(mesh, pieces, random.Random(731), 0., 0., 1, drowned=False, basin=False)
         bounds, shape = relief.solids(pieces, api)
-        art.install(MARKER, mesh, [bounds], maps, tables, resource, raw, api,
-                    atlas=ATLAS, painter=paint, terrain_shape=shape)
+        install_finish(maps, resource, raw)
+        info = art.install(MARKER, dress_wall(mesh), [bounds], maps, tables, resource, raw, api,
+                           atlas=ATLAS, normal_map=NORMAL, terrain_shape=shape)
+        hike_finish.outdoor_relief(maps, resource, info['model'])
         art.camera_collision([MARKER], maps, resource, api)
     # Local -Z faces the viewer. Keep the end stones off the rolling lane.
     sites = ((-65,-66,-2.31,.91), (-22,-85,2.7,1.)) if winter else (

@@ -246,16 +246,17 @@ SHALLOW = 'Land_ShallowWaterPlane_A_01'
 CHANNEL = 'Obj_HrlCity_WaterPlane_A_02'
 
 
-def meltwater(maps, tables, resource, raw, api):
-    """Give the field's animated shallows a live, round Water body."""
+def meltwater(maps, tables, resource, raw, api, *, name=WATER, surface=SHALLOW,
+              scene='HyruleField_Adult', source_hash=14395640785682301109, rounded=True):
+    """Give the animated shallows a live Water body."""
     from encounters import clone_pack
     from lake_epona_shore import water_samples
 
-    # The two shallow patches in southern Hyrule Field have material
+    # The shallow patches in Hyrule Field and the Fountain have material
     # animation but no body. Import the model and both animation components
     # together. The canal supplies real depth under the irregular banks.
-    field = api.zstool.Sarc(raw(f'Pack/Actor/{SHALLOW}.pack.zs'))
-    components = api.byml.loads(field.read(api.paths(SHALLOW)['actor']))['Components']
+    field = api.zstool.Sarc(raw(f'Pack/Actor/{surface}.pack.zs'))
+    components = api.byml.loads(field.read(api.paths(surface)['actor']))['Components']
     visuals = {k:components[k] for k in ('ASInfoRef','AnimationRef','ModelInfoRef')}
 
     def round_pool(binary):
@@ -266,6 +267,9 @@ def meltwater(maps, tables, resource, raw, api):
         if (width,depth,high,low,dx,dz) != (23,23,0.,-1.,5.5,5.5):
             raise ValueError('Unexpected market canal heightfield')
         water_samples(binary)
+        if not rounded:
+            # The stock canal already has a dry border around its 10 m square.
+            return binary
         field = bytearray(binary)
         dry = binary[48:56]
         for j in range(depth):
@@ -295,7 +299,7 @@ def meltwater(maps, tables, resource, raw, api):
         components['PhysicsRef'] = '?'+param(components['PhysicsRef'][1:],physics)
         components.update(visuals)
 
-    path, data = clone_pack(CHANNEL,resource,tables,raw,api,fork,name=WATER)
+    path, data = clone_pack(CHANNEL,resource,tables,raw,api,fork,name=name)
     packed = api.zstool.Sarc(data)
     files = {p:packed.read(p) for p in packed.names()}
     for ref in visuals.values():
@@ -305,15 +309,15 @@ def meltwater(maps, tables, resource, raw, api):
     maps[path] = api.zsmod.sarc_pack(files,like=data)
     resource.need(path,len(maps[path])+65536)
     catalog = {r['__RowId']:r for r in tables[api.fmt.ACTORINFO]}
-    row = catalog[WATER]
+    row = catalog[name]
     for key in ('FmdbName','ModelProjectName','ModelAabbMin','ModelAabbMax',
                 'ASInfoAutoPlayMaterials','AnimationResources'):
-        row[key] = catalog[SHALLOW][key]
+        row[key] = catalog[surface][key]
     # Unlike a stock baked canal, these pools have no static compound.
     # Instantiate the heightfield at runtime as on the field's lake shore.
     row.update(IsNotTurnToActor=False, UsePreActorRenderer=False, IsSinglePreActorRender=False,
                CalcRadius=90., InstanceHeapSize=type(row['InstanceHeapSize'])(131072))
     row.pop('PreActorRenderInfoHeapSize',None)
-    return dict(actor=WATER,source_actor=CHANNEL,source_scene='Market_Child',source_hash=7558733214499555087,
-                collision_shape=f'Phive/ModelHeightField/{WATER}.bphhf',surface=SHALLOW,
-                surface_scene='HyruleField_Adult',surface_hash=14395640785682301109)
+    return dict(actor=name,source_actor=CHANNEL,source_scene='Market_Child',source_hash=7558733214499555087,
+                collision_shape=f'Phive/ModelHeightField/{name}.bphhf',surface=surface,
+                surface_scene=scene,surface_hash=source_hash)

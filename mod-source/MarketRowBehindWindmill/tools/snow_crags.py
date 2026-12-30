@@ -2,12 +2,14 @@
 import math
 import random
 
+import hike_finish
 import snow_models as art
+import weathered_stone
 
 ATLAS = 'SnowMountain_Blue_Slate_Frostcaps_Alb'
 
 
-def paint():
+def paint(*, depth=None):
     """A continuous snow line with ice collecting on the lips of fissures."""
     rng = random.Random(907)
     noise = art.noise_field(rng)
@@ -33,6 +35,10 @@ def paint():
         edge = 138 + 56*noise(.014*x, 0.) + 42*exposure + 18*fault
         powder = max((edge-y)/18., rim+.66*shelf+.35*chip+.16*grit-.88)
         amount = max(0., min(1., powder))
+        if depth is not None:
+            # Snow fills the same cracks whose lips catch the powder.
+            slate = 2.8*fault + 2.3*shelf + .62*chip - 4.5*max(0., 1.-11*joint)**2
+            depth[y][x] = slate*(1.-.86*amount) + 1.4*amount
         frost = 217 + 13*exposure + 14*grit - 7*crack
         return tuple(max(0, min(255, round(s*(1.-amount) + f*amount)))
                      for s,f in zip((stone*.79,stone*.91,stone+5), (frost-10,frost+3,frost+13)))
@@ -90,6 +96,25 @@ def mass(model, seed, *, sections=None):
     return mesh
 
 
+def install_crag(name, mesh, bounds, shape, maps, tables, resource, raw, api, *, atlas, painter):
+    """Use the same relief on both sides of the pass and on its freestanding rocks."""
+    finish = art.rigid.finish
+    normal = atlas.removesuffix('_Alb') + '_Nrb'
+    path = f'Tex/{normal}.bntx.zs'
+    if path not in maps:
+        depth = [[0.] * 512 for _ in range(512)]
+        colour = painter(depth=depth)
+        normals = [[None] * 512 for _ in range(512)]
+        weathered_stone.shade_panel(colour, depth, normals, (0, 0, 512, 512))
+        finish.install_relief(atlas, colour, normals, maps, resource, raw)
+
+    art.rigid.align_tangents(mesh)
+    info = art.install(name, mesh, [bounds], maps, tables, resource, raw, api, far=True,
+                       terrain_shape=shape, atlas=atlas, normal_map=normal)
+    hike_finish.outdoor_relief(maps, resource, info['model'])
+    return dict(info, normal_map=normal)
+
+
 def install_mass(name, source, model, seed, maps, tables, resource, raw, api, *, atlas, painter):
     """Fit the rock in its own coordinates before applying the placement scale."""
     import snow_relief as relief
@@ -105,8 +130,8 @@ def install_mass(name, source, model, seed, maps, tables, resource, raw, api, *,
         w,h,d = (max(ax)-min(ax) for ax in zip(*points))
         pieces.append((points,w*h*d*.6))
     bounds,shape = relief.solids(pieces,api)
-    info = art.install(name,mesh,[bounds],maps,tables,resource,raw,api,far=True,
-                       terrain_shape=shape,atlas=atlas,painter=painter)
+    info = install_crag(name, mesh, bounds, shape, maps, tables, resource, raw, api,
+                        atlas=atlas, painter=painter)
     return dict(info,actor=name,source_actor=source,physical=True)
 
 
@@ -154,3 +179,78 @@ def skyline(model, seed):
     smooth = {p:art.rigid.unit(tuple(map(sum,zip(*values)))) for p,values in shared.items()}
     mesh.vertices = [(p,smooth[p],t,sign,uv) for p,_,t,sign,uv in mesh.vertices]
     return mesh
+
+
+PASS_RIDGE = 'SnowMountain_PassRidge'
+
+
+def pass_ridge():
+    """A closed slate spur with a through-cut for the two stone portals."""
+    mesh, pieces = art.Mesh(), []
+    steps = 12
+    spans = 32
+    rng = random.Random(642)
+
+    def column(i, side):
+        # The first course is buried in the arch surround. The two
+        # spring lines follow the incline of the existing vault.
+        angle = math.pi * max(-10, min(i, 10)) / 20
+        sin, cos = math.sin(angle), math.cos(angle)
+        leg = max(0, abs(i) - 10) / 6
+        inner = 2.84 + 2.9 * cos - 0.43 * side
+        crest = 9 + 12 * cos + 2.4 * math.sin(0.57 * i - 1) + 1.1 * math.sin(1.7 * i)
+        points = []
+        for k in range(steps + 1):
+            t = k / steps
+            relief = math.sin(math.pi * t)
+            x = (2.88 + 15.12 * t) * sin + 1.6 * t * cos
+            y = (inner + (crest - inner) * t) * (1 - leg) - 6 * leg
+            # Flute the rock vertically across courses so the grain
+            # continues past the arch instead of radiating from it.
+            x += relief * rng.uniform(-0.34, 0.34) * sin
+            y += relief * rng.uniform(-0.44, 0.44) * cos
+            rib = 0.93 * math.sin(0.84 * x + 0.14 * y + side)
+            ledge = 0.54 * math.cos(1.56 * y - 0.26 * x)
+            z = 5.55 - 4.77 * t ** 2 + relief * (
+                2.98 * sin ** 2 + rib + ledge + rng.uniform(-0.38, 0.38)
+            )
+            points.append((x, y, side * z))
+        return points
+
+    front, back = (
+        [column(i - spans // 2, side) for i in range(spans + 1)] for side in (1, -1)
+    )
+    for i in range(spans):
+        u, v = (6 + 62 * abs(j % 16 - 8) for j in (i, i + 1))
+        for face in (front, back):
+            for k in range(steps):
+                a, b = face[i], face[i + 1]
+                panel = a[k], b[k], b[k + 1], a[k + 1]
+                uv = [(256 + 13.4 * x, 398 - 16 * y) for x, y, _ in panel]
+                mesh.quad(*panel, None, flip=face is back, uv=uv)
+        # Connect the two faces across the snow line and inside the bore.
+        for k, s, t in ((steps, 20, 72), (0, 500, 198)):
+            mesh.quad(front[i][k], front[i + 1][k], back[i + 1][k], back[i][k],
+                      None, flip=k == 0, uv=((u, s), (v, s), (v, t), (u, t)))
+    for i in (0, spans):
+        for k in range(steps):
+            mesh.quad(front[i][k], front[i][k + 1], back[i][k + 1], back[i][k],
+                      None, flip=i == spans, uv=((6, 480), (60, 480), (60, 205), (6, 205)))
+
+    # Soften the broad faces, keeping some edge light on broken rock.
+    normals = {}
+    for p, n, *_ in mesh.vertices:
+        normals.setdefault(p, []).append(n)
+    mean = {p: art.rigid.unit(tuple(map(sum, zip(*ns)))) for p, ns in normals.items()}
+    mesh.vertices = [
+        (p, art.rigid.unit(art.rigid.mix(n, mean[p], 0.58)), tangent, sign, uv)
+        for p, n, tangent, sign, uv in mesh.vertices
+    ]
+
+    # Split the solid around the opening. A single hull would seal the tunnel.
+    for i in range(0, spans, 2):
+        for lo, hi in ((0, 3), (3, 7), (7, steps)):
+            pts = [p for face in (front, back) for col in face[i:i + 3] for p in col[lo:hi + 1]]
+            volume = math.prod(max(axis) - min(axis) for axis in zip(*pts))
+            pieces.append((pts, 0.6 * volume))
+    return mesh, pieces

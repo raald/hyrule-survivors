@@ -7,6 +7,7 @@ import snow_relief as relief
 import weathered_stone
 
 LIME = 'DuskIsland_Old_Lighthouse_Masonry_Alb'
+NORMAL = LIME.removesuffix('_Alb') + '_Nrb'
 BASE = .72
 DECK = 28.
 STEPS = 32
@@ -23,7 +24,20 @@ def byte(v):
 
 
 def limestone():
-    return weathered_stone.masonry(1422)
+    """Give the mortar a broad bevel that still reads at a distance."""
+    colour, depth = weathered_stone.masonry(1422)
+    normals = [[None] * 512 for _ in range(512)]
+    weathered_stone.shade_panel(colour, depth, normals, (0, 0, 512, 512), wrap=True)
+    return colour, normals
+
+
+def install_finish(maps, resource, raw):
+    finish = art.rigid.finish
+    template = raw(finish.TEMPLATE)
+    for name, pixels in zip((LIME, NORMAL), limestone(), strict=True):
+        path = f'Tex/{name}.bntx.zs'
+        maps[path] = finish.encode_page(template, name, pixels, linear=name != LIME, normal_mips=name == NORMAL)
+        resource.need(path, max(resource.get(finish.TEMPLATE), len(maps[path])) + 65536)
 
 
 def quantize(point):
@@ -169,7 +183,7 @@ def course(mesh, bodies, i, start, end, inner, outer, *, step=1., rise=0.):
         art.face(mesh, lower[n-1], lower[n], upper[n], upper[n-1], panel)
     curved_face(mesh, lower[3], lower[0], upper[0], upper[3], (u,v,width,height), -1)
 
-    # A projecting pier can cross the five-metre texture boundary
+    # A projecting belt can cross the five-metre texture boundary
     # halfway up its face. Split the UVs there, keeping one solid body.
     a,b = lower[1:3]
     seam = 5*(math.floor(start/5)+1)
@@ -190,6 +204,59 @@ def course(mesh, bodies, i, start, end, inner, outer, *, step=1., rise=0.):
     if bodies is not None:
         volume = .5*(outer**2-inner**2)*math.sin(step*math.tau/STEPS)*(end-start)
         bodies.append((lower+upper,volume))
+
+
+def pier(mesh, bodies, i, y):
+    """Clip both exposed corners, keeping the original solid behind the stonework."""
+    radius = 12. - .017*y
+    bevel = .125
+    half = .36
+    front = half - bevel * STEPS / (math.tau * radius)
+    outline = [(-half, 10.5), (-half, radius-bevel), (-front, radius),
+               (front, radius), (half, radius-bevel), (half, 10.5)]
+    low, high = y-.15, y+4.46
+    hull = [polar(i+t, r, h) for h in (low, high)
+            for t, r in ((-half,10.5), (-half,radius), (half,radius), (half,10.5))]
+    volume = .5*(radius**2-10.5**2)*math.sin(2*half*math.tau/STEPS)*(high-low)
+    bodies.append((hull, volume))
+
+    # Match the drum's angular coordinates across the front, then unfold
+    # each chamfer and return at the same scale as the five-metre tile.
+    bottom = [polar(i+t, r, low) for t, r in outline]
+    top = [polar(i+t, r, high) for t, r in outline]
+    scale = 512/5
+    us = [256 + 256*t for t, _ in outline]
+    for j in (1, 0, 4, 5):
+        direction = -1 if j < 2 else 1
+        k = j-direction
+        us[j] = us[k] + direction * math.dist(bottom[j], bottom[k]) * scale
+
+    # Split the entire perimeter at a wrap so no face interpolates from
+    # the bottom of the texture back to its top or leaves a hanging vertex.
+    seam = 5*(math.floor(low/5)+1)
+    rows = [bottom]
+    if low < seam < high:
+        rows.append([(x, seam, z) for x, _, z in bottom])
+    rows.append(top)
+    for lower, upper in zip(rows, rows[1:]):
+        v = (-upper[0][1] % 5) * scale
+        height = (upper[0][1]-lower[0][1])*scale
+        for j in range(6):
+            k = (j+1) % 6
+            a, b, c, d = lower[j], lower[k], upper[k], upper[j]
+            panel = (us[j], v, us[k]-us[j], height)
+            if j == 2:
+                curved_face(mesh, a, b, c, d, panel, 1)
+            elif j == 5:
+                curved_face(mesh, a, b, c, d, (us[2], v, us[3]-us[2], height), -1)
+            else:
+                art.face(mesh, a, b, c, d, panel)
+
+    # A broad cap and a narrow strip cover the six-sided section.
+    uv = [(256 + r*math.sin(t*math.tau/STEPS)*scale, (12.2-r)*scale) for t, r in outline]
+    for ids in ((0, 1, 4, 5), (1, 2, 3, 4)):
+        for row, order in ((top, ids), (bottom, ids[::-1])):
+            mesh.quad(*(row[k] for k in order), None, uv=[uv[k] for k in order])
 
 
 def flight(index):
@@ -230,7 +297,8 @@ def tower(install,api):
         mesh,bodies = art.Mesh(),[]
         build(mesh,bodies)
         box,shape = relief.solids(bodies,api)
-        install(name,mesh,[box],LIME,limestone,terrain_shape=shape)
+        art.rigid.align_tangents(mesh)
+        install(name,mesh,[box],LIME,None,terrain_shape=shape,normal_map=NORMAL)
     # The first ring has a 3.75 m side opening at grade. No stock
     # windmill cap, timber pieces, external stairs or balcony.
     def foot(m,b):
@@ -312,6 +380,5 @@ def tower(install,api):
         def piers(m,b):
             for i in range(2,32,4):
                 for part in range(3):
-                    y = level*13.8+part*4.6
-                    course(m,b,i-.36,y-.15,y+4.46,10.5,12.-.017*y,step=.72)
+                    pier(m, b, i, level*13.8+part*4.6)
         masonry('Pier'+str(level),piers)

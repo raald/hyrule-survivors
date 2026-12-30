@@ -31,20 +31,59 @@ ARCH = 'LightAges_StoneArchway'
 PASS_OPEN = 'SnowMountain_FountainPassOpen'
 WINDMILL_OPEN = 'MarketRowWindmill_GardenPassOpen'
 ATLAS = 'LightAges_Weathered_Masonry_Stone_Alb'
+NORMAL = ATLAS.removesuffix('_Alb') + '_Nrb'
 SPRING = 1.94
 THROAT = 1.54
 DEPTH = 2.24
 COUNT = 13
+KEY_HEIGHT = 4.05
+KEY_CENTRE = (448, 82)
+KEY_PITCH = (204, 154)  # pixels per metre inside the 128 × 192 panel
 
 
-def paint():
-    """Sixteen hand-split granite faces, a cut key, inner wall and worn path."""
+def key_uv(point):
+    # Project in the plane of the cut. Fitting the rectangle to the four
+    # uneven corners would pinch the lower ray and skew the ring diagonally.
+    x, y, _ = point
+    return KEY_CENTRE[0]+KEY_PITCH[0]*x, KEY_CENTRE[1]-KEY_PITCH[1]*(y-KEY_HEIGHT)
+
+
+def light_carving(x, y, grain, relief, fleck, crack):
+    """Four long points through an old gilt rim, with shorter rays cut into the bed."""
+    # The widest instances at sea are stretched vertically by about 15%.
+    # Cut the light a little wider than tall to share it across the gates.
+    u = abs(x+.5-KEY_CENTRE[0]) / (KEY_PITCH[0]*.190)
+    v = abs(y+.5-KEY_CENTRE[1]) / (KEY_PITCH[1]*.181)
+    r = math.hypot(u, v)
+    long, short = max(u, v), min(u, v)
+    angle = math.atan2(short, long)
+    wear = max(0., .48*crack - .56*fleck - .012*grain)
+    # Distances measured in the stone plane. Taper the arms to fine tips
+    # and break the rim occasionally where a vein crosses the engraving.
+    point = min(1.-long, .037+.34*max(0., 1.-long)**2.4-short)
+    ring = .054-abs(r-.814)
+    ray = min(.48+.15*math.cos(8*angle)-r, .049-abs(math.sin(8*angle))*r/8)
+    cut = max(point, ring, ray) - .036*wear
+    bevel = min(1., max(0., .48+cut*10))
+    bed = min(1., max(0., (.955-r)*10))
+    centre = max(0., 1.-r*3)
+    depth = .68*relief - 3.8*bed + 4.8*bevel + 2.4*centre - 1.6*wear*bed
+    gold = bevel*max(0., 1.-wear)
+    value = 154 + .76*grain - 85*bed + 67*bevel + 48*centre
+    color = (value+44*gold, value+15*gold, value+3-37*gold)
+    return tuple(round(min(242, max(8, c))) for c in color), depth
+
+
+def finish():
+    """Sixteen split granite faces, a carved key, a dark reveal and long stone returns."""
     import random
+    import weathered_stone
     from snow_models import noise_field
 
     rng = random.Random(217)
     noise = noise_field(rng)
     slate = [(rng.uniform(103, 155), rng.uniform(-5., 8.)) for _ in range(16)]
+    depth = [[0.] * 512 for _ in range(512)]
 
     def grain(x, y):
         grit = rng.gauss(0., 8.)
@@ -52,39 +91,60 @@ def paint():
         seam = noise(x*.027, y*.031) + .13*noise(x*.11, y*.135)
         planes = noise(x*.036, .107*y+.44*seam-.019*x)
         k = grit + 21*planes + 14*fleck + 15*seam
-        k -= 45*max(0., 1.-abs(seam)*21)
-        k += 18*max(0., 1.-abs(seam+.065)*18)
-        if y >= 384:
-            # U runs from black at the wall to daylight at the sill.
+        crack = max(0., 1.-abs(seam)*19)
+        lip = max(0., 1.-abs(seam+.065)*18)
+        k += 12*lip - 37*crack
+        relief = 1.65*planes + .52*fleck + .013*grit + .46*lip - 2.45*crack
+        if y >= 448:
+            # A continuous strip for the deeper, exposed sides of the open arch.
+            depth[y][x] = .83*relief
+            base, warm = 97. + 10*noise(x*.012, 3.8), 1.
+            k *= .8
+        elif y >= 384:
+            # Keep the fade into the closed passage independent of its stone grain.
             light = min(1., max(0., (x-42)/465))**1.45
-            if y < 448:
-                v = 2 + light*(60+.76*k)
-            else:
-                edge = abs(y-480)/32
-                v = 2 + light*(68+.53*k-33*edge**3)
+            depth[y][x] = relief * light * .54
+            v = 2 + light*(60+.76*k)
             return tuple(max(1, round(v*c)) for c in (.93, .97, 1.))
-        if x < 384:
+        elif x < 384:
             base, warm = slate[x//96+4*(y//96)]
             u, v = x%96-48, y%96-48
             chip = max(abs(u), abs(v)) + 3*fleck + 2*planes
             k -= min(55, max(0., chip-38)*7)
-            k += max(0., 1-abs(chip-36)*.38)*14
+            relief -= min(5., .075 * max(0., chip-35)**2)
         elif y < 192:
-            # A sunken nested lozenge, cut into the projecting keystone.
-            u, v = (x-448)/48, (y-96)/81
-            d = abs(u)+abs(v)
-            base, warm = 161., 3.
-            for line in (.89, .53, .24):
-                if abs(d-line) < .068:
-                    k += 40 if (d-line)*v < 0 else -79
-            if d < .21:
-                k -= 64
+            colour, depth[y][x] = light_carving(x, y, k, relief, fleck, crack)
+            return colour
         else:
             base, warm = (72., 1.) if y < 288 else (33., 2.)
             k *= .65
+            relief *= .75 if y < 288 else .35
+        depth[y][x] = relief
         return tuple(max(8, min(242, round(base+k+c))) for c in (warm-4, 0, 4-warm))
 
-    return [[grain(x,y) for x in range(512)] for y in range(512)]
+    colour = [[grain(x,y) for x in range(512)] for y in range(512)]
+    normals = [[None] * 512 for _ in range(512)]
+    panels = [(x, y, x+96, y+96) for y in range(0,384,96) for x in range(0,384,96)]
+    panels.extend(((384,0,512,192), (384,192,512,288), (384,288,512,384),
+                   (0,384,512,448), (0,448,512,512)))
+    for box in panels:
+        weathered_stone.shade_panel(colour, depth, normals, box)
+    return colour, normals
+
+
+def install(maps, tables, resource, raw, api, *, through=False):
+    """Both the freestanding arch and the recessed portal share one granite finish."""
+    import hike_finish
+    import snow_models as art
+
+    if f'Tex/{NORMAL}.bntx.zs' not in maps:
+        art.rigid.finish.install_relief(ATLAS, *finish(), maps, resource, raw)
+    mesh, boxes = masonry(through=through)
+    art.rigid.align_tangents(mesh)
+    info = art.install(ARCH if through else ACTOR, mesh, boxes, maps, tables, resource, raw, api,
+                       far=through, atlas=ATLAS, normal_map=NORMAL)
+    hike_finish.outdoor_relief(maps, resource, info['model'])
+    return dict(info, normal_map=NORMAL)
 
 
 def masonry(*, through=False):
@@ -93,14 +153,23 @@ def masonry(*, through=False):
 
     mesh = Mesh()
     rng = random.Random(702)
-    key = (392, 8, 112, 176)
+    cuts = random.Random(614)
     side = (392, 200, 112, 80)
     grout = (392, 296, 112, 80)
 
     def granite(i):
         return (96*(i%4)+5, 96*((i//4)%4)+5, 86, 86)
 
+    def vault_panel(a, b):
+        # Run the long axis through the opening. Stagger the cuts so the
+        # same crack doesn't repeat all the way up the door jamb.
+        height = min(50, round(80 * math.dist(a, b)))
+        return (cuts.randrange(8, 304), cuts.randint(455, 505-height), 200, height)
+
     def quad(points, panel, detail=0):
+        if panel is None:
+            mesh.quad(*points, None, detail, uv=[key_uv(p) for p in points])
+            return
         x, y, w, h = panel
         mesh.quad(*points, None, detail, uv=((x,y+h), (x+w,y+h), (x+w,y), (x,y)))
 
@@ -119,14 +188,20 @@ def masonry(*, through=False):
             bed = [(x,y,-.18-(zz-DEPTH+.21)) for x,y,zz in edge]
             back = [(x,y,-.18-(zz-DEPTH+.21)) for x,y,zz in face]
             quad(back[::-1], panel, detail)
-            for i in range(4):
-                j = (i+1)%4
-                quad((bed[j],bed[i],back[i],back[j]), panel, 1)
         quad(face, panel, detail)
         for i in range(4):
             j = (i+1)%4
-            quad((edge[i],edge[j],face[j],face[i]), granite(rng.randrange(16)), detail)
-            quad((bed[i],bed[j],edge[j],edge[i]), side, max(detail,1))
+            # A narrow cut of granite on each rim keeps the grain in scale
+            # and leaves the carved light on the two broad faces only.
+            x, y, w, _ = granite(rng.randrange(16))
+            strip = (x, y+36, w, 14)
+            if through:
+                quad((bed[j],bed[i],back[i],back[j]), strip, 1)
+            quad((edge[i],edge[j],face[j],face[i]), strip, detail)
+            if through:
+                quad((bed[j],edge[j],edge[i],bed[i]), vault_panel(bed[i], bed[j]), 1)
+            else:
+                quad((bed[i],bed[j],edge[j],edge[i]), side, max(detail,1))
 
     def arch(angle, radius):
         return radius*math.cos(angle), SPRING+radius*math.sin(angle)
@@ -144,7 +219,8 @@ def masonry(*, through=False):
         quad([(*p,DEPTH-.21) for p in (a,b,c,d)], grout)
         quad([(*p,-.18) for p in (d,c,b,a)], grout if through else side)
         quad([(*b,-.18),(*c,-.18),(*c,DEPTH-.21),(*b,DEPTH-.21)], granite(rng.randrange(16)))
-        quad([(*a,-.18),(*a,DEPTH-.21),(*d,DEPTH-.21),(*d,-.18)], side if through else (9,392,493,48))
+        lining = vault_panel(a, d) if through else (9,392,493,48)
+        quad([(*a,-.18),(*a,DEPTH-.21),(*d,DEPTH-.21),(*d,-.18)], lining)
     # Seal the rear from either side. Turn the light falloff upright for
     # a faint reflection from the path at the bottom of the dark reveal.
     for sign, offset in (() if through else ((1.,.026),(-1.,-.16))):
@@ -158,7 +234,7 @@ def masonry(*, through=False):
         inner = 1.36 if is_key else rng.uniform(1.46,1.54)
         ring = [arch(lo, inner),arch(lo, outer),arch(hi, outer),arch(hi, inner)]
         block(ring[3:]+ring[:3] if is_key else ring, 2.49 if is_key else rng.uniform(2.24,2.36),
-              key if is_key else granite(i*7), .17)
+              None if is_key else granite(i*7), .17)
     for sign in (-1.,1.):
         for i, (low, high, inner, outer, depth) in enumerate((
                 (-.46,.33,1.39,2.67,2.51),(.35,.76,1.5,2.51,2.32),
@@ -463,9 +539,12 @@ def walk_sensor(static, label, portal, event, logic, ids, maps, resource, api, *
         bindings = []
         logic = FOUNTAIN_WALK
         if portal == FOUNTAIN:
-            approach = (portal.local(y=1., z=1.65), portal.size(1.34, 2., 1.4))
-    center, size = approach or (portal.local(y=1., z=1.31), portal.size(1.34,1.65,1.11))
-    sensor = place(static, 'Area', label+'/Approach', center, turn, size, *ids, api)
+            approach = (portal.local(y=1., z=1.65), 1.34, 1.4)
+    center, width, depth = approach or (portal.local(y=1., z=1.31), 1.34*portal.scale, 1.11*portal.scale)
+    # Keep the event and map anchor at the original position. The Area
+    # starts just below the sill and only needs to catch a walking player.
+    foot = [center[0], portal.y - .20, center[2]]
+    sensor = place(static, 'Area', label+'/Approach', foot, turn, [width, 1.5, depth], *ids, api)
     static['Actors'][-1].pop('Bakeable')
     request = place(static, 'EventRequestActor', label+'/Crossing', center, turn, [1.]*3, *ids, api)
     static['Actors'][-1].pop('Bakeable')
@@ -532,7 +611,7 @@ def windmill(village, scene_path, resource, api):
         plug = barrier(scene, area+'/WallDoor', portal, ids, api, logic=GARDEN_LOGIC)
         trigger = walk_sensor(scene, area+'/WallDoor', portal, garden.ENTRY, GARDEN_LOGIC,
                               ids, village['maps'], resource, api, barrier_record=plug,
-                              approach=(portal.local(y=1.5,z=.44), [1.04,1.8,.61]))
+                              approach=(portal.local(y=1.5,z=.44), 1.04, .61))
         original.update(actor=ACTOR, position=position, scale=leaf['Scale'], barrier=plug, **trigger)
         next(layer for layer in village['report']['scenes'][area] if layer['path'] == path)['added'] += 6
         village['maps'][path] = api.byml.dumps(scene)

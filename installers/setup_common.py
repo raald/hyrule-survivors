@@ -9,6 +9,7 @@ from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / 'templates'
+GALLERY = ('aChE9RFy.jpg', '9gKqYiyv.jpg', 'gGQnoihH.jpg', 'npSmifTN.jpg')
 DIST = HERE.parent / 'dist'
 MOD_SOURCE = HERE.parent / 'mod-source'
 AINB_REVISION = '976b59f9c56bc9a3906952e1ceab01d8d1edc817'

@@ -6,6 +6,7 @@ import struct
 import zlib
 
 import island_boat as ib
+import weathered_stone
 from castle_cat import rename_albedo
 from island_flowers import ALBEDO
 from sheik_textures import image_info
@@ -14,6 +15,7 @@ ATLAS = 'MirageSea_Skiff_Timber_Linen_Trim_Alb'
 NIGHT = 'MirageSea_Skiff_Indigo_Linen_Trim_Alb'
 PEAKS = 'MirageSea_Skiff_Summit_Linen_Trim_Alb'
 MATTE = 'MirageSea_Skiff_Timber_Linen_Flat_Nrb'
+TIMBER = 'MirageSea_Skiff_Timber_Grain_Wood_Nrb'
 TEMPLATE = f'Tex/{ALBEDO}.bntx.zs'
 # Leave gutters for the mip filters. U runs up the sail and across the carpet.
 WOOD = {'keel': (59, 39, 32), 'teal': (14, 81, 83), 'gold': (225, 160, 65),
@@ -200,12 +202,56 @@ def linen(x, y, atlas):
     return print_pixels(rig)[start:start+3]
 
 
+def strake_grain(x, y):
+    return math.sin(y*2.7 + math.sin(x*.065+y*.13)) + .7*math.sin(y*.34 + x*.025)
+
+
+def timber_ring(x, y):
+    return x + math.sin(y*.038) + .4*math.cos(x*.17+y*.12)
+
+
+def install_relief(atlas, colour, normals, maps, resource, raw):
+    """Register a matched paint and relief pair with the shared roughness texture."""
+    template = raw(TEMPLATE)
+    name = atlas.removesuffix('_Alb') + '_Nrb'
+    pages = encode(template, atlas, colour)
+    pages[f'Tex/{name}.bntx.zs'] = encode_page(template, name, normals, linear=True, normal_mips=True)
+    for path, data in pages.items():
+        maps[path] = data
+        resource.need(path, max(resource.get(TEMPLATE), len(data)) + 65536)
+
+
+def install_timber(maps, resource, raw):
+    """One relief map for all six hulls. Leave the cloth, trim and rug neutral."""
+    path = f'Tex/{TIMBER}.bntx.zs'
+    if path in maps:
+        return
+    depth = [[0.] * 512 for _ in range(512)]
+    normals = [[(128, 128, 255)] * 512 for _ in range(512)]
+    for y in range(64):
+        joint = (y-5) % 18
+        for x in range(192):
+            cut = max(0., 1 - min(joint, 18-joint)/3)
+            nail = min(abs(x-14), abs(x-178))**2 + (joint-9)**2 < 5
+            depth[y][x] = .25*strake_grain(x, y) - 1.65*cut + .76*nail
+    for y in range(256):
+        for x in range(384, 512):
+            seam = (x-376) % 16
+            ring = timber_ring(x, y)
+            nail = (seam-4)**2 + (y % 39-19)**2 <= 2
+            depth[y][x] = .27*math.sin(.47*ring) - 1.3*(seam < 2) - .68*nail
+    for panel in ((0, 0, 192, 64), (384, 0, 512, 256)):
+        weathered_stone.shade_panel(None, depth, normals, panel)
+    maps[path] = encode_page(raw(TEMPLATE), TIMBER, normals, linear=True, normal_mips=True)
+    resource.need(path, max(resource.get(TEMPLATE), len(maps[path])) + 65536)
+
+
 def pigment(x, y, atlas=ATLAS):
     noise = ((x*11563 + y*8191 + x*y*521) % 31) - 15
     if x < 192 and y < 94:
         # Oxide red strakes with dark caulking, dry edges and bronze nail heads.
         joint = (y-5) % 18
-        grain = math.sin(y*2.7 + math.sin(x*.065+y*.13)) + .7*math.sin(y*.34 + x*.025)
+        grain = strake_grain(x, y)
         base = (151, 41, 27) if y < 64 else (139, 37, 25)
         shade = 1 + .085*grain + .004*noise
         if y < 64:
@@ -236,7 +282,7 @@ def pigment(x, y, atlas=ATLAS):
             color = tuple(WOOD.values())[(x-384)//16]
             if abs(x-455.5) + abs((y-270) % 38 - 19)*.40 < 2.8:
                 color = SUN
-        ring = x + math.sin(y*.038) + .4*math.cos(x*.17+y*.12)
+        ring = timber_ring(x, y)
         shade = .98 + .095*math.sin(1.7*ring) + .075*math.sin(.47*ring) + .003*noise
     return tuple(min(255, round(v*shade)) for v in color)
 
@@ -273,7 +319,15 @@ def textures(template, *, atlas=ATLAS):
     return encode(template, atlas, pixels)
 
 
-def encode(template, atlas, pixels):
+def _normal_average(a, b, c, d):
+    # Filter unit vectors, then renormalize so opposing bevels cancel to
+    # a flat outward normal in distant mips, even across deep mortar.
+    vector = tuple(sum(ch)-510 for ch in zip(a,b,c,d))
+    length = math.hypot(*vector)
+    return tuple(round(127.5 + 127.5*v/length) for v in vector) if length else (128,128,255)
+
+
+def encode_page(template, atlas, pixels, *, linear=False, normal_mips=False):
     # Only the container layout is reused. Replace all levels and padding.
     info, fmt = image_info(template, ALBEDO)
     if (template[32:36], fmt, struct.unpack_from('<II', template, info+36), template[info+22],
@@ -283,6 +337,8 @@ def encode(template, atlas, pixels):
     levels = struct.unpack_from('<10Q', template, table)
     size, = struct.unpack_from('<I', template, info+80)
     data = bytearray(rename_albedo(template, atlas, ALBEDO))
+    if linear:
+        struct.pack_into('<I', data, info+28, 0x1a01)  # linear UNORM
     data[levels[0]:levels[0]+size] = bytes(size)
     for start in levels:
         n = len(pixels)
@@ -291,10 +347,23 @@ def encode(template, atlas, pixels):
             for x in range(width):
                 p = start + tiled_offset(x, y, width, width)
                 data[p:p+8] = block([pixels[(y*4+j) % n][(x*4+i) % n] for j in range(4) for i in range(4)])
+        if normal_mips:
+            pixels = [[_normal_average(*pixels[j][i:i+2], *pixels[j+1][i:i+2])
+                       for i in range(0,n,2)] for j in range(0,n-1,2)]
+            continue
         pixels = [[tuple(sum(ch)//4 for ch in zip(*pixels[j][i:i+2], *pixels[j+1][i:i+2]))
                    for i in range(0, n, 2)] for j in range(0, n-1, 2)]
+    return bytes(data)
+
+
+def encode(template, atlas, pixels):
+    data = encode_page(template, atlas, pixels)
     # A neutral tangent normal with a mid-grey red channel for roughness.
+    info, _ = image_info(template, ALBEDO)
+    table, = struct.unpack_from('<Q', template, info+112)
+    start, = struct.unpack_from('<Q', template, table)
+    size, = struct.unpack_from('<I', template, info+80)
     matte = bytearray(rename_albedo(template, MATTE, ALBEDO))
     struct.pack_into('<I', matte, info+28, 0x1a01)  # linear UNORM
-    matte[levels[0]:levels[0]+size] = struct.pack('<HHI', 0x841f, 0x7bff, 0xaaaaaaaa)*(size//8)
-    return {f'Tex/{atlas}.bntx.zs': bytes(data), f'Tex/{MATTE}.bntx.zs': bytes(matte)}
+    matte[start:start+size] = struct.pack('<HHI', 0x841f, 0x7bff, 0xaaaaaaaa)*(size//8)
+    return {f'Tex/{atlas}.bntx.zs': data, f'Tex/{MATTE}.bntx.zs': bytes(matte)}

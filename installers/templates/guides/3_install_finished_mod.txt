@@ -3,7 +3,7 @@ Add the finished mod to your game
 ======================================================================
 For the interactive guide, open START_HERE.html in your browser.
 
-Close Ocarina of Time 1.1.1 and back up your saves. If you have an older
+Close the game (version 1.1.1) and back up your saves. If you have an older
 copy of Hyrule Survivors, disable it before adding this one.
 
 QUICK STEPS
@@ -37,7 +37,7 @@ LONGSHOT LAUNCHER
 FRITCHII
 ----------------------------------------------------------------------
 
-1. Right-click Ocarina of Time in the game list.
+1. Right-click the game in the game list.
    Click "Open Mod Data Location". Leave the window that opens on screen.
 
 2. If that window already contains an older Hyrule Survivors folder,

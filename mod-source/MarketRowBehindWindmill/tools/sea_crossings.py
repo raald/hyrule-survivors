@@ -42,11 +42,11 @@ RIDGE = 'PalmRidge'
 PASSAGES = {
     # Start just in front of the second opening and overlap the outer
     # wall. A player approaching from either flank also meets the sensor.
-    RING: ([11.5, 107., -182.], [6.5, 16., 7.], [9., 114., -181.]),
-    BEACH: ([12., 93., 306.], [10., 35., 11.], [12., 105.3, 311.]),
+    RING: ([11.5, 107., -182.], [6.5, 10.25, 7.], [9., 114., -181.]),
+    BEACH: ([12., 93., 306.], [10., 5.75, 11.], [12., 105.3, 311.]),
     # Start the stride 4 m sooner, keep the far edge at the barrier
     # and aim at the sand 2.3 m inside it, even if the fade runs late.
-    BRIDGE: ([-113.5, 108., 211.], [3.4, 13., 4.8], [-113.45, 114.0, 213.5]),
+    BRIDGE: ([-113.5, 108., 211.], [3.4, 5.5, 4.8], [-113.45, 114.0, 213.5]),
     # North rim, looking straight at the distant fortress.
     PASS: ([345., 87., -363.], [25., 27., 25.], [353., 97.46, -373.]),
 }
@@ -156,12 +156,18 @@ BANK = {
 
 
 def approach_bounds(event, position, size):
+    # Unlike a level sill, the sand rises across these crossings. Cover
+    # the whole slope up to the boundary while leaving the arch tops free.
+    x, y, z = position
+    width, height, depth = size
     # The north wall angles away from the second arch. Extend the back of
     # the trigger by 5 m without moving the approach, sign or event actor.
     if event == RING:
-        x, y, z = position
-        width, height, depth = size
         return [x, y, z - 2.5], [width, height, depth + 2.5]
+    if event == BEACH:
+        return [x, 104., z], size
+    if event == BRIDGE:
+        return [x, 112.5, z], size
     return position, size
 
 

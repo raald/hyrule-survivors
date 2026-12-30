@@ -105,8 +105,7 @@ def add(config, static, dynamic, lake, tables, resource, raw, path, api):
 
     import snow_models
     maps, report = lake['maps'], lake['report']
-    archway = snow_models.install(stone.ARCH, *stone.masonry(through=True), maps, tables, resource, raw, api,
-                                  atlas=stone.ATLAS, painter=stone.paint, far=True)
+    archway = stone.install(maps, tables, resource, raw, api, through=True)
     snow_models.camera_collision((stone.ARCH,), maps, resource, api)
     used, srts = identity((static, dynamic))
     placements = []

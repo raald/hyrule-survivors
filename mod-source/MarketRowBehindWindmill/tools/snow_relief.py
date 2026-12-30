@@ -218,7 +218,7 @@ def solids(pieces, api):
     return box,dict(Polytope=hulls,AutoCalc=auto(box,sum(h['AutoCalc']['Volume'] for h in hulls)))
 
 
-def collision(cells, api):
+def collision(cells, api, *, extra_solids=()):
     """A metre of support under each triangle, quad or clipped patch."""
     pieces = []
     for cell in cells:
@@ -231,4 +231,4 @@ def collision(cells, api):
         if volume<.00001:
             raise ValueError(f'Degenerate terrain patch {cell}')
         pieces.append((cell+[(x,y-1.,z) for x,y,z in cell],volume))
-    return solids(pieces,api)
+    return solids(pieces + list(extra_solids),api)

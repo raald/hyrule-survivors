@@ -44,33 +44,48 @@ def partition(aliases, imports, asset_imports):
 
 def descriptions(game, assets):
     """Keep the original project credits and give instructions for a local pair."""
-    credits = (split.ls.SOURCE / 'mod-info/README.md').read_text(encoding='utf-8').partition('## Credits\n')[2]
+    credits = (split.ls.SOURCE / 'mod-info/README.md').read_text(encoding='utf-8').partition('## Additional Credits\n')[2]
     install = (
         '## Installation\n\n'
-        f'Use Ocarina of Time 1.1.1. Install both version {game["version"]} files in Longshot. '
+        f'Use game version 1.1.1. Install both version {game["version"]} files in Longshot. '
         'Disable any older standalone edition before playing. Keep your save.\n\n'
         f'1. Enable Assets (`{split.package_filename(assets)}`).\n'
         f'2. Enable the main mod (`{split.package_filename(game)}`).\n\n'
-        '## Credits\n\n' + credits.lstrip()
+        '## Additional Credits\n\n' + credits.lstrip()
+    )
+    overview = (
+        'Take on two main quests, two side quests and new mini-games with three additional playable characters. '
+        'Explore Mirage Sea and the Desert Province, step inside Hyrule Castle and discover the Temple of Light. '
+        'Climb Duality Peak, buy an island and customize your boat with sails you find on your travels.\n\n'
+        '## Where to start\n\n'
+        'After freeing the carpenters, talk to the carpenter chief in Gerudo Valley. '
+        'To revisit the story, use the knife on the table in Impa’s house in Kakariko and choose '
+        'the “Link’s Awakening” checkpoint.\n\n'
+        'You can also explore on your own. Sail or swim to Dusk Island from Mirage Sea, '
+        'or use your hammer at Zora’s Fountain to reach Duality Peak. '
+        'The sea, desert and mountains have their own map screens and mini-maps. '
+        'Score 64 points in Goron Bowl Roll to earn the Peak’s Breeze sail.\n\n'
     )
     return (
-        f'# {split.TITLE}\n\nExplore Duality Peak and Dusk Island. '
-        'Visit the tent at Mirage Sea to speak with Impa. '
-        'If you are starting fresh, talk to the carpenter chief in Gerudo Valley after freeing the carpenters.\n\n' + install,
-        f'# {split.TITLE} — Assets\n\n{assets["description"]}\n\n' + install,
+        f'# {split.TITLE}\n\n' + overview + install,
+        f'# {split.TITLE} — Assets\n\n{assets["description"]} '
+        'Enable this package alongside the main mod.\n\n' + overview + install,
     )
 
 
-def main(default_build=None):
+def build_parser(default_build=None, *, require_builder=True):
     parser = argparse.ArgumentParser(
         description=f'Build The Light Between Ages {VERSION} as two matching archives for stable Longshot.')
-    parser.add_argument('--builder', type=Path, required=True, help='Longshot stable 4.3.1 executable')
+    parser.add_argument('--builder', type=Path, required=require_builder, help='Longshot stable 4.3.1 executable')
     parser.add_argument('--romfs', type=Path, required=True, help='Original game 1.1.1 romfs directory')
     parser.add_argument('--from-build', type=Path, default=default_build,
                         help='Use a prebuilt native overlay instead of generating one from the game')
     parser.add_argument('--out-dir', type=Path, default=split.ls.DIST / 'longshot-split',
                         help='Scratch destination for the two archives and audit')
-    args = parser.parse_args()
+    return parser
+
+
+def build(args):
     # Use the archived v1 packer and all of its native reconstruction,
     # dependency, headless content and ZIP checks. Bind the release-specific
     # strategies only in this CLI process, leaving the old builder intact.
@@ -80,6 +95,10 @@ def main(default_build=None):
     split.build(args.romfs.resolve(), args.builder.resolve(), split.ls.manifest(version=VERSION),
                 args.out_dir.resolve(), args.from_build.resolve() if args.from_build else None,
                 shared_outfits=True)
+
+
+def main(default_build=None):
+    build(build_parser(default_build).parse_args())
 
 
 if __name__ == '__main__':

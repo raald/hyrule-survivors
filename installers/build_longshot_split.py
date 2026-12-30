@@ -30,12 +30,18 @@ def manifests(info, has_imports, has_asset_imports=False):
                 dependencies=[f"{asset_id} = {info['version']}", legacy])
     if info.get('author') == ls.RELEASE_OWNER:
         game.update(name=f'{TITLE} (Hyrule Survivors)',
-                    description='Explore two new regions and Hyrule Castle, discover a new dungeon and play as '
+                    description='Explore three new regions and Hyrule Castle, discover a new dungeon and play as '
                                 'three additional characters. Includes two main quests, two side quests, '
                                 'mini-games and a customizable boat.')
         assets['name'] = f'{TITLE} - Assets (Hyrule Survivors)'
     else:
         assets['description'] += ' Enable both packages at the same version.'
+    if info.get('author') == ls.RELEASE_OWNER and info['version'] == '4.5.2':
+        for part in (game, assets):
+            part['images'] = [*info['images'], *ls.GALLERY]
+        assets['description'] = (
+            f'Models, textures, collision, maps, lighting and interactions for {TITLE}. '
+            f'Requires the matching {info["version"]} main mod to play.')
     if has_imports:
         game['requires'] = [*info['requires'], 'content.changeActor']
     if has_asset_imports:
@@ -50,7 +56,7 @@ def package_filename(info):
 def descriptions(game, assets):
     text = (ls.SOURCE / 'mod-info/README.md').read_text(encoding='utf-8')
     version = game['version']
-    credits = '## Credits\n' + text.partition('## Credits\n')[2]
+    credits = '## Additional Credits\n' + text.partition('## Additional Credits\n')[2]
     # The index strips relative links. Only project releases have a known companion URL.
     if game.get('author') == ls.RELEASE_OWNER:
         release = f'{ls.RELEASE_SOURCE}/releases/tag/{version}'
@@ -61,7 +67,7 @@ def descriptions(game, assets):
             'Light. Take on two main quests, two side quests and new mini-games with three additional playable '
             f'characters. In version {version}, you can customize your boat with sails you find on your travels.\n\n'
             '## Installation\n\n'
-            f'Use Ocarina of Time 1.1.1 and Longshot. You need both packages at version {version}.\n\n'
+            f'Use game version 1.1.1 and Longshot. You need both packages at version {version}.\n\n'
             f'1. Download [{TITLE} — Assets {version}]({release}). Choose `{package_filename(assets)}` '
             'on the release page.\n'
             '2. In Longshot, disable the old single-package edition of Hyrule Survivors if you have it. '

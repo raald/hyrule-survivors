@@ -541,7 +541,7 @@ function Read-GameSource {
             '1' { $path = Select-SetupPath 'Choose the folder containing your game' $Nearby[0] }
             '2' {
                 if ($Mode -eq 'nup') {
-                    $path = Select-SetupPath 'Choose your Ocarina of Time .nup image' $Nearby[0] 'Game image (*.nup)|*.nup'
+                    $path = Select-SetupPath 'Choose your game .nup image' $Nearby[0] 'Game image (*.nup)|*.nup'
                 }
             }
             { $_ -in @('p', '3') } { $path = ([string](Read-Host 'Paste the folder path')).Trim() }

@@ -66,7 +66,10 @@ def add(scenes, area, config, maps, shared, resource, raw, api, *, storage_floor
             name = 'LakeHyliaHousing_Furnishing_' + source
             if source not in assets:
                 shape = item.get('collision_shape', source + '__Physical')
-                files, assets[source] = api.static_props.make(name, source, shape, tables, resource, raw, api)
+                # The keeper shares this fixed bed with the hall. Use the same
+                # allowance as the island hut's static props for its single body.
+                budget = {'instance_headroom': 128 * 1024} if source == 'Obj_Kakariko_Bed_A_01' else {}
+                files, assets[source] = api.static_props.make(name, source, shape, tables, resource, raw, api, **budget)
                 maps.update(files)
             asset = assets[source]
             bottom = floor + item.get('base_offset', 0.)

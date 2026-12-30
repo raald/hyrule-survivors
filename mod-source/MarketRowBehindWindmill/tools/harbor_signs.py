@@ -3,7 +3,9 @@ import math
 from pathlib import Path
 import zlib
 
+import hike_finish
 import skiff_model as art
+import weathered_stone
 
 SOURCE = 'Obj_LakeHrl_SignBoard_A_01'
 SCENE = 'Banc/HyruleField/HyruleField_Adult_Dynamic.bcett.byml.zs'
@@ -18,7 +20,7 @@ POST_BOTTOM = -1.604
 POST_TOP = 1.12
 
 
-def paint(stencil='Harbor', height=512):
+def paint(stencil='Harbor', height=512, *, depth=None):
     raw = zlib.decompress(Path(__file__).with_name('sail_art').joinpath(stencil + '.rgba.z').read_bytes())
     if len(raw) != 384*height*4:
         raise ValueError(f'Bad board print for {stencil}')
@@ -41,20 +43,53 @@ def paint(stencil='Harbor', height=512):
             start = 4*(384*min(y, height-1)+x)
             ink = raw[start+3]/255
             edge = min(row, 59-row, x-6, 378-x)
+            if depth is not None:
+                # The stencil follows the wood. Neither dark ink nor a bright
+                # highlight should turn into a ridge across the planks.
+                seam = max(0., 1.-max(0., edge)/4)
+                depth[y][x] = (.19*grain + .46*rings - 1.35*max(0., 1.-knot/10)
+                               - 1.6*seam**2)
             if edge < 1.5 + grain + .09*noise or (grain > 1.89 and noise > 8):
                 ink = 0.
             color = tuple(board + ink*(raw[start+i]-board) for i, board in enumerate((112, 75, 48)))
         elif x < 464:
             color = (90, 62, 43)
-            shade += .12*math.sin(y*.15 + math.sin(x*.08))
+            fibres = math.sin(y*.15 + math.sin(x*.08))
+            shade += .12*fibres
+            if depth is not None:
+                depth[y][x] = .45*fibres + .17*grain
         elif x < 488:
             color = (172, 136, 83)
         else:
             color = (137, 108, 72)
-            shade += .18*math.sin(.65*x + y)
+            twist = math.sin(.65*x + y)
+            shade += .18*twist
+            if depth is not None:
+                depth[y][x] = .38*twist
         return tuple(max(0, min(255, round(c*shade))) for c in color)
 
     return [[pigment(x, y) for x in range(512)] for y in range(512)]
+
+
+def bind(actor, model, mesh, maps, tables, files, resource, raw, api, *, atlas=ATLAS, stencil='Harbor', height=512):
+    """Use one timber relief for both harbour boards and one for the shorter hall print."""
+    finish = art.finish
+    normal = atlas[:-3] + 'Nrb'
+    path = f'Tex/{normal}.bntx.zs'
+    if path not in maps:
+        depth = [[0.] * 512 for _ in range(512)]
+        colour = paint(stencil, height, depth=depth)
+        normals = [[(128, 128, 255)] * 512 for _ in range(512)]
+        for box in ((0, 0, 384, height), (384, 0, 464, 512), (488, 0, 512, 512)):
+            weathered_stone.shade_panel(colour, depth, normals, box)
+        finish.install_relief(atlas, colour, normals, maps, resource, raw)
+
+    path = art.path_for(model)
+    new = path not in maps
+    art.align_tangents(mesh)
+    art.bind_model(actor, model, mesh, maps, tables, files, resource, raw, api, atlas=atlas, normal_map=normal)
+    if new:
+        hike_finish.outdoor_relief(maps, resource, path)
 
 
 def board(model):
@@ -96,7 +131,7 @@ def make(name, model, radius, maps, tables, resource, raw, api):
     binary, info, shape = check_prop(name, SOURCE, SCENE, PLACEMENT, radius, tables, resource, raw, api)
     pack = api.zstool.Sarc(binary)
     files = {path: pack.read(path) for path in pack.names()}
-    art.bind_model(name, model, board(model), maps, tables, files, resource, raw, api, atlas=ATLAS, paint=paint)
+    bind(name, model, board(model), maps, tables, files, resource, raw, api)
     path = f'Pack/Actor/{name}.pack.zs'
     maps[path] = api.zsmod.sarc_pack(files, like=binary)
     resource.need(path, len(maps[path])+65536)

@@ -539,13 +539,16 @@ def add_square_slab(village, config, terrace, lake_outputs, raw, api):
 
 
 def build(romfs, out, *, require_lakeside_song=False):
+    import area_intro
     import build_row as api
     import carpenter_prototype
     import community_hall
     import inside_hyrule_castle
     import mansion_garden
     import snow_mountain
+    import the_hike
     import flooded_wasteland
+    import dusk_site
     import desert_seal
     import field_maps
     import field_scenes
@@ -625,6 +628,7 @@ def build(romfs, out, *, require_lakeside_song=False):
     speaker_pages.update(light_temple.messages('en'))
     speaker_pages.update(mansion_garden.messages('en'))
     speaker_pages.update(snow_mountain.messages('en'))
+    speaker_pages.update(the_hike.messages('en'))
     speaker_pages.update(flooded_wasteland.messages('en'))
     speaker_pages.update(inside_hyrule_castle.messages('en'))
     speaker_pages[lake_cucco_companion.ACTOR] = lake_cucco_companion.messages('en')
@@ -652,6 +656,9 @@ def build(romfs, out, *, require_lakeside_song=False):
                     well_encounter=row_config['encounters']['dark_link'],
                     extra_speaker_pages=speaker_pages, waystone_config=waystone_config,
                     event_donors={
+                        character_talk.event_name(the_hike.SIGN): lake_cucco_companion.STOCK_CHECK_EVENT,
+                        character_talk.event_name(the_hike.POT): lake_cucco_companion.STOCK_CHECK_EVENT,
+                        character_talk.event_name(the_hike.RETURN): 'Dm_SY_BancChangeGo',
                         encounters.MEG_EVENT: encounters.MEG_EVENT_DONOR,
                         encounters.JOELLE_EVENT: encounters.MEG_EVENT_DONOR,
                         character_talk.event_name(pond_playarea.PAYOUT): 'FaroreWindArrive',
@@ -668,6 +675,8 @@ def build(romfs, out, *, require_lakeside_song=False):
                         character_talk.event_name(snow_mountain.bowl.REBOUND): 'MiniGame_BombchuBowling_BulletsNoneFinish',
                         character_talk.event_name(snow_mountain.bowl.FINISH): 'MiniGame_BombchuBowling_BulletsNoneFinish',
                         character_talk.event_name(snow_mountain.ARRIVE): 'FaroreWindArrive',
+                        **snow_mountain.peak_intro.DONORS,
+                        **area_intro.DONORS,
                         character_talk.event_name(flooded_wasteland.ARRIVE): 'FaroreWindArrive',
                         character_talk.event_name(flooded_wasteland.island.WELCOME): 'FaroreWindArrive',
                         character_talk.event_name(flooded_wasteland.island.SUNSET): 'FaroreWindArrive',
@@ -707,7 +716,12 @@ def build(romfs, out, *, require_lakeside_song=False):
     inside_hyrule_castle.add(lake, lake_config['inside_hyrule_castle'], lake_config['radii_m'], shared,
                             resource, raw, scene_path, banc_path, api,
                             column_stack=lake_config['light_temple']['decoration']['gallery_column_stack'])
+    dusk_site.furnish(lake, shared, scene_path, api)
     snow_mountain.add(village, lake, shared, resource, raw, scene_path, banc_path, api, romfs)
+    the_hike.add(lake, shared, resource, raw, scene_path, banc_path, api, stone=waystone_config,
+                 pottery=row_config['adult_kakariko']['mansion_garden']['reset_pot'])
+    snow_mountain.snow_approach.add(lake, shared, resource, raw, scene_path, api)
+    # Resolve each exit after the lower approaches move the gates and add their starts.
     field_maps.install(lake, resource, raw, dictionaries)
     desert_seal.add(lake, shared, resource, raw, scene_path, api)
     inside_hyrule_castle.kings.add_kakariko(village, scene_path, resource, api)
@@ -720,6 +734,7 @@ def build(romfs, out, *, require_lakeside_song=False):
                                        shared, scene_path, api)
     navi_balloon.add_parameters(shared, resource, raw, api)
     navi_balloon.add_scenes(village, lake, resource, raw, scene_path, api)
+    area_intro.install(lake, resource, scene_path, api)
     for edition in (village, lake):
         for path, data in edition['maps'].items():
             if path.startswith('Banc/'):

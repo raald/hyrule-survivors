@@ -15,7 +15,7 @@ from zipfile import ZipFile
 
 import zstandard as zstd
 
-from setup_common import DIST, MOD_SOURCE, SOURCE, stage_ainb, stage_source
+from setup_common import DIST, GALLERY, MOD_SOURCE, SOURCE, stage_ainb, stage_source
 from templates import install
 from longshot_delta import HEADER, instructions, refine_patch
 from longshot_sources import DECLARATION_LIMIT, Sources
@@ -158,6 +158,9 @@ def classify(romfs, overlay, outputs, dictionaries):
 def stage_mod(folder, info, aliases, imports=None, *, readme=None):
     folder.mkdir()
     shutil.copyfile(SOURCE / 'mod-info/preview.jpg', folder / 'preview.jpg')
+    for image in GALLERY:
+        if image in info['images']:
+            shutil.copyfile(SOURCE.parent / 'gallery' / image, folder / image)
     if readme is None:
         shutil.copyfile(SOURCE / 'mod-info/README.md', folder / 'README.md')
     else:
@@ -347,6 +350,7 @@ def patch_bytes(folder, paths, sources, verified):
 def verify_archive(path, result, info, changed, added):
     """Allow only the metadata, license, source and expected overlay, never extracted game data."""
     expected = {'README.md', 'preview.jpg', 'mod.toml', 'src/content.ts'}
+    expected.update(info['images'])
     if info.get('license') == RELEASE_LICENSE:
         expected.add('LICENSE')
     expected.update('romfs/' + name for name in added)

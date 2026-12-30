@@ -32,9 +32,20 @@ class SourceTests(unittest.TestCase):
                 self.assertNotIn(Path(name).suffix, {'.bfevfl', '.ainb', '.bgyml', '.lspatch', '.lsmod', '.zs'})
             self.assertIn('/longshot/', (self.root / '.gitignore').read_text().splitlines())
             for script in ('build_source.py', 'build_longshot.py', 'build_longshot_split.py',
-                           'build_longshot_440.py', 'longshot_shared.py',
+                           'build_longshot_440.py', 'build_longshot_451.py', 'build_longshot_452.py',
+                           'longshot_scenery.py', 'longshot_shared.py',
                            'longshot_delta.py', 'longshot_sources.py', 'longshot_outfits.py'):
                 self.assertTrue((self.root / 'installers' / script).is_file())
+
+    def test_452_builder_inputs_are_in_the_export(self):
+        self.assertEqual(self.root.name, 'The-Light-Between-Ages-4.5.2')
+        for image in build_source.GALLERY:
+            self.assertTrue((self.root / 'installers/gallery' / image).is_file())
+        tools = self.root / build_source.ROW / 'tools'
+        for name in ('area_intro.py', 'peak_intro.py', 'the_hike.py', 'hike_trail.py', 'ash_approach.py',
+                     'snow_approach.py', 'dusk_shader.py', 'field_art/DualityPeaks.astc.z',
+                     'field_art/Mini_DualityPeaks.astc.z'):
+            self.assertTrue((tools / name).is_file(), name)
 
     def test_binary_in_text_path_cannot_replace_previous_source_zip(self):
         output = self.work / 'existing.zip'

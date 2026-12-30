@@ -14,7 +14,7 @@ REEF = 'DuskIsland_BeaconReef'
 SKIFF = 'DuskIsland_MooredSkiff'
 SOCKET = 'DuskIsland_BrazierTile'
 ISLE = 'DuskIsland_DistantCay'
-REEF_RADII = dict(calc=34., display=44., load=54.)
+REEF_RADII = dict(calc=44., display=54., load=64.)
 TORCH_X = 3.2
 
 

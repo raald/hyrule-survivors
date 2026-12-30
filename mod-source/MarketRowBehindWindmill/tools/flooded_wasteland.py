@@ -750,7 +750,8 @@ def register_location(settings, static, maps, resource, api, area=AREA, *, title
                                               PointDataList=[dict(point, Trans=marker['Translate'])])])
     info = api.byml.loads(old_info)
     donor, = (row for row in info if row['__RowId'] == zone['LocationName'])
-    info.append(dict(donor, __RowId=location))
+    row = dict(donor, __RowId=location)
+    info.append(row)
     maps[LOCATION_INFO] = api.byml.dumps(sorted(info, key=lambda row: row['__RowId']))
     maps[LOCATION_AREAS] = api.byml.dumps(areas)
     for path, old in ((LOCATION_INFO, old_info), (LOCATION_AREAS, old_areas)):

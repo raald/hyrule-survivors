@@ -17,19 +17,19 @@ These builders work without game files. On Windows, use `py` in place of `python
 
 ## Longshot 4.3.1 stable
 
-Version 4.5.1 includes Goron Bowl Roll, the Peak's Breeze sail and the new local maps.
-The six files in `tools/field_art` supply the custom map pixels. The builder reads
-the texture containers from your RomFS. No previous mod build is required.
-
-Use the original game 1.1.1 RomFS folder and allow several GB of temporary storage.
-The builder generates the native mod locally, then checks and packs two version 4.5.1 files.
+Use Python 3.12 and a complete, unmodified game version 1.1.1 RomFS.
+Point `--romfs` at the directory named `romfs` and `--builder` at the
+Longshot 4.3.1 builder executable. Allow several GB of temporary storage.
+The first command that builds the mod downloads the pinned AINB compiler.
+It generates the event and AI files locally and reads the model and texture
+templates from your game files. You can start with this source folder alone.
 
 ### Windows PowerShell
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r mod-source\MarketRowBehindWindmill\requirements.txt mmh3==5.3.1
-.\.venv\Scripts\python.exe installers\build_longshot_451.py --romfs "D:\Game\romfs" --builder "D:\Tools\longshot-builder-v4.3.1-windows-x64.exe"
+.\.venv\Scripts\python.exe installers\build_longshot_452.py --romfs "D:\Game\romfs" --builder "D:\Tools\longshot-builder-v4.3.1-windows-x64.exe"
 ```
 
 ### Linux
@@ -37,13 +37,36 @@ py -3.12 -m venv .venv
 ```sh
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r mod-source/MarketRowBehindWindmill/requirements.txt mmh3==5.3.1
-.venv/bin/python installers/build_longshot_451.py --romfs "/path/to/romfs" --builder "/path/to/longshot-builder"
+.venv/bin/python installers/build_longshot_452.py --romfs "/path/to/romfs" --builder "/path/to/longshot-builder"
 ```
 
-Add and enable both files from `dist/longshot-split/` in Longshot, Assets first.
-Disable any older editions of both parts. For later builds, repeat the last command.
+### Load the pair
 
-The builder shares identical components and outfit meshes to fit Longshot’s limit of
-1,024 declarations per package. It checks dependencies, content and patches in a temporary
-profile. The JSON audit stays local. To reuse an existing native build, pass
-`--from-build /path/to/mod` with the directory containing `BUILD.json` and `romfs/`.
+Disable both older versions, then add and enable the files from
+`dist/longshot-split/` in this order.
+
+1. `hyraald.the-light-between-ages-assets_4.5.2.lsmod`
+2. `hyraald.the-light-between-ages_4.5.2.lsmod`
+
+The main mod requires exactly the matching Assets version. The JSON audit
+stays local. For later builds, repeat the last command.
+
+### Check the build
+
+The builder makes a temporary copy of the native overlay. It shares static
+physics, matching components and outfit meshes to fit Longshot’s limit of
+1,024 declarations per package. It leaves out the experimental travel pot
+at Lake Hylia and keeps the trail resources used by the mountain approaches.
+The original native folder stays unchanged.
+
+Pass `--from-build /path/to/mod` to reuse an existing 4.5.2 folder containing
+`BUILD.json` and `romfs/`. To check the budget before packaging, replace
+`--builder` and its path with `--count-only`. Both modes use the same staging
+steps. A full build also checks dependencies, content and patches in a
+temporary Longshot profile.
+
+### Export the sources
+
+Run `python3 installers/build_source.py` to create the source ZIP. The export
+includes the build scripts, map artwork and gallery images. Game dumps,
+generated overlays and finished packages stay outside the source ZIP.

@@ -107,17 +107,38 @@ class EventGraph:
         return self.append(name, data, params)
 
 
+def cover_arrival(event, ready, *, white=False):
+    """Keep the event layer opaque while the independent loading overlay closes."""
+    from light_temple import keep_screen_black, wait_for_loading
+
+    loaded = wait_for_loading(event, ready)
+    if white:
+        return event.action('KeepScreenWhite', 'UISystemActor', 'EventEventFadeOut',
+                            dict(Color=1, IsWaitEnd=True, IsNoPlayAnime=True, Length=0), loaded)
+    return keep_screen_black(event, loaded)
+
+
+def settle_arrival(event, reveal, *, camera='RestoreFreeCamera'):
+    """Finish the outgoing stride and settle the follow camera under cover."""
+    from light_temple import wait
+
+    follow = event.action('FollowLanding', 'EventCamera', 'EventChangeTemporarilyToPlayerCamera',
+                          {'IsWaitEnd': False, 'EnableControle': False}, wait(event, 'SettleLanding', 8, reveal))
+    reset = event.action(camera, 'EventCamera', 'EventTriggerSendReserveCameraResetMessageToPlayerCamera',
+                         {'CameraResetPolicy': 1, 'CameraResetInterpolateCountScale': 0.}, follow)
+    idle = event.action('StandAtLanding', 'Player_Event', 'EventPlayerWait', {'IsWaitEnd': False}, reset)
+    return event.action('LoadLanding', 'GameSystemActor', 'EventTraverseAroundAndWaitCreateActor',
+                        {'IsFastLoad': True, 'IsWaitEnd': True}, idle)
+
+
 def configure_arrival(chart, *, reveal_name):
     from evfl.util import make_index
-    from light_temple import wait_for_loading
+    from light_temple_realm_story import fade
 
     chart.events.clear()
     event = EventGraph(chart)
-    reveal = event.action(reveal_name, 'UISystemActor', 'EventEventFadeIn',
-                          {'Color': 0, 'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Length': 1})
-    reset = event.action('RestoreFreeCamera', 'EventCamera',
-                         'EventTriggerSendReserveCameraResetMessageToPlayerCamera', {'CameraResetPolicy': 1}, reveal)
-    chart.entry_points[0].main_event = make_index(wait_for_loading(event, reset))
+    ready = settle_arrival(event, fade(event, reveal_name, 'In'))
+    chart.entry_points[0].main_event = make_index(cover_arrival(event, ready))
     chart.actors.pop(0)
 
 

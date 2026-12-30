@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 
 import character_talk as talk
+import peak_intro
 import stone_passage as stone
 import field_scenes
 
@@ -11,7 +12,8 @@ AREA = field_scenes.ASH
 WORK = field_scenes.work(AREA)
 WORLD = f'WorldMgr/WorldParam/{AREA}.game__wm__WorldParam.bgyml'
 SUMMIT = 'AshSummit'
-FOOT = 'FromMansionGarden'
+FOOT = 'FromMansionGarden'  # Inner landing beside the foot ride.
+BURIAL_WALK = 'BurialWalk'
 GARDEN_START = 'FromBurntMountain'
 WALK_IN = 'MansionGarden_LaneArrival'
 ARRIVING = 'MansionGarden_RunningFromMountain'
@@ -20,7 +22,7 @@ ARRIVING = 'MansionGarden_RunningFromMountain'
 GARDEN = stone.Portal(42.6, 114.11, -92.04, -math.pi/2, .92)
 LANE_Z = -93.32
 LANE_MOUTH = 24.9
-GARDEN_LANDING = [35.4, GARDEN.y + .08, LANE_Z]
+GARDEN_LANDING = [35.4, GARDEN.y, LANE_Z]
 GARDEN_EXIT = [23.15, GARDEN.y, LANE_Z]
 # Approach the opening slightly left of centre, clear of the house
 # and the jamb. The camera fades as the player passes the front stones.
@@ -33,7 +35,7 @@ FREEZE = 'BurntMountain_Freeze'
 FLASH = 'BurntMountain_Reveal'
 TO_GARDEN = 'BurntMountain_ToGarden'
 FROM_GARDEN = 'MansionGarden_ToBurntMountain'
-FLOWS = (THAW, FREEZE, FLASH, TO_GARDEN, FROM_GARDEN, WALK_IN)
+FLOWS = (THAW, FREEZE, FLASH, peak_intro.SUMMIT, TO_GARDEN, FROM_GARDEN, WALK_IN)
 TITLES = dict(en='Duality Ash Peak', de='Zwiespaltgipfel – Asche', es='Pico de la Dualidad – Ceniza',
               fr='Pic de la Dualité – Cendres', it='Picco della Dualità – Cenere', pt='Pico da Dualidade – Cinzas',
               nl='Dualiteitspiek – As', pl='Szczyt Dwoistości – Popiół', ru='Пик Двойственности – Пепел',
@@ -46,7 +48,7 @@ def title(language):
 
 def configure(chart, *, event):
     from evfl.util import make_index
-    from light_temple import wait_for_loading, set_flag
+    from light_temple import set_flag
     import heroes_call
     import mansion_garden as garden
     import pond_round
@@ -69,29 +71,29 @@ def configure(chart, *, event):
         free = set_flag(graph, 'ReleaseLane', ARRIVING, False)
         emerge = run('RunOutOfAlley', GARDEN_EXIT, free, complete=True)
         reveal = fade(graph, 'RevealLane', 'In', emerge)
-        reset = graph.action('LookDownLane', 'EventCamera',
-                             'EventTriggerSendReserveCameraResetMessageToPlayerCamera',
-                             {'CameraResetPolicy': 1}, reveal)
+        reset = travel.settle_arrival(graph, reveal, camera='LookDownLane')
         # Reassert the alley pose after the garden restores its entrance
         # camera and saved position, while the screen is still black.
         mark = graph.action('StartInAlley', 'Player_Event', 'EventPlayerWarpToTargetPosAndRot',
                             {'Position': GARDEN_LANDING, 'YAngle': math.degrees(GARDEN.yaw),
                              'EnableInAir': False, 'UseDemoWait': False, 'ASCommand': '',
                              'ClothWarpMode': 0, 'IsWaitEnd': True}, reset)
-        root = set_flag(graph, 'ReserveLane', ARRIVING, True, wait_for_loading(graph, mark))
-    elif event == FLASH:
-        reveal = heroes_call.white(graph, 'AshToDaylight', 'In', None)
-        reset = graph.action('ResetCamera', 'EventCamera',
-                             'EventTriggerSendReserveCameraResetMessageToPlayerCamera',
-                             {'CameraResetPolicy': 1}, reveal)
-        root = wait_for_loading(graph, reset)
+        root = set_flag(graph, 'ReserveLane', ARRIVING, True, travel.cover_arrival(graph, mark))
+    elif event in (FLASH, peak_intro.SUMMIT):
+        # The thaw starts on the upper shelf. Wait for the white transition
+        # to finish before taking the camera, with no spawn-time sensor race.
+        following = peak_intro.sequence(graph, event) if event == peak_intro.SUMMIT else None
+        reveal = heroes_call.white(graph, 'AshToDaylight', 'In', following)
+        reset = travel.settle_arrival(graph, reveal, camera='ResetCamera')
+        root = travel.cover_arrival(graph, reset, white=True)
     elif event in (THAW, FREEZE):
         area, start = (AREA, SUMMIT) if event == THAW else (snow.AREA, snow.START)
+        arrival = peak_intro.SUMMIT if event == THAW else FLASH
         trip = pond_round.change_scene(graph, 'ChangeSeason', area, start,
-                                       boot=talk.event_name(FLASH), fade_out=False)
+                                       boot=talk.event_name(arrival), fade_out=False)
         root = heroes_call.white(graph, 'ElementalFlash', 'Out', trip)
     elif event == FROM_GARDEN:
-        trip = pond_round.change_scene(graph, 'BackToCinders', AREA, FOOT, boot=boot, fade_out=False)
+        trip = pond_round.change_scene(graph, 'BackToCinders', AREA, BURIAL_WALK, boot=boot, fade_out=False)
         from light_temple import wait
         from light_temple_realm_story import fade
         dark = fade(graph, 'CrossFade', 'Out', trip)
@@ -101,7 +103,8 @@ def configure(chart, *, event):
                                        boot=talk.event_name(WALK_IN), fade_out=False)
         trip = garden.prepare_entry(graph, trip)
         trip = heroes_call.begin(graph, set_flag(graph, 'ClearStrayArrow', garden.finale.PORTAL_HIT, False, trip))
-        root = stone.walk_through(graph, stone.PASS, trip)
+        import ash_approach
+        root = stone.walk_through(graph, ash_approach.GATE, trip)
     chart.entry_points[0].main_event = make_index(root)
     chart.actors.pop(0)
 
@@ -277,7 +280,7 @@ def garden_pass(starts, maps, tables, resource, raw, scene_path, api):
     # lantern without moving the trigger out into the courtyard.
     door = stone.crossing(area, GARDEN, FROM_GARDEN, static, ids, maps, resource, api,
                           logic=GARDEN_LOGIC, seal=dict(seal, actor=SEAL, source_actor=source),
-                          approach=([LANE_MOUTH+1.35,GARDEN.y+1.,-93.15], [3.6,2.4,1.35]))
+                          approach=([LANE_MOUTH+1.35,GARDEN.y+1.,-93.15], 3.6, 1.35))
     door.update(backing=backing, camera=cameras['PassBack'], lane_walls=apron,
                 player_limits=limits, camera_walls=cameras)
     for path, scene in zip(paths, (static, dynamic)):
@@ -428,7 +431,7 @@ def add(static, dynamic, ids, starts, registry, settings, terrain, maps, tables,
     props = dict(Actors=[],FilePath=WORK)
     starts[AREA] = {}
     donor, = (r for r in dynamic['Actors'] if r['Gyaml']=='StartPos' and r.get('Name')==snow.START)
-    for key, pos, yaw in [(SUMMIT,[24.,190.1,-104.],1.18),(FOOT,[-30.,62.06,118.],math.pi)]:
+    for key, pos, yaw in [(SUMMIT,[24.,190.,-104.],1.18),(FOOT,[-30.,62.,118.],math.pi)]:
         place_start(starts[AREA], key, AREA+'/'+key, ash, props, pos, [0.,yaw,0.], api, template=donor)
     starts[AREA][''] = dict(starts[AREA][SUMMIT])
     ids = identity((ash,props))

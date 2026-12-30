@@ -1,6 +1,46 @@
-"""Paint stacked fieldstone with relief baked into the rigid scenery albedo."""
+"""Tileable stacked fieldstone with separate colour and relief."""
 import math
 import random
+
+
+def shade_panel(colour, depth, normals, box, *, wrap=False):
+    """Bake cavity colour and tangent normals from one isolated height panel.
+
+    The lighthouse repeats in both directions. Clamp atlas panels instead,
+    so a joint cannot shade the soil, or a carving bleed onto another slab.
+    """
+    def axis(start, stop):
+        def at(i):
+            if wrap:
+                return start + (i-start) % (stop-start)
+            return max(start, min(stop-1, i))
+
+        return [(i, at(i-1), at(i+1), at(i-3), at(i+3), at(i-9), at(i+9))
+                for i in range(start, stop)]
+
+    left, top, right, bottom = box
+    columns = axis(left, right)
+    for y, ya, yb, yc, yd, ye, yf in axis(top, bottom):
+        row = depth[y]
+        for x, xa, xb, xc, xd, xe, xf in columns:
+            # +U, -V tangent space. Fine chips and a wider bevel, limited to 66°.
+            u = .35*(row[xa]-row[xb]) + .29*(row[xc]-row[xd])
+            v = .35*(depth[yb][x]-depth[ya][x]) + .29*(depth[yd][x]-depth[yc][x])
+            w = max(1., math.hypot(u,v)/2.25)
+            k = 127.5/math.hypot(u,v,w)
+            normals[y][x] = tuple(round(127.5+c*k) for c in (u,v,w))
+
+            if colour is None:  # Existing painted caulking already supplies the cavity colour.
+                continue
+            # Opposing heights cancel planar slopes. Darken only the beds
+            # and chips, leaving directional shading to the moving lights.
+            cut = 0.
+            for lo, hi, a, b, weight in ((xc, xd, yc, yd, .64), (xe, xf, ye, yf, .36)):
+                for p, q in ((row[hi], row[lo]), (depth[b][x], depth[a][x]),
+                             (depth[b][hi], depth[a][lo]), (depth[b][lo], depth[a][hi])):
+                    cut += weight * max(0., (p+q)/2-row[x]-.18)/4
+            shade = .72 + .28 / (1. + .65 * cut)
+            colour[y][x] = tuple(round(c * shade) for c in colour[y][x])
 
 
 def noise(rng, width, height, pitch):
@@ -83,14 +123,16 @@ def masonry(seed, height=512, rows=12, columns=7):
         colors.append(pixels)
 
     for y, row in enumerate(colors):
+        row_height = depth[y]
         for x, (shade, warmth, moss, bulge) in enumerate(row):
             h = depth[y][x]
-            # Side light catches spalled lips. Probe at two distances for
-            # the cast shadow of the stone above and occlusion in crevices.
-            slope = (depth[(y+2)%height][(x+1)%width]-depth[y-2][x-1])*.21
-            shadow = max(0., depth[y-3][x-1]-h, depth[y-7][x-3]-h-2.)
-            light = (.64 + .36*bulge) * (1. + .36*slope/math.hypot(1., slope)) - .023*shadow
+            # Darken sheltered joints equally from all directions. Leave
+            # bevel lighting to the rotating sun, torches and lanterns.
+            neighbours = (depth[y-5][x], depth[(y+5)%height][x], row_height[x-5],
+                          row_height[(x+5)%width])
+            recess = max(0., sum(neighbours)*.25-h)
+            light = (.65 + .35*bulge) * (1.-min(.26, .046*recess))
             hue = (shade+warmth, shade-5, shade-17-warmth)
             row[x] = tuple(min(255, max(0, round(light*(k-moss*tint))))
                            for k, tint in zip(hue, (64, 23, 58)))
-    return colors
+    return colors, depth

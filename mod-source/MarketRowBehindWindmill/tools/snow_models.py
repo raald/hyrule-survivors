@@ -125,7 +125,7 @@ def vault_sections(stations, *, west=True, east=True):
         yield point, _section(point, lip)
 
 
-def vault(stations, *, west):
+def vault(stations, *, west, both=False, flare=True):
     """Carve a rounded passage with a continuous snow crest and a rough soffit."""
     mesh = Mesh()
     boxes = []
@@ -143,7 +143,7 @@ def vault(stations, *, west):
                           slab((x-half,floor,right-.12),(x+half,top+1.,right+3.5)),
                           slab((x-half,top-.7,left-.5),(x+half,top+3.7,right+.5))))
 
-    rings = [ring for _, ring in vault_sections(stations, west=west, east=not west)]
+    rings = [ring for _, ring in vault_sections(stations, west=flare and west, east=flare and (both or not west))]
     end = len(rings)-1
     # Share vertices through the curves. The seam between stone and snow
     # needs separate UVs, but both materials have the same surface normals.
@@ -188,10 +188,11 @@ def vault(stations, *, west):
             for i in range(0,end,stride):
                 k = min(i+stride,end)
                 indices.extend((a[i],b[i],b[k],a[i],b[k],a[k]))
-    inner,outer = rings[0 if west else -1]
-    for j in range(16):
-        quad = (inner[j], inner[j+1], outer[j+1], outer[j])
-        face(mesh, *(quad if west else quad[::-1]), ROCK)
+    for first in ((True, False) if both else (west,)):
+        inner,outer = rings[0 if first else -1]
+        for j in range(16):
+            quad = (inner[j], inner[j+1], outer[j+1], outer[j])
+            face(mesh, *(quad if first else quad[::-1]), ROCK)
     return mesh, boxes
 
 
@@ -278,7 +279,7 @@ def slab(low,high):
 
 
 def install(name, mesh, boxes, maps, tables, resource, raw, api, *, far=False, material='Material_Stone',
-            atlas=ATLAS, painter=paint, terrain_shape=None):
+            atlas=ATLAS, painter=paint, terrain_shape=None, normal_map=rigid.finish.MATTE):
     from lake_details import make_runtime_actor
     # Use the same fixed-body construction as the castle floor. The flag
     # template supplies the rigid vertex format only. Every surface is new.
@@ -300,14 +301,17 @@ def install(name, mesh, boxes, maps, tables, resource, raw, api, *, far=False, m
             box['MaterialPresets'] = [material] if isinstance(material,str) else list(material)
         files[key] = api.byml.dumps(shape)
         resource.need(key, len(files[key])+8192)
-    info = dress(name, mesh, atlas, painter, path, output[path], files, maps, tables, resource, raw, api)
+    info = dress(name, mesh, atlas, painter, path, output[path], files, maps, tables, resource, raw, api,
+                 normal_map=normal_map)
     if terrain_shape:
         return dict(info, bounds=boxes, hulls=len(terrain_shape['Polytope']), material=material)
     return dict(info, collision=boxes, material=material if boxes else None)
 
 
-def dress(name, mesh, atlas, painter, path, template, files, maps, tables, resource, raw, api):
-    rigid.bind_model(name, name, mesh, maps, tables, files, resource, raw, api, atlas=atlas, paint=painter)
+def dress(name, mesh, atlas, painter, path, template, files, maps, tables, resource, raw, api, *,
+          normal_map=rigid.finish.MATTE):
+    rigid.bind_model(name, name, mesh, maps, tables, files, resource, raw, api, atlas=atlas, paint=painter,
+                     normal_map=normal_map)
     maps[path] = api.zsmod.sarc_pack(files, like=template)
     resource.need(path, len(maps[path])+65536)
     return dict(model=rigid.path_for(name), template=rigid.TEMPLATE, texture=atlas,

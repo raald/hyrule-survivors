@@ -19,8 +19,8 @@ from lake_details import place
 from pond_zora import add_presence
 
 
-def actor(scene, ids, api, name, key, pos, *, yaw=0., size=(1.,1.,1.), params=None, live=False):
-    item = place(scene,name,dusk.AREA+'/'+key,list(map(float,pos)),[0.,float(yaw),0.],list(map(float,size)),*ids,api)
+def actor(scene, ids, api, name, key, pos, *, yaw=0., pitch=0., size=(1.,1.,1.), params=None, live=False):
+    item = place(scene,name,dusk.AREA+'/'+key,list(map(float,pos)),[float(pitch),float(yaw),0.],list(map(float,size)),*ids,api)
     obj = scene['Actors'][-1]
     if live:
         obj.pop('Bakeable')
@@ -98,7 +98,11 @@ def sea_floor(level, dynamic, ids, api):
 def arena_sites(index):
     """Leave a sheltered approach at the arrival cove and the neck of each arena."""
     cx,cz = dusk.CENTERS[index]
-    for slot in range(5):
+    # The first three bindings carry the trio and the last two the pair.
+    # Interleave their bearings without changing defeat flags or the draw.
+    # On closed rings, start two bearings around so both possible flyers
+    # stay inside the rising camera's view, even at Bari drop height.
+    for slot in (0, 2, 4, 1, 3) if not index else (2, 4, 1, 3, 0):
         angle = math.radians((76+52*slot) if not index else (37*index+72*slot))
         radius = (9.6,9.5,9.65,9.85,9.7)[slot]
         if index == 2 and slot == 3:
@@ -191,7 +195,7 @@ def supply_sites(index):
         yield x+9.22*math.sin(angle),z+9.22*math.cos(angle)
 
 
-def supplies(scene, ids, forms, raw, api):
+def deck_pots(scene, ids, forms, raw, api):
     from light_temple_encounters import SUPPLY_POT, POT_COLLISION
 
     pot,path,key = SUPPLY_POT
@@ -208,14 +212,32 @@ def supplies(scene, ids, forms, raw, api):
         pots.append(dict(item,drop=drop,source_scene=path if magic else source,
                          source_hash=key if magic else fairy['Hash'],collision_shape=POT_COLLISION))
 
-    for i,area in enumerate(dusk.LAND):
-        for j,(x,z) in enumerate(supply_sites(i)):
-            place_pot(f'{area}/{j}', (x,forms[i]['top']+.03,z))
     tx,tz = dusk.TOWER
     for side in (-1,1):
         place_pot('Magic' if side<0 else 'Fairy', (tx+side*3.6,forms[-1]['top']+stone.DECK+.02,tz+.55),
                   magic=side<0)
     return pots
+
+
+def grove_crates(scene, ids, forms, raw, api):
+    """Two roll-breakable supplies per grove."""
+    source = 'Banc/GerudoFortress/GerudoFortress_Adult_Dynamic.bcett.byml.zs'
+    donor, = (a for a in api.byml.loads(raw(source))['Actors'] if a['Hash']==2817669269036620933)
+    if donor['Gyaml'] != 'Obj_BrokenBox_A_01':
+        raise ValueError('Missing Mirage Sea crate donor')
+    # Use the same native size controls as the cave crate, at unit size
+    # to fit the gaps between palms.
+    params = {f'GameModelController_GeneralInstanceParam{i}': 1.0 for i in range(3)}
+    drops = ('Obj_ArrowBundle_Medium', 'Obj_MagicJar_Large')
+    crates = []
+    for i in range(len(dusk.LAND)):
+        y = forms[i]['top'] + .03
+        for (x,z),drop in zip(supply_sites(i), drops, strict=True):
+            item = actor(scene, ids, api, donor['Gyaml'], f'Supplies/{i}/{drop}', (x,y,z),
+                         params=dict(params, Drop__DropActor=drop))
+            crates.append(dict(item, drop=drop, source_scene=source, source_hash=int(donor['Hash']),
+                               collision_shape='Obj_BrokenBox_A_04__Physical'))
+    return crates
 
 
 # Preserve the tested outward-facing grove independently of changes to the
@@ -283,8 +305,8 @@ def greenery(forms, scene, ids, tables, raw, scene_path, api):
     counts = Counter()
     guards = [pt for i in range(len(dusk.LAND)) for pt in arena_sites(i)]
     trunks,rocks = [],[]
-    pots = [p for i in range(len(dusk.LAND)) for p in supply_sites(i)]
-    roots = [(x,z,1.05) for x,z in pots]
+    supplies_xz = [p for i in range(len(dusk.LAND)) for p in supply_sites(i)]
+    roots = [(x,z,1.05) for x,z in supplies_xz]
     # Reserve the crossings and the full footprint of the old sea wall
     # before planting. All solid scenery belongs outside the fighting ring.
     for i,(cx,cz) in enumerate(dusk.CENTERS):
@@ -310,7 +332,7 @@ def greenery(forms, scene, ids, tables, raw, scene_path, api):
         return forms[nearest]['top'] - .045*max(0.,radius-14.4)
 
     def rooted(name,x,z,scale,sink):
-        if name!=village.WEIGHT and any(math.hypot(u-x,v-z)<1.02 for u,v in pots):
+        if name!=village.WEIGHT and any(math.hypot(u-x,v-z)<1.02 for u,v in supplies_xz):
             return
         angle = rng.uniform(-math.pi,math.pi)
         pos = api.static_props.fit(models[name],(x,z),height(x,z)-sink,[0.,angle,0.],scale,api)
@@ -471,6 +493,54 @@ def lighthouse_gate(put, base, maps, tables, resource, raw, api):
     return leaves
 
 
+def furnish(lake, shared, scene_path, api):
+    """Reuse the installed physical furnishings once the castle has been built."""
+    from farore_well import identity
+
+    site = lake['report']['dusk_island']
+    assets = dict(lake['report']['inside_hyrule_castle']['corridors']['furniture']['assets'],
+                  SimpleBed=lake['report']['community_hall']['bedroom']['beds'][0])
+    catalog = {row['__RowId']: row for row in api.byml.loads(shared[api.fmt.ACTORINFO])}
+    path = scene_path(dusk.AREA, 'Static')
+    scene = api.byml.loads(lake['maps'][path])
+    ids = identity((scene, api.byml.loads(lake['maps'][scene_path(dusk.AREA, 'Dynamic')])))
+    tx,tz = dusk.TOWER
+    base = site['garden']['islands'][-1]['top']
+    site['furnishings'] = {}
+
+    def put(label, role, x, z, degrees, size, floor=stone.DECK, *, pitch=0.):
+        asset = assets[role]
+        name = asset['actor']
+        rotation, scale = [math.radians(pitch),math.radians(degrees),0.], [size]*3
+        pos = api.static_props.fit(catalog[name], (tx+x,tz+z), base+floor+.01, rotation, scale, api)
+        record = actor(scene,ids,api,name,'Keeper/'+label,pos,pitch=rotation[0],yaw=rotation[1],size=scale)
+        bounds = api.market_groups.bounds(catalog[name],rotation,scale,pos,api)
+        site['furnishings'][label] = dict(record,role=role,bounds=bounds,collision_shape=asset['collision_shape'])
+
+    # Keep both groups on the full width of the deck behind the braziers,
+    # leaving the centreline clear for the reveal and the last turn of the stair.
+    put('Cask', 'ProvisionBarrel', -6.22, -4.32, 13., .90)
+    put('WindowChair', 'CouncilChair', -7.60, -3.96, 112., .93)
+    put('InnerChair', 'CouncilChair', -5.85, -5.75, -26., .93)
+    put('EmptyCrate', 'Crate', 6.83, -4.84, 19., .86)
+    # The west wall has headroom beneath the rising stair. The shelf opens
+    # into the room and the chair has tipped backwards away from the table.
+    put('SheikahTable', 'ImpaPlanningTable', -8.23, -.50, -5., 1., floor=0.)
+    put('Shelf', 'ApothecaryShelf', -8.43, 1.96, 13., .67, floor=0.)
+    put('Bed', 'SimpleBed', -6.60, -3.60, 61., 1., floor=0.)
+    put('FallenChair', 'CouncilChair', -6.50, -.48, -102., .93, floor=0., pitch=-90.)
+    lake['maps'][path] = api.byml.dumps(scene)
+
+
+def chest_pose(key, y):
+    # Centre both mutually exclusive rewards on the square keystone.
+    # The reveal looks south. Fan the two small locks toward its lens.
+    tx,tz = dusk.TOWER
+    side = {'Arrows':-1,'Bombs':1}.get(key,0)
+    return ((tx+side*2.15, y+stone.DECK+.025, tz-.40*abs(side)),
+            -side*math.radians(158) if side else math.pi)
+
+
 def combat(static, ids, level, forms, shutter, sockets, maps, resource, api):
     """Each arena has five positions. Only selected enemies are created."""
     import character_talk as talk
@@ -495,7 +565,7 @@ def combat(static, ids, level, forms, shutter, sockets, maps, resource, api):
         for name,slot,_,_,kind in dusk.lineup(party):
             x,z = sites[slot]
             params = {trails.BATTLE:'EnemyCommon'}
-            lift, scale = .075, 1.
+            lift = .075
             anchor = None
             if kind in ('Guay_Fixed', 'Keese_Fire'):
                 lift = 2.45
@@ -505,8 +575,6 @@ def combat(static, ids, level, forms, shutter, sockets, maps, resource, api):
                 params.update(BubbleBase_IsEschewAbyss=True,Bubble_WanderRange=3.)
             elif kind=='ReDead':
                 params['Enemy_Redead_IsInitialStateCrouching'] = False
-            elif kind=='Dekubaba':
-                scale = 1.65
             elif kind=='Bari':
                 # Jabu-Jabu room 14 uses one CeilHeight reference 2.5 m
                 # below each Bari. Its entrance and shock AI both read it.
@@ -517,8 +585,9 @@ def combat(static, ids, level, forms, shutter, sockets, maps, resource, api):
                 static['Actors'][-1]['Name'] = 'CeilHeight'
             pos = x,forms[j]['top']+lift,z
             fighter = field_guards.prepare(kind, params, grove=True)
+            # Keep native scale, including the Baba's bone-driven lunge.
             guard = actor(static,ids,api,fighter,f'{party}/{name}',pos,yaw=math.atan2(cx-x,cz-z),
-                          params=params,size=(scale,)*3)
+                          params=params)
             if anchor:
                 row = static['Actors'][-1]
                 row['Links'] = [dict(Gyaml='Reference', Name='Reference', Src=row['Hash'],
@@ -566,15 +635,14 @@ def combat(static, ids, level, forms, shutter, sockets, maps, resource, api):
     ledge = actor(static,ids,api,'Obj_Rupee_Red','RearLedge',(tx+x,y+h+.08,tz+z),live=True)
     chests,keep = {},[]
     for key,drop in {'Cipher':dusk.ITEM,**dusk.REWARDS}.items():
-        side = {'Arrows':-1,'Bombs':1}.get(key,0)
-        pos = (tx+side*2.15,y+stone.DECK+.025,tz-1.35+.61*abs(side))
-        kind = 'Obj_TBox_A_01' if side else trails.relics.BOX
-        chests[key] = actor(static,ids,api,kind,key,pos,yaw=-side*math.radians(22),
+        pos,yaw = chest_pose(key, y)
+        kind = 'Obj_TBox_A_01' if key in ('Arrows','Bombs') else trails.relics.BOX
+        chests[key] = actor(static,ids,api,kind,key,pos,yaw=yaw,
                             params={'Drop__DropActor':drop},live=True)
         if chests[key]['hash'] != dusk.chest_id(key):
             raise ValueError(f'Dusk {key} chest ID changed')
         if key!='Repeat':
-            keep.append(actor(static,ids,api,trails.relics.KEEP,'Clear'+key,pos))
+            keep.append(actor(static,ids,api,trails.relics.KEEP,'Clear'+key,pos,yaw=yaw))
     offer = actor(static, ids, api, 'EventRequestActor', 'RewardReturn', chests['Cipher']['position'],
                   params={'RequestEventName':talk.event_name(dusk.BACK)}, live=True)
     controls = [('Return',offer), show(dusk.PRIZE,chests['Cipher']['position'])]
@@ -631,8 +699,13 @@ def add(config, shore, moving, ground, source, marker, template, water, starts, 
         name = 'DuskIsland_'+label
         models[name] = stone.art.install(name,mesh,boxes,maps,tables,resource,raw,api,far=True,
                                          atlas=atlas,painter=painter,**options)
+        if 'normal_map' in options:
+            path = models[name]['model']
+            ruins.hike_finish.outdoor_relief(maps, resource, path)
+            models[name]['normal_map'] = options['normal_map']
         x,y,z = center
         placements[label] = actor(static,ids,api,name,label,(x,level+y,z))
+    stone.install_finish(maps, resource, raw)
     stone.tower(install,api)
     stone.landforms(models,maps,tables,resource,raw,api)
     placements['Door'] = actor(static,ids,api,stone_passage.ARCH,'Door',(tx,base-.12,tz+10.98),
@@ -650,7 +723,7 @@ def add(config, shore, moving, ground, source, marker, template, water, starts, 
     for side in (-1,1):
         torch(cx+side*dock.TORCH_X,forms[0]['top']+.61,cz+13.25,1.5)
         torch(tx+side*3.65,base,tz+12.,1.16)
-        torch(tx+side*3.,base+stone.DECK,tz-1.6,1.35)
+        torch(tx+side*4.4,base+stone.DECK,tz-1.95,1.35)
     for step in (6,14,22,30,38,46,54,62,70):
         x,y,z = stone.polar(step,9.12,stone.elevation(step))
         torch(tx+x,base+y,tz+z,.92)
@@ -662,7 +735,7 @@ def add(config, shore, moving, ground, source, marker, template, water, starts, 
             lights.append(dict(name=f'{dusk.AREA}/{key}/Canopy{slot}',
                                position=[x,forms[i]['top']+4.4,z+1.35]))
     lights.append(dict(name=dusk.AREA+'/Lantern/Reward',
-                       position=[tx,base+stone.DECK+4.2,tz-2.6]))
+                       position=[tx,base+stone.DECK+4.2,tz-1.6]))
     light_scene = trails.lights(dusk.AREA,[dict(setting=sea_shelter.FILL,lights=lights)],settings,
                                 maps,resource,raw,api)
     garden = greenery(forms,static,ids,tables,raw,scene_path,api)
@@ -671,12 +744,18 @@ def add(config, shore, moving, ground, source, marker, template, water, starts, 
     fight = combat(static,ids,level,forms,gate,sockets,maps,resource,api)
     starts[dusk.AREA] = {}
     route['horizon'] = dock.horizon(shore,moving,static,ids,level,maps,tables,resource,raw,api,scene_path)
-    landing = [cx,forms[0]['top']+.38,cz+22.]
-    fight['pots'] = supplies(static, ids, forms, raw, api)
+    # The pier slopes. Interpolate the fitted walking edges, including the riser.
+    z = cz + 22.
+    run, = (span for span in route['pier']['runs'] if span['start'][2] <= z <= span['end'][2])
+    start, end = run['start'], run['end']
+    landing = [cx, start[1] + (end[1]-start[1]) * (z-start[2]) / (end[2]-start[2]), z]
+    fight['pots'] = deck_pots(static, ids, forms, raw, api)
+    fight['crates'] = grove_crates(dynamic, ids, forms, raw, api)
     route['sign'] = board(dusk.SIGN,(cx+1.47,forms[0]['top']+.34,cz+19.55),landing,scene=dynamic,ids=ids)
     arrival = place_start(starts[dusk.AREA],dusk.START,dusk.AREA+'/Start',static,dynamic,landing,
                           [0.,math.pi,0.],api,template=template)
     starts[dusk.AREA][''] = dict(starts[dusk.AREA][dusk.START])
+    ruins.install_finish(maps, resource, raw)
     parts = ruins.pillars(scene_path, raw, maps, tables, resource, api)
     garden['ruins'] = ruins.build(install,forms,level,api,parts,partial(actor,static,ids,api))
     camera = stone.art.camera_collision(models,maps,resource,api)

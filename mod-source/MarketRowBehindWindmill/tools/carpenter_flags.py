@@ -80,7 +80,7 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         new_locations=(), passage_flags=(), mountain_chests=(), mountain_flags=(), mountain_rewards=(),
         mountain_transients=(), story_flags=(), supply_chests=(), island_location=None, island_flags=(), visit_chests=(),
         visit_flags=(), field_labels=None, field_chests=(), garden_visits=(), session_ints=(),
-        transient_locations=(), transient_strings=(), sail_flags=()):
+        transient_locations=(), transient_strings=(), sail_flags=(), appended_locations=(), route_flags=()):
     independent_flags = tuple(independent_flags)
     final_saved_flags = tuple(final_saved_flags)
     if data[:4] != b'BY\x00\x07':
@@ -202,7 +202,7 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         if chest_id is not None:
             add_chest(chest_id)
         add_flag(name_hash(name), 8)
-    if locations or new_locations or island_location or transient_locations:
+    if locations or new_locations or island_location or transient_locations or appended_locations:
         entry, = [fields(p) for p in struct.unpack_from(f'>{struct_count}I', data, struct_pointers)
                   if uint(fields(p)['Hash']) == name_hash('IsVisitLocation')]
         pointer = entry['DefaultValue']
@@ -237,6 +237,9 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
         for label, _ in transient_locations:
             location_members.append(append_record(location_members[0], Hash=name_hash(label),
                                                   Value=name_hash(f'IsVisitLocation.{label}')))
+        for scene in appended_locations:
+            location_members.append(append_record(location_members[0], Hash=name_hash(scene),
+                                                  Value=name_hash(f'IsVisitLocation.{scene}')))
         append_array(pointer, location_members)
     for name in independent_flags:
         add_flag(name_hash(name), 8)
@@ -335,6 +338,8 @@ def add(data, chest_ids, *, farore_chest_id=None, secrets=(), upgrades=(), extra
     for label, donor in transient_locations:
         append_transient(f'IsVisitLocation.{label}', donor)
     append_group(sail_flags)
+    append_group((f'IsVisitLocation.{scene}', None) for scene in appended_locations)
+    append_group(route_flags)
     append_array(member_pointer, members)
 
     # Preserve the stock Boolean record order and append the new flags.

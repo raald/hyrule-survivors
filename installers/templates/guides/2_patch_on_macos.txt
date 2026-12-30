@@ -1,5 +1,5 @@
 HYRULE SURVIVORS   /   MAC                            PART 2 OF 3
-Build the mod for Ocarina of Time 1.1.1
+Build the mod for game version 1.1.1
 ======================================================================
 For the interactive guide, open START_HERE.html in your browser.
 

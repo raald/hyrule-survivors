@@ -205,7 +205,7 @@ def add_to_longshot_profile(builder, profile, package):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--version', action='version', version='Hyrule Survivors Setup 4.5.1')
+    parser.add_argument('--version', action='version', version='Hyrule Survivors Setup 4.5.2')
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--romfs', type=Path, help='Complete, unmodified game romfs folder')
     source.add_argument('--nup', type=Path, help='Your own supported game .nup image')

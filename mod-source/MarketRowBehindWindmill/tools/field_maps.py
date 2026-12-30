@@ -20,14 +20,16 @@ FOLDER = 'UI/CustomTex/Map/Field/'
 TEMPLATE = 'HyruleField_Adult_00'
 # PNG stem, private texture, centre X/Z, vertical field span, entrance starts.
 # Preserve the stock dictionary key length and final byte, including Mini_.
-PEAKS = ('DualityPeaks', 'TwinPeaks_Overlay_00', 46., 7.5, 288.)
+# Keep both southern bends on the shared sheet. Each scene draws its
+# own arrow at its live outer gate, including on the alternate map.
+PEAKS = ('DualityPeaks', 'TwinPeaks_Overlay_00', 46., 29.5, 336.)
 FIELDS = {
     fields.SEA: ('MirageSea', 'MirageSea_Overlay_00', -33.5, -4.15, 600.,
                             ('PalmRidge', 'LakeArch', 'FromPalmIsland')),
     fields.DESERT: ('DesertProvince', 'SandDunes_Overlay_00', 0., 0., 840.,
                                  ('Dunes', 'FromDesertColossus', 'FromMirageDesert')),
-    fields.SNOW: (*PEAKS, ('SnowPass', None)),
-    fields.ASH: (*PEAKS, (None, 'FromMansionGarden')),
+    fields.SNOW: (*PEAKS, ('FountainTrail', None)),
+    fields.ASH: (*PEAKS, (None, 'BurialWalk')),
 }
 
 
@@ -166,8 +168,9 @@ def entrance_anchors(scene, entrances, ready):
         fields.DESERT: ((travel.BEACH, 180, fields.label(fields.SEA)),
                         (desert_passage.TO_TEMPLE, 0, 'DesertColossus'),
                         (travel.PASS, 0, 'HountedWasteland')),
-        fields.SNOW: ((snow.DESCEND, 180, 'ZoraFountain'), (ash.THAW, 0, fields.label(fields.ASH))),
-        fields.ASH: ((ash.FREEZE, 90, fields.label(fields.SNOW)), (ash.TO_GARDEN, 180, mansion_garden.AREA)),
+        # Native field arrows measure counterclockwise from north.
+        fields.SNOW: ((snow.DESCEND, 90, 'ZoraFountain'), (ash.THAW, 0, fields.label(fields.ASH))),
+        fields.ASH: ((ash.FREEZE, 90, fields.label(fields.SNOW)), (ash.TO_GARDEN, 270, mansion_garden.AREA)),
     }
     actors = [a for layer in ('Dynamic', 'Static')
               for a in api.byml.loads(ready(adult_world.scene_path(scene, layer)))['Actors']]

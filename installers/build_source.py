@@ -8,7 +8,7 @@ import sys
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from setup_common import DIST, MOD_SOURCE
+from setup_common import DIST, GALLERY, MOD_SOURCE
 
 
 ROOT = MOD_SOURCE.parent
@@ -17,6 +17,7 @@ LAKE = 'mod-source/LakeHyliaHousing'
 TEMPLATES = 'installers/templates'
 ART = f'{ROW}/tools/sail_art'
 IMAGES = {f'{TEMPLATES}/mod-info/preview.jpg', f'{TEMPLATES}/hylian-survivors-setup.png'}
+IMAGES.update(f'installers/gallery/{name}' for name in GALLERY)
 STENCILS = {f'{ART}/{name}.rgb.z' for name in ('Diego', 'Majora', 'Twilight', 'Peaks')} | {
     f'{ART}/{name}.rgba.z' for name in ('Hall', 'Harbor')} | {
     f'{ROW}/tools/field_art/{prefix}{stem}.astc.z' for prefix in ('', 'Mini_')

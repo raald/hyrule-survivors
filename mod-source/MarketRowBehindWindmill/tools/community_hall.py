@@ -93,23 +93,14 @@ def configure_travel(chart, *, area, start):
 
 
 def compile_assets(romfs, destination):
-    from evfl.util import make_index
     from pond_playarea import compile_door
 
     hall_clock.compile_asset(romfs, destination)
     for actor, area, start in ((ENTRY, AREA, ARRIVAL), (EXIT, travel.ADULT, RETURN)):
         compile_door(actor, destination, (), partial(configure_travel, area=area, start=start), action=talk.OPEN_ACTION)
 
-    def configure_arrival(chart):
-        chart.events.clear()
-        event = travel.EventGraph(chart)
-        reveal = event.action('FadeIn', 'UISystemActor', 'EventEventFadeIn',
-                              {'Color': 0, 'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Length': 1})
-        chart.entry_points[0].main_event = make_index(reveal)
-        chart.actors.pop(0)
-
     talk.compile_assets(ARRIVE_EVENT, destination, talk.message_file(ARRIVE_EVENT), ('Unused',),
-                        configure=configure_arrival)
+                        configure=partial(travel.configure_arrival, reveal_name='FadeIn'))
 
 
 def clear_castle(scenes):
@@ -382,7 +373,9 @@ def unmapped_location(settings, marker, scene):
     import palm_island
 
     import snow_mountain
-    if scene not in (dusk_island.AREA, palm_island.AREA, snow_mountain.AREA, snow_mountain.burnt.AREA) and scene not in location_labels().values():
+    import the_hike
+    standalone = (dusk_island.AREA, palm_island.AREA, snow_mountain.AREA, snow_mountain.burnt.AREA, the_hike.AREA)
+    if scene not in standalone and scene not in location_labels().values():
         raise ValueError(f'Unregistered custom location {scene}')
     label = scene
     location = f'Work/Location/{label}.game__location__Location.gyml'

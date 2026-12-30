@@ -276,7 +276,7 @@ def configure_reveal(chart, *, key):
             y += stone.DECK
             # From north of the lighthouse, follow the string of groves
             # back to the lantern. Stay above the parapet on the descent.
-            deck = shot('Lantern', [x-3.8,y+5.9,z-7.9], [x,y+.6,z-1.25], 46., 96,
+            deck = shot('Lantern', [x,y+5.9,z-7.9], [x,y+.6,z], 46., 96,
                         wait(event, 'Treasure', 88, end))
             tower = shot('OverTheParapet', [x-13.,y+23.,z-20.], [x+3.,y-2.,z+10.], 54., 96, deck)
             focus = shot('TowerAndIslands', [x-26.,y+38.,z-34.], [x+8.,y-11.,z+33.],

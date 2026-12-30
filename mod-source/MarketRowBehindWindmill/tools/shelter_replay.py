@@ -85,26 +85,53 @@ def princess_step(stage):
             call.PLAN: q.step_name('A', 0)}[stage]
 
 
+def journal_resets():
+    """Distinguish confirmed replays from ordinary visits using the same arrival."""
+    import kings_second_helping as q
+    import mansion_garden as garden
+
+    for boot, stage in ((garden.SAVE_RETURN, call.GARDEN), (call.WAKE, call.SEA), (q.ZELDA_ARRIVAL, call.PLAN)):
+        guards = {PENDING: True, TO_SEA: stage == call.SEA, TO_CASTLE: stage == call.PLAN}
+        yield talk.event_name(boot), guards, ((call.JOURNAL, stage), (q.JOURNAL, princess_step(stage)))
+
+
+def on_checkpoint(event, stage, match, following, *, prefix=''):
+    """Only the reserved destination may consume a confirmed replay."""
+    import kings_second_helping as q
+
+    if stage == call.GARDEN:
+        match = q.flag(event, prefix + 'ExpectCastle', TO_CASTLE, following, match)
+        match = q.flag(event, prefix + 'ExpectSea', TO_SEA, following, match)
+    else:
+        selector = TO_CASTLE if stage == call.PLAN else TO_SEA
+        match = q.flag(event, prefix + 'ExpectedCheckpoint', selector, match, following)
+    return q.flag(event, prefix + 'IsCheckpointArrival', PENDING, match, following)
+
+
+def finish_replay(event, stage):
+    """Request the current objective once the player can see the HUD again."""
+    show = event.action('ShowRestartedHeroes', 'ChallengeSystemActor', 'EventTriggerShowChallengeProgressUI',
+                        {'ChallengeName': call.JOURNAL.name, 'IsFirstStep': True})
+    done = ensure_flags(event, 'Verified', dict.fromkeys((PENDING, *SELECTORS), False), show)
+    return on_checkpoint(event, stage, done, None, prefix='Reveal')
+
+
 def verify_arrival(event, stage, following):
     """Repair both journals only on the reserved checkpoint's arrival."""
     import kings_second_helping as q
 
-    done = ensure_flags(event, 'Verified', dict.fromkeys((PENDING, *SELECTORS), False), following)
+    # Map entry has already synced the two saved steps into the live log.
+    # Never roll a freshly restored objective back to Ready a second time.
+    done = following
+    if stage == call.PLAN:
+        done = ensure_flags(event, 'Verified', dict.fromkeys((PENDING, *SELECTORS), False), following)
     for journal, step in ((q.JOURNAL, princess_step(stage)), (call.JOURNAL, stage)):
         name = 'Arrival' + journal.name
-        if step == q.mission.NOT_STARTED:
-            done = q.plan.rewind_journal(event, journal, done, name)
-        else:
-            repair = q.plan.checked_step(event, name, journal, step, done)
-            done = event.switch(name + 'Matches', 'GameDataActor', 'EventQueryIsGameDataEnum',
-                                {0: done, 1: repair}, {'GameDataName': journal.step_flag, 'Value': step, 'Index': -1})
+        repair = q.plan.checked_step(event, name, journal, step, done)
+        done = event.switch(name + 'Matches', 'GameDataActor', 'EventQueryIsGameDataEnum',
+                            {0: done, 1: repair}, {'GameDataName': journal.step_flag, 'Value': step, 'Index': -1})
     check = ensure_flags(event, 'Arrival', checkpoint_flags(stage), done)
-    if stage == call.GARDEN:
-        check = q.flag(event, 'ExpectCastle', TO_CASTLE, following, check)
-        check = q.flag(event, 'ExpectSea', TO_SEA, following, check)
-    else:
-        check = q.flag(event, 'ExpectedCheckpoint', TO_CASTLE if stage == call.PLAN else TO_SEA, check, following)
-    return q.flag(event, 'IsCheckpointArrival', PENDING, check, following)
+    return on_checkpoint(event, stage, check, following)
 
 
 def configure(chart):

@@ -13,7 +13,7 @@ def rgb(*channels):
     return tuple(max(0, min(255, round(v))) for v in channels)
 
 
-def ash(floor=True):
+def ash(floor=True, *, depth=None):
     rng = random.Random(7363)
     noise = art.noise_field(rng)
 
@@ -32,6 +32,10 @@ def ash(floor=True):
             grey = 82 + shade + 16*noise(.06*x,.05*y)
             rust = max(0., flow+.4*fault-.12)*43
             return rgb(grey+rust+9, grey+.22*rust, grey-.12*rust-1)
+        if depth is not None:
+            # Follow the same cooling joints as the red seams. A glow
+            # within the joint is not a raised edge.
+            depth[y][x] = 3.2*flow + 2.4*fault + .75*crumb - 4.2*max(0., 1.-10*seam)**2
         basalt = 60+shade+27*max(0.,1.-abs(b-.064)*12.)
         hot = max(0.,1.-abs(a)*32)*max(0.,min(1.,flow*1.6-.32))
         return rgb(basalt+9+hot*158, basalt+hot*36, basalt+5-hot*12)

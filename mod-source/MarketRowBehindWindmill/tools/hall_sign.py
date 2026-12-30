@@ -60,8 +60,8 @@ def make(donor, radii, maps, tables, resource, raw, api):
     path, = output
     pack = api.zstool.Sarc(output[path])
     files = {key: pack.read(key) for key in pack.names()}
-    art.bind_model(ACTOR, MODEL, carving(), maps, tables, files, resource, raw, api,
-                   atlas=ATLAS, paint=lambda: harbor_signs.paint('Hall', 316))
+    harbor_signs.bind(ACTOR, MODEL, carving(), maps, tables, files, resource, raw, api,
+                      atlas=ATLAS, stencil='Hall', height=316)
     maps[path] = api.zsmod.sarc_pack(files, like=output[path])
     resource.need(path, len(maps[path]) + 65536)
     return dict(report, source_scene=donor['source_scene'], source_hash=donor['source_hash'], placements=[],

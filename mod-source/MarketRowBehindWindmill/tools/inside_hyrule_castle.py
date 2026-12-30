@@ -299,17 +299,7 @@ def messages(language):
 
 
 def configure_arrival(chart):
-    from evfl.util import make_index
-    from light_temple import wait_for_loading
-
-    chart.events.clear()
-    event = travel.EventGraph(chart)
-    fade = event.action('RevealCastleVisit', 'UISystemActor', 'EventEventFadeIn',
-                        {'Color': 0, 'IsWaitEnd': True, 'IsNoPlayAnime': False, 'Length': 1})
-    camera = event.action('RestoreFreeCamera', 'EventCamera',
-                          'EventTriggerSendReserveCameraResetMessageToPlayerCamera', {'CameraResetPolicy': 1}, fade)
-    chart.entry_points[0].main_event = make_index(wait_for_loading(event, camera))
-    chart.actors.pop(0)
+    travel.configure_arrival(chart, reveal_name='RevealCastleVisit')
 
 
 def compile_assets(destination, romfs=None):

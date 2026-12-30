@@ -8,7 +8,9 @@ MODEL = 'Mountain_Chronicles'
 ATLAS = 'Mountain_Chronicles_Brown_Leather_Alb'
 
 # In inscription order, from the first trailhead to the far side.
-FOOT, PEAK, ASH = STONES = ('SnowMountain_FootStone', 'SnowMountain_SummitStone', 'BurntMountain_FlameStone')
+FOOT, PEAK, ASH, VERSE = STONES = (
+    'SnowMountain_FootStone', 'SnowMountain_SummitStone', 'BurntMountain_FlameStone', 'BurntMountain_BurialStone'
+)
 TEXT = {
     'en': ('Forgotten Codex', 'You found the {}!', 'Show it to Impa. She’ll know how to read it.',
            'You are just one climb and one\ndescent away from finding all\nyour answers.',
@@ -69,7 +71,8 @@ def labels(language):
 
 def inscriptions(language):
     from character_talk import pages_table
-    return {name: pages_table((line,)) for name, line in zip(STONES, TEXT.get(language, TEXT['en'])[3:])}
+    lines = (*TEXT.get(language, TEXT['en'])[3:], 'One I seek, One I know,\nOne I see, One I call.')
+    return {name: pages_table((line,)) for name, line in zip(STONES, lines, strict=True)}
 
 
 def compile_stones(destination):

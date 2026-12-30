@@ -23,6 +23,7 @@ SKY = 'EftLoc_SnowMountain_DistantAurora'
 ICE = ice.FLOE
 HOT = 'BurntMountain_Melt'
 FLAME = 'Obj_FireWall_A_01'
+SLOPE_FLAME = 'BurntMountain_SlopeFlame'
 INFERNO = 'Obj_FireWall_A_03'
 LAVA = 'Land_FireTemple_06_Lava_A_01'
 SHORE = 'Land_Kokiri_WaterSideProp_A_04'
@@ -135,6 +136,30 @@ def fire_sites():
             yield key, FLAME, x,y-.14,z
 
 
+def distant_landmark(source, name, maps, tables, resource, raw, api):
+    """Give only the peak's copy the longer actor lifetime."""
+    import encounters as packs
+
+    def distant(source, components, param, private):
+        components['GameLifeConditionRef'] = '?ActorSystem/GameLifeCondition/Landmark300m.game__actor__LifeCondition.bgyml'
+
+    path, data = packs.clone_pack(source, resource, tables, raw, api, distant, name=name)
+    maps[path] = data
+    row, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == name)
+    return row
+
+
+def extend_slope_fires(static, fires, maps, tables, resource, raw, api):
+    """Keep the descent alight while the player is still at either entrance."""
+    row = distant_landmark(FLAME, SLOPE_FLAME, maps, tables, resource, raw, api)
+    row.update(CalcRadius=240., DisplayRadius=260., LoadRadius=300.)
+    actors = {a['Hash']: a for a in static['Actors']}
+    for fire in fires:
+        x, _, z = fire['position']
+        if fire['actor'] == FLAME and -52 <= z <= -27 and x >= -55:
+            actors[fire['hash']]['Gyaml'] = fire['actor'] = SLOPE_FLAME
+
+
 def pools():
     """Size the planes to end inside the banks, even on an asymmetric grid."""
     xs,zs = mt.relief.WEST, mt.relief.ROWS
@@ -245,6 +270,7 @@ def dress(area, static, dynamic, ids, settings, terrain, maps, tables, resource,
             counts[group] = i+1
             label = group+str(i) if group in ('Fissure','Ridge') else group
             fires.append(put(name,'Fire/'+label,(x,y,z)))
+        extend_slope_fires(static, fires, maps, tables, resource, raw, api)
     mist = []
     if winter:
         for i,(name,x,z,rise,scale) in enumerate((
@@ -255,20 +281,13 @@ def dress(area, static, dynamic, ids, settings, terrain, maps, tables, resource,
             mist.append(put(name,f'Mist/{i}',(x,mt.surface(x,z)+rise,z),size=(scale,)*3))
 
     if winter:
-        import encounters as packs
         # Keep the native cave radius local. Only the entrance curtain
         # needs to stay active when viewed from the far summit.
-        def distant(source, components, param, private):
-            components['GameLifeConditionRef'] = '?ActorSystem/GameLifeCondition/Landmark300m.game__actor__LifeCondition.bgyml'
-
-        path, data = packs.clone_pack(AURORA, resource, tables, raw, api, distant, name=SKY)
-        maps[path] = data
-        sky, = (r for r in tables[api.fmt.ACTORINFO] if r['__RowId'] == SKY)
+        sky = distant_landmark(AURORA, SKY, maps, tables, resource, raw, api)
         sky.update(ApplyScaleType='Ignore', CalcRadius=285., DisplayRadius=300., LoadRadius=350.)
         mist.append(put(SKY, 'Aurora/0', (-30., 268., 118.), -.25, (2.55,)*3))
     else:
-        for i, (x, z, rise, scale, yaw) in enumerate(((-34, 108, 4.8, .68, .68), (-23, 96, 5.2, .72, -.85))):
-            mist.append(put(AURORA, f'Aurora/{i}', (x, mt.surface(x, z)+rise, z), yaw, (scale,)*3))
+        mist.append(put(AURORA, 'Aurora/0', (-34., mt.surface(-34, 108)+4.8, 108.), .68, (.68,)*3))
 
     if winter:
         field_guards.install('Wolfos_White', maps, tables, resource, raw, api)

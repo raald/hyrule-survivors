@@ -1,4 +1,4 @@
-# Hyrule Survivors 4.5.1 · Python installer
+# Hyrule Survivors 4.5.2 · Python installer
 
 Extract the entire ZIP and close the game. Keep both launchers next to
 `install-scripts`. On Windows, double-click the launcher for your setup.
@@ -10,7 +10,7 @@ packages into a temporary environment. You need an internet connection.
 
 Close Longshot Launcher first.
 
-- **Automatic** finds a nearby Ocarina `.nup` and lets you choose a Longshot
+- **Automatic** finds a nearby game image (`.nup`) and lets you choose a Longshot
   version and profile. Place the extracted installer beside `Longshot` or
   `LongshotLauncher-data`. Setup builds and enables the mod for that profile.
 - **Manual** lets you select your extracted `romfs` or `.nup` and creates
@@ -49,7 +49,7 @@ python install.py --romfs "/path/to/romfs" --output-dir "/path/to/output" --outp
 For your own game image and installed Longshot builder, run
 
 ```sh
-python install.py --nup "C:\Games\Ocarina.nup" --longshot-builder "C:\Longshot\data\versions\your-version\Longshot.exe" --output-dir "C:\Output" --output-name HyruleSurvivors-mod
+python install.py --nup "C:\Games\Game.nup" --longshot-builder "C:\Longshot\data\versions\your-version\Longshot.exe" --output-dir "C:\Output" --output-name HyruleSurvivors-mod
 ```
 
 Allow about 5 minutes for the build. Image extraction can take another

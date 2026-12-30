@@ -51,7 +51,10 @@ BLOCK_SIDE = 2.5  # Native cube, with its pivot at the bottom.
 
 def compile_shade(romfs, destination, module=SHADE_MODULE, inner=SHADE_INNER):
     from ainb import AINB
-    import zlib
+    import area_intro
+    import field_scenes
+    import heroes_call
+    from light_temple_finale import MapLogic
 
     # One independent radial blend from HountedWasteland_Adult, placement
     # 14220580166318210992. Its outer radius is the actor's uniform scale.
@@ -59,15 +62,19 @@ def compile_shade(romfs, destination, module=SHADE_MODULE, inner=SHADE_INNER):
     node = graph['Nodes'][0]
     if node['Properties']['String'][0]['Default Value'] != SHADE_BINDING or node['Plugs']:
         raise ValueError('Unexpected Wasteland lighting controller')
-    graph.update(Filename=Path(module).stem, Nodes=[node], Blackboard={'F32': []})
-    graph['Blackboard ID'] = zlib.crc32(graph['Filename'].encode())
-    inputs = node['Parameters']['Inputs']
+    # The palette blends around the player even when the camera travels
+    # hundreds of metres away. Start the radial shade only after the sea
+    # title closes, including when leaving the tent after the rescue.
+    logic = MapLogic(romfs, module)
+    logic.templates[node['Name']] = node
+    # A checkpoint can also wake Link on a save that already saw the title.
+    _, awake = logic.gate(logic.flag(heroes_call.RESCUING))
+    enable, disable = logic.gate(logic.flag(area_intro.SHOWN[field_scenes.SEA]), awake)
+    shade = logic.controller(SHADE_BINDING, enable, disable, template=node['Name'], respawn=True)
+    inputs = shade['Parameters']['Inputs']
     inputs['String'][0]['Default Value'] = 'Work/' + SHADE_TABLE.removesuffix('.bgyml') + '.gyml'
     inputs['Float'][0]['Default Value'] = inner
-    binary = AINB.from_dict(graph).to_binary()
-    if AINB.from_binary(binary).to_binary() != binary:
-        raise ValueError('Shelter lighting failed to round-trip')
-    (destination / Path(module).name).write_bytes(binary)
+    logic.write(destination / Path(module).name)
 
 
 def shade_palettes(members, sky, api):

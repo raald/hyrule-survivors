@@ -3,7 +3,7 @@ Prepare your game files
 ======================================================================
 For the interactive guide, open START_HERE.html in your browser.
 
-Required game version    Ocarina of Time 1.1.1
+Required game version    1.1.1
 Free space               About 25 GB to copy the game files
 
 QUICK STEPS
@@ -27,7 +27,7 @@ Open the folder containing these five guides and the folder named tools.
 
    LONGSHOT LAUNCHER
 
-   a) Open Settings. Click Game and select your copy of Ocarina of Time.
+   a) Open Settings. Click Game and select your copy of the game.
    b) Still in Settings, click Mods. Click "Extract game RomFS".
    c) Choose an empty folder. Longshot will create romfs inside it.
    d) When you see "RomFS extracted", click the path to open romfs.
@@ -35,7 +35,7 @@ Open the folder containing these five guides and the folder named tools.
 
    FRITCHII
 
-   a) Right-click Ocarina of Time in your game list.
+   a) Right-click the game in your game list.
    b) Look for "Dump NUP..." in the menu.
 
       If you see "Dump NUP..."

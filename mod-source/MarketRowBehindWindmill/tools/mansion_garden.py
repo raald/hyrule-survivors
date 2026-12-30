@@ -153,29 +153,33 @@ def reveal_garden(event):
 def configure_return_camera(chart, *, warp=False):
     from evfl.util import make_index
 
+    if not warp:
+        return travel.configure_arrival(chart, reveal_name='FadeIn')
+
     chart.events.clear()
     event = travel.EventGraph(chart)
     reset = reveal_garden(event)
-    if warp:
-        from light_temple_realm_story import stop_battle_music
-
-        reset = heroes_call.begin(event, prepare_entry(event, reset))
-        reset = event.action('RestoreLinkAfterWarp', 'Player_Event', 'EventPlayerWarpVanish',
-                             {'IsFarore': True, 'IsReverse': True, 'IsWaitEnd': True, 'Frame': 1.0}, reset)
-        reset = clear_visit(event, stop_battle_music(event, 'ClearRealmMusicAfterWarp', reset))
+    from light_temple_realm_story import stop_battle_music
+    reset = heroes_call.begin(event, prepare_entry(event, reset))
+    reset = event.action('RestoreLinkAfterWarp', 'Player_Event', 'EventPlayerWarpVanish',
+                         {'IsFarore': True, 'IsReverse': True, 'IsWaitEnd': True, 'Frame': 1.0}, reset)
+    reset = clear_visit(event, stop_battle_music(event, 'ClearRealmMusicAfterWarp', reset))
     chart.entry_points[0].main_event = make_index(reset)
     chart.actors.pop(0)
 
 
 def configure_save_return(chart):
     from evfl.util import make_index
+    from light_temple_realm_story import fade
 
     chart.events.clear()
     event = travel.EventGraph(chart)
     # This boot event owns the fade even when the save stays in the same map.
-    normal = heroes_call.begin(event, prepare_entry(event, reveal_garden(event)))
+    finish = shelter_replay.finish_replay(event, heroes_call.GARDEN)
+    landing = travel.settle_arrival(event, fade(event, 'FadeIn', 'In', finish))
+    normal = heroes_call.begin(event, prepare_entry(event, landing))
     arrival = shelter_replay.verify_arrival(event, heroes_call.GARDEN, normal)
-    chart.entry_points[0].main_event = make_index(arrival)
+    chart.entry_points[0].main_event = make_index(travel.cover_arrival(event, arrival))
     chart.actors.pop(0)
 
 
@@ -699,7 +703,7 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
     mouth = stone_passage.Portal(*arch_pos, row_rotation[1], .82)
     arch.update(stone_passage.walk_sensor(dynamic, TAG+'/ReturnArch', mouth, EXIT, stone_passage.RETURN_LOGIC,
                                           (used, srts), maps, resource, api,
-                                          approach=(mouth.local(y=1.3,z=.86), [1.04,1.8,.85])))
+                                          approach=(mouth.local(y=1.3,z=.86), 1.04, .85)))
     mansion_source = source[mansion_name]
     turn = [0., math.radians(config['mansion_yaw_delta_degrees']), 0.]
     mansion_rotation = api.matrix_euler(api.matmul(api.euler_matrix(turn),
@@ -768,7 +772,7 @@ def add(village, lake, variants, config, shared, resource, raw, scene_path, banc
 
     x_offset, _, face_depth = play_area.door_face_offset(door_model, door.get('Scale', [1.] * 3))
     distance = face_depth + config['arrival_distance_m']
-    arrival = api.local_offset(sill, row_rotation, [x_offset, .035, distance])
+    arrival = api.local_offset(sill, row_rotation, [x_offset, 0., distance])
     template, = [a for a in castle_dynamic if a['Gyaml'] == 'StartPos' and a.get('Name') == 'EntrancePos']
     starts[AREA] = {}
     arrival_id = place_start(starts[AREA], ARRIVAL, f'{AREA}/{ARRIVAL}', static, dynamic,

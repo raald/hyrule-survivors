@@ -11,8 +11,10 @@ from pathlib import Path
 import character_talk as talk
 import waystone_travel as travel
 import stone_passage as stone
+import snow_approach
 import desert_passage as desert
 import burnt_mountain as burnt
+import peak_intro
 import field_scenes
 
 AREA = field_scenes.SNOW
@@ -48,8 +50,8 @@ TREASURE = ('Glen', 'Gallery', 'Crown')
 ASH_TREASURE = ('Lookout', 'Balcony', 'Spring', 'Chronicles')
 THAWED = 'BurntMountain_RedIceMelted'
 GALLERY_THAWED = 'SnowMountain_GalleryThawed'
-# The snow banner starts on the last shelf. Keep the existing ash
-# arrival volume independent.
+# Keep the summit marker for ordinary visits. The first title uses the
+# separate post-tunnel trigger in peak_intro.
 SUMMIT_VOLUME = ([0., 187., -104.], [156., 16., 30.])
 HIGH_WIND = 'SoundLocator_HighPlaceWind'
 # Pick up the wind on the uphill side of the saddle after the tunnel.
@@ -100,7 +102,7 @@ def original_chests():
 
 RESIDENTS['SnowMountain_Goron05'] = (*RESIDENTS['SnowMountain_Goron01'][:4], (69., -23.), (64., -27.))
 HOT_RESIDENTS = {name.replace('SnowMountain_', 'BurntMountain_'): config for name, config in RESIDENTS.items()}
-FLOWS = (ARRIVE, *RESIDENTS, *HOT_RESIDENTS, *GATES, *desert.GATES, *burnt.FLOWS, *book.STONES,
+FLOWS = (ARRIVE, *RESIDENTS, *HOT_RESIDENTS, *GATES, *desert.GATES, *burnt.FLOWS, *peak_intro.WALKS.values(), *book.STONES,
          mountain_roll.NAME, bowl.START, bowl.REBOUND, bowl.FINISH, bowl.RESULTS)
 TITLES = {
     'en': 'Duality Snow Peak',
@@ -138,8 +140,8 @@ def configure_gate(chart, *, event):
     graph = travel.EventGraph(chart)
     if event in GATES:
         mouth, outward = stone.FOUNTAIN, event == ASCEND
-        destination, start, arrival = AREA, START, ARRIVE
-        returning, landing, fields = stone.PASS, GATE_START, FOUNTAIN_AGES
+        destination, start, arrival = AREA, snow_approach.START, ARRIVE
+        returning, landing, fields = snow_approach.GATE, GATE_START, FOUNTAIN_AGES
     else:
         import flooded_wasteland as sea
         mouth, outward = desert.TEMPLE, event == desert.TO_DUNES
@@ -172,6 +174,7 @@ def compile_assets(romfs, destination):
     book.compile_stones(destination)
     stone.compile_locks(romfs, destination)
     burnt.compile_assets(romfs, destination)
+    peak_intro.compile_assets(romfs, destination)
     compile_gates(destination)
     compile_residents(destination)
     mountain_roll.compile_assets(romfs, destination)
@@ -238,10 +241,8 @@ def residents(dynamic, ids, maps, tables, resource, raw, scene_path, api, *, win
 
 def add_gates(village, static, ids, starts, maps, tables, resource, raw, scene_path, api):
     from farore_well import identity, place_start
-    import snow_models
 
-    model = snow_models.install(stone.ACTOR, *stone.masonry(), maps, tables, resource, raw, api,
-                                atlas=stone.ATLAS, painter=stone.paint)
+    model = stone.install(maps, tables, resource, raw, api)
     stone.install_boulder(maps, tables, resource, raw, api)
     stone.windmill(village, scene_path, resource, api)
     crossing = partial(stone.crossing, maps=maps, resource=resource, api=api, bank='SnowMountain_BoulderSnow')
@@ -277,7 +278,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, romfs)
     generated = dict(bowl.flows())
     # The north pass needs new walk targets. Re-emit peak destinations
     # too, since the longer scene names no longer fit the old string pools.
-    for event, configure in ((desert.TO_TEMPLE, configure_gate), (ASCEND, configure_gate),
+    for event, configure in ((desert.TO_TEMPLE, configure_gate), (ASCEND, configure_gate), (DESCEND, configure_gate),
                              (burnt.THAW, burnt.configure), (burnt.FREEZE, burnt.configure),
                              (burnt.FROM_GARDEN, burnt.configure), (burnt.WALK_IN, burnt.configure)):
         generated[talk.flow_path(event)] = talk.flowchart(
@@ -294,7 +295,7 @@ def add(village, lake, shared, resource, raw, scene_path, banc_path, api, romfs)
     dynamic = dict(Actors=[], FilePath=WORK)
     starts[AREA] = {}
     arrival = place_start(starts[AREA], START, AREA + '/Start', static, dynamic,
-                          [-30., 62.06, 118.], [0., math.pi, 0.], api, template=west)
+                          [-30., 62., 118.], [0., math.pi, 0.], api, template=west)
     starts[AREA][''] = dict(starts[AREA][START])
     ids = identity((static, dynamic))
     # Copy only the outdoor scene settings and native sound reference. Leave

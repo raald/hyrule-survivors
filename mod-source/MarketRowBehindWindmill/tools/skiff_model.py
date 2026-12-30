@@ -54,6 +54,34 @@ def cross(a, b):
     return y*w-z*v, z*u-x*w, x*v-y*u
 
 
+def align_tangents(mesh):
+    """Align the tangent frame with the grain, including mirrored UVs."""
+    directions = [[0.0] * 3 for _ in mesh.vertices]
+    bitangents = [[0.0] * 3 for _ in mesh.vertices]
+    # The nearest draw contains every face. The other draws reuse its vertices.
+    indices = mesh.indices[0]
+    for k in range(0, len(indices), 3):
+        face = indices[k : k + 3]
+        a, b, c = (mesh.vertices[i] for i in face)
+        p, q = sub(b[0], a[0]), sub(c[0], a[0])
+        u, v = sub(b[4], a[4])
+        s, t = sub(c[4], a[4])
+        det = u * t - s * v
+        if abs(det) < 1e-8:
+            raise ValueError('Degenerate rigid mesh UVs')
+        du = unit([(x * t - y * v) / det for x, y in zip(p, q)])
+        dv = unit([(y * u - x * s) / det for x, y in zip(p, q)])
+        for i in face:
+            for axis in range(3):
+                directions[i][axis] += du[axis]
+                bitangents[i][axis] += dv[axis]
+    for i, (p, n, _, _, uv) in enumerate(mesh.vertices):
+        tangent = unit(cross(cross(n, directions[i]), n))
+        # Stock Obj_Flag_A uses packed W = -1 when cross(N,T) points toward +V.
+        mirrored = sum(x * y for x, y in zip(cross(n, tangent), bitangents[i])) > 0
+        mesh.vertices[i] = (p, n, tangent, int(mirrored), uv)
+
+
 class Mesh:
     def __init__(self):
         self.vertices = []
@@ -233,6 +261,22 @@ def rack(rigs):
     return mesh
 
 
+def sail_panel(mesh, rig, panel, sway, curl):
+    """Keep both skins together and pin the rod, upper tie and lower spar."""
+    for i in range(5):
+        for j in range(3):
+            u, v = i*.19, j/3
+            corners = [(u, v), (u+.19, v), (u+.19, v+1/3), (u, v+1/3)]
+            for back in (False, True):
+                start = len(mesh.vertices)
+                mesh.quad(*(panel(*p, back) for p in corners), 'sail',
+                          uv=[sail_uv(*p, rig) for p in corners], flip=back)
+                for k, (height, span) in enumerate(corners):
+                    t = min(height/.95, 1.)
+                    free = 4*t*(1-t) * span**2 * (3-2*span)
+                    mesh.wind[start+k] = (sway*free, curl*free*span**2, 0., 1.)
+
+
 def add_cloth(mesh, x, rig):
     mesh.spar((x-.04, .60, .19), (x+.97, .60, .19), .024, 'gold')
     mesh.spar((x, .56, .19), (x, .64, .19), .041, 'line', 1, caps=False)
@@ -241,13 +285,7 @@ def add_cloth(mesh, x, rig):
         width = sail_width(u, rig)
         return x + v*width*.94, .60 + 1.23*u, .19 + .041*math.sin(math.pi*v) + (.006 if back else 0.)
 
-    for i in range(5):
-        for j in range(3):
-            u, v = i*.19, j/3
-            corners = [(u, v), (u+.19, v), (u+.19, v+1/3), (u, v+1/3)]
-            for back in (False, True):
-                mesh.quad(*(panel(*p, back) for p in corners), 'sail',
-                          uv=[sail_uv(*p, rig) for p in corners], flip=back)
+    sail_panel(mesh, rig, panel, sway=.06, curl=.02)
 
 
 def sample(rig):
@@ -259,46 +297,72 @@ def sample(rig):
     return mesh
 
 
+def pennant(mesh):
+    """Keep the swallowtail and both skins on one wind field with a fixed hoist."""
+    # Five cross sections share their centre row. The centre tip stops
+    # at the notch, so its wind weight follows its shorter span.
+    for back in (False, True):
+        start = len(mesh.vertices)
+        dx = -.004 if back else .004
+        for i in range(5):
+            u = i/4
+            for j in (-1, 0, 1):
+                tip = (-1., 4.37+j*.115, 1.04) if j else (-.92, 4.38, 1.28)
+                root = (-.8, 4.36+j*.09, 1.57)
+                x, y, z = mix(root, tip, u)
+                uv = (8 + u*(176 if j else 97), 464 + j*(30+7*u))
+                tangent = unit(sub(tip, root))
+                normal = unit(cross(tangent, (0., -1. if back else 1., 0.)))
+                span = (1.57-z)/.53
+                # Same two channels as the yellow mountain flags. Ease
+                # into the gust and let the lower tail curl independently.
+                mesh.wind[len(mesh.vertices)] = (span**2*(3-2*span), min(5*span, 1.)*((1-j)/2)**4, 0., 1.)
+                mesh.vertices.append(((x+dx,y,z), normal, tangent, int(back), uv))
+        for indices, step in zip(mesh.indices[:2], (1, 2)):
+            for i in range(0, 4, step):
+                for j in (0, 1):
+                    a = start + i*3 + j
+                    b = a + step*3
+                    indices.extend((a,b,b+1,a,b+1,a+1) if not back else (a,b+1,b,a,a+1,b+1))
+
+
 def rigging(mesh, rig):
     # Local +Z points forward. The small bowed panel projects outboard
     # from one rail, leaving the view from the helm down the centre open.
     foot, head = (-.726, .76, 1.43), (-.80, 4.47, 1.57)
-    tack, peak, clew = mix(foot, head, .255), mix(foot, head, .91), (-1.37, 2.00, .30)
+    # Lower both corners of the foot ten centimetres in world space.
+    # Slide the tack and its lashing down the sloping mast together.
+    drop = .10 / ib.SKIFF_SCALE[1]
+    lash = .255 - drop / (head[1] - foot[1])
+    tack, peak, clew = mix(foot, head, lash), mix(foot, head, .91), (-1.37, 2.00-drop, .30)
+    # The last cloth row is just below the peak at 95% of the original hoist.
+    top = mix(foot, head, .255 + .95 * (.91 - .255))
     mesh.spar(foot, head, .061, 'mast')
     mesh.spar(mix(tack, clew, -.07), mix(tack, clew, 1.05), .034, 'gold', sides=4)
     mesh.spar(mix(foot, head, .97), mix(foot, head, 1.02), .089, 'gold', 1, 4)
-    for t in (.09, .255, .913):
+    for t in (.09, lash, .913):
         mesh.spar(mix(foot, head, t-.016), mix(foot, head, t+.022), .087, 'line', 2, 4, caps=False)
     # Leave a gap below the pennant. Both sides carry the same print.
     def cloth(u, v, back):
-        a = mix(tack, peak, u)
+        a = mix(tack, top, u/.95)
         b = tuple(c+(e-d)*sail_width(u, rig) for c, d, e in zip(a, tack, clew))
         x, y, z = mix(a, b, v)
-        camber = math.sin(math.pi*v) * (1.-u) * (.12 + .14*math.sin(math.pi*u))
+        # Bring the lower edge flush to its spar while keeping a shallow belly.
+        camber = math.sin(math.pi*v) * (1.-u) * (.11 + .13*math.sin(math.pi*u)) * min(1., u/.19)
         # Separate the two faces slightly to prevent coplanar flicker.
         return x - camber + (.004 if back else -.004), y, z + camber*.52
 
-    for i in range(5):
-        for j in range(3):
-            u, v = i*.19, j/3
-            corners = [(u, v), (u+.19, v), (u+.19, v+1/3), (u, v+1/3)]
-            for back in (False, True):
-                mesh.quad(*(cloth(*p, back) for p in corners), 'sail',
-                          uv=[sail_uv(*p, rig) for p in corners], flip=back)
+    sail_panel(mesh, rig, cloth, sway=.14, curl=.05)
     mesh.spar(peak, (-.095, 1.4, 2.49), .012, 'line', 1, 4, caps=False)
     mesh.spar(clew, (-.91, 1.06, -1.53), .012, 'line', 1, 4, caps=False)
     # Keep the gold hem just below the mast cap.
-    for sign in (-1, 1):
-        for back in (False, True):
-            dx = -.004 if back else .004
-            mesh.quad((dx-.80, 4.36, 1.57), (dx-.92, 4.38, 1.28), (dx-1., 4.37+sign*.115, 1.04),
-                      (dx-.8, 4.36+sign*.09, 1.57), 'pennant', 1, flip=back != (sign < 0),
-                      uv=[(8, 464), (105, 464), (184, 464+sign*37), (8, 464+sign*30)])
+    pennant(mesh)
 
 
 def geometry(deck, rig=ib.DEFAULT):
     mesh = Mesh()
     hull(mesh, deck)
+    align_tangents(mesh)
     figurehead(mesh)
     rigging(mesh, rig)
     return mesh
@@ -314,15 +378,55 @@ def packed(direction, sign=1):
     return sign << 30 | sum((round(x*511) & 1023) << (10*i) for i, x in enumerate(direction))
 
 
-def build_model(template, mesh, model_name=MODEL, *, atlas=None):
-    """Reuse the flag's single rigid draw and its three allocated LOD buffers."""
+def _resize_buffers(f, shape, mesh):
+    """Repack the flag's three index buffers and single interleaved vertex stream."""
+    v = f.u64(shape.off+16)
+    headers = [f.u64(shape.off+24) + lod*56 for lod in range(3)]
+    if len(mesh.vertices) <= f.u32(v+80) and all(
+            len(indices) <= f.u32(h+44) for indices, h in zip(mesh.indices, headers)):
+        return
+    _, index, vertex, empty, pool, end = f.sections
+    info = f.u64(0xb0)
+    if (len(mesh.vertices) > 65535 or f.u64(info+8) != index['pos']
+            or f.u32(info+4) != index['size'] + vertex['size'] or vertex['entries']
+            or pool['pos'] != empty['pos'] or end['pos'] != f.rlt_off):
+        raise ValueError('Unexpected rigid memory pool layout')
+    offset = 0
+    for header, indices in zip(headers, mesh.indices):
+        size = len(indices)*2
+        struct.pack_into('<I', f.data, header+32, offset)
+        struct.pack_into('<I', f.data, header+44, len(indices))
+        struct.pack_into('<I', f.data, f.u64(header+24), size)
+        offset += (size+511) & ~511
+    size = len(mesh.vertices)*28
+    struct.pack_into('<I', f.data, v+72, offset)
+    struct.pack_into('<I', f.data, v+80, len(mesh.vertices))
+    struct.pack_into('<I', f.data, f.u64(v+48), size)
+    total = (offset+size+4095) & ~4095
+    delta = total - f.u32(info+4)
+    struct.pack_into('<I', f.data, info+4, total)
+    f.data[index['pos']:pool['pos']] = bytes(total)
+    index['size'] = offset
+    vertex.update(pos=index['pos']+offset, size=total-offset)
+    for section, loc in f.pointers():
+        if section == 4:
+            struct.pack_into('<Q', f.data, loc, f.u64(loc)+delta)
+    for section in (empty, pool, end):
+        section['pos'] += delta
+    # Fres.build writes the updated section table after the new material strings.
+    f.rlt_off += delta
+
+
+def build_model(template, mesh, model_name=MODEL, *, atlas=None, normal_map=finish.MATTE):
+    """Reuse the flag's single rigid draw and three levels of detail."""
     f = bfres.Fres(template)
     model = f.model()
     shape, = model.shapes
     v = f.u64(shape.off+16)
     if (model.name, shape.weights, shape.meshes, f.u32(f.u64(v+56)), f.u32(v+80)) != (
-            PROJECT+'_01', 0, 3, 28, 1779) or len(mesh.vertices) > f.u32(v+80):
+            PROJECT+'_01', 0, 3, 28, 1779):
         raise ValueError('Skiff does not fit the rigid flag template')
+    _resize_buffers(f, shape, mesh)
     # Keep the zero wind weights of the pole everywhere except marked cloth.
     pool = f.sections[1]['pos']
     start = pool + f.u32(v+72)
@@ -332,7 +436,7 @@ def build_model(template, mesh, model_name=MODEL, *, atlas=None):
                          packed(normal), packed(tangent, 3 if flip else 1),
                          *(round(c/512*65535) for c in tex))
     # Replace the submesh ranges and their culling boxes at every distance.
-    # The original buffers stay in place, with zero padding past the draw.
+    # Smaller draws retain zero padding through the end of their buffer.
     box = f.u64(shape.off+56)
     for lod, indices in enumerate(mesh.indices):
         header = f.u64(shape.off+24) + lod*56
@@ -358,7 +462,7 @@ def build_model(template, mesh, model_name=MODEL, *, atlas=None):
     struct.pack_into('<4f', f.data, box, *mix(lo, hi, .5), math.dist(lo, hi)*.5)
     slots = f.u64(f.u64(model.off+56)+32)
     atlas = atlas or atlas_for(model_name)
-    for i, (suffix, name) in enumerate((('Alb', atlas), ('Nrm', finish.MATTE), ('Rgh', finish.MATTE))):
+    for i, (suffix, name) in enumerate((('Alb', atlas), ('Nrm', normal_map), ('Rgh', finish.MATTE))):
         if f.string(f.u64(slots+i*8)) != model.name + '_' + suffix:
             raise ValueError('Unexpected flag surface material')
         struct.pack_into('<Q', f.data, slots+i*8, f.add_string(name))
@@ -367,15 +471,18 @@ def build_model(template, mesh, model_name=MODEL, *, atlas=None):
 
 
 def bind(actor, deck, maps, tables, files, resource, raw, api, *, rig=ib.DEFAULT):
-    bind_model(actor, MODELS[rig], geometry(deck, rig),
-               maps, tables, files, resource, raw, api)
+    # The sail and hull share a draw. Keep the flag shader and wind sampler.
+    finish.install_timber(maps, resource, raw)
+    bind_model(actor, MODELS[rig], geometry(deck, rig), maps, tables, files, resource, raw, api,
+               normal_map=finish.TIMBER)
 
 
-def bind_model(actor, model_name, mesh, maps, tables, files, resource, raw, api, *, atlas=None, paint=None):
+def bind_model(actor, model_name, mesh, maps, tables, files, resource, raw, api, *, atlas=None, paint=None,
+               normal_map=finish.MATTE):
     atlas = atlas or atlas_for(model_name)
     path = path_for(model_name)
     if path not in maps:
-        maps[path] = build_model(raw(TEMPLATE), mesh, model_name, atlas=atlas)
+        maps[path] = build_model(raw(TEMPLATE), mesh, model_name, atlas=atlas, normal_map=normal_map)
         resource.need(path, max(resource.get(TEMPLATE), len(maps[path])) + 65536)
     if f'Tex/{atlas}.bntx.zs' not in maps:
         if paint:

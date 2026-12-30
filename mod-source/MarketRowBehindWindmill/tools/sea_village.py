@@ -11,6 +11,9 @@ import sea_crossings as routes
 ROOF = 'MirageSea_BoatRoof'
 WEIGHT = 'MirageSea_Ballast'
 STONE = 'MirageSea_StoneSeat'
+# The intro looks across the village while the player can still be on
+# the far ridge. Keep the roofs and their stones visible like the piles.
+HOUSE_RADII = dict(calc=180., display=350., load=450.)
 FERN = 'MirageSea_Fiddlehead'
 LEAVES = 'MirageSea_Rosette'
 POT = 'HousingScenery_CookingPot'
@@ -114,8 +117,9 @@ def add(config, drummer, scene, dynamic, ground, maps, tables, resource, raw, sc
         # Hundreds of ferns and rosettes overlap the hookshot channel's
         # streaming range. Their model-only copies fit the original plant
         # budgets. Only the solid furnishings need extra space for physics.
+        radii = HOUSE_RADII if alias in (ROOF, WEIGHT, STONE) else routes.FOLIAGE_RADII
         files, info = api.static_props.make(alias, source, shape, tables, resource, raw, api,
-                                            radii=routes.FOLIAGE_RADII, instance_headroom=131072 if shape else 0)
+                                            radii=radii, instance_headroom=131072 if shape else 0)
         maps.update(files)
         sources[alias] = dict(info, source_scene=path, source_hash=key)
     models = {row['__RowId']: row for row in tables[api.fmt.ACTORINFO]}

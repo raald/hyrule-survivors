@@ -67,7 +67,7 @@ def light_sets(site, stock_path, combined, project_for, resource, raw, api, *, o
 
 def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=None, no_autosave=(),
                   reset_flags=(), map_flags=(), mark_on_entry=None, clear_on_entry=None, course_active=None,
-                  copy_on_entry=(), map_variants=(), arrival_flags=()):
+                  copy_on_entry=(), map_variants=(), arrival_flags=(), journal_resets=()):
     """Select project lighting and initialize the private dungeon arrivals."""
     import ainb
 
@@ -218,25 +218,56 @@ def on_load_graph(source, *, arrival_rooms=(), drain_repair=False, hall_light=No
         clear = [write_flag(flag, False) for flag in (normal, *(v for _, v, _ in variants))]
         before_presence['Plugs']['Child'].insert(0, {'Node Index': sequence(*clear, route), 'Name': ''})
 
-    if mark_on_entry:
-        import field_scenes
-        # A previous unmapped location can leave the minus screen on
-        # MapInvisible. Select the local view only for these four fields.
-        # Leave the player's independent minimap toggle alone.
+    def write_enum(key, step):
         value = append('UserDefined', 'SeqQueryCalcStringHashMurMur3',
-                       inputs={'String': [talk.input_value('String', 'Field')]},
+                       inputs={'String': [talk.input_value('String', step)]},
                        outputs={'Pointer': [{'Name': 'MurMur3Hash', 'Classname': 'const u32', 'Is Output': True}]},
                        props={'Bool': [talk.prop('IsCalcHashOnInit', False), talk.prop('OutputOnlyOnEnter', False)]})
         nodes[value]['Flags'].append('Is Query')
         show = append('UserDefined', 'SeqOneShotSetNonStructGameDataEnum', queries=[value], inputs={
             'Int': [dict(talk.input_value('GameDataIndex', -1), Flags=['Uses Default', 'Is Output'])],
-            'String': [talk.input_value('GameDataFullName', 'UI_CurrentMapType')],
+            'String': [talk.input_value('GameDataFullName', key)],
             'Pointer': [dict(talk.input_value('Value', None, value), Classname='const u32')]},
             props={'Bool': [talk.prop('ExecuteEveryFrame', False)]})
         nodes[value]['Plugs']['Generic'] = [{'Node Index': show, 'Name': 'MurMur3Hash'}]
-        routes = {area: sequence(write_flag(flag, True),
-                                 write_flag('IsVisitLocation.' + field_scenes.label(area), True), show)
-                  for area, flag in mark_on_entry.items()}
+        return show
+
+    if journal_resets:
+        # Both event commands refuse to move a live Complete step. Use the
+        # save loader's sync after the reserved replay has written its pair.
+        boot = nodes[30]
+        if boot['Parameters']['Inputs']['String'][0]['Default Value'] != 'Sequence_ReservedBootEventName':
+            raise ValueError('Unexpected reserved boot event selector')
+        sync = append('UserDefined', 'SeqOneShotChallengeSyncToGameData',
+                      props={'Bool': [talk.prop('ExecuteEveryFrame', False)]})
+        routes = {}
+        for event, guards, objectives in journal_resets:
+            route = sequence(*(write_enum(j.step_flag, step) for j, step in objectives), sync)
+            for flag, required in reversed(guards.items()):
+                route = by_flag(flag, route, no_change) if required else by_flag(flag, no_change, route)
+            routes[event] = route
+        refresh = by_string(boot['Node Index'], routes, no_change)
+        before_presence['Plugs']['Child'].insert(0, {'Node Index': refresh, 'Name': ''})
+
+    if mark_on_entry:
+        import area_intro
+        import field_scenes
+        import peak_intro
+        # A previous unmapped location can leave the minus screen on
+        # MapInvisible. Select the local view only for these four fields.
+        # Leave the player's independent minimap toggle alone.
+        show = write_enum('UI_CurrentMapType', 'Field')
+        introductions = peak_intro.SHOWN | area_intro.SHOWN
+        routes = {}
+        for area, flag in mark_on_entry.items():
+            # Map discovery is immediate. LocationArea reads the short key
+            # before the camera starts, and would queue its small label if
+            # we marked the location introduced on arrival.
+            key = 'IsVisitLocation.' + field_scenes.label(area)
+            visit = write_flag(key, True)
+            if area in introductions:
+                visit = by_flag(introductions[area], visit, write_flag(key, False))
+            routes[area] = sequence(write_flag(flag, True), visit, show)
         before_presence['Plugs']['Child'].insert(0, {'Node Index': by_string(current, routes, no_change), 'Name': ''})
 
         # The title and visit check share a menu key. Set both before
@@ -318,14 +349,15 @@ def work(path):
 
 def compile_asset(romfs, destination, *, asset_name=Path(ON_LOAD).name, arrival_rooms=(), drain_repair=False,
                   hall_light=None, no_autosave=(), reset_flags=(), map_flags=(), mark_on_entry=None,
-                  clear_on_entry=None, course_active=None, copy_on_entry=(), map_variants=(), arrival_flags=()):
+                  clear_on_entry=None, course_active=None, copy_on_entry=(), map_variants=(), arrival_flags=(),
+                  journal_resets=()):
     import ainb
 
     graph = on_load_graph((romfs / ON_LOAD).read_bytes(), arrival_rooms=arrival_rooms, drain_repair=drain_repair,
                           hall_light=hall_light, no_autosave=no_autosave, reset_flags=reset_flags, map_flags=map_flags,
                           mark_on_entry=mark_on_entry, clear_on_entry=clear_on_entry,
                           course_active=course_active, copy_on_entry=copy_on_entry,
-                          map_variants=map_variants, arrival_flags=arrival_flags)
+                          map_variants=map_variants, arrival_flags=arrival_flags, journal_resets=journal_resets)
     # AINB 0x408 reserves a 0x38-byte blackboard header even when empty.
     # An explicit empty F32 group makes the writer emit that full header.
     serializable = dict(graph, Blackboard=graph['Blackboard'] or {'F32': []})

@@ -64,12 +64,16 @@ def count_pair(romfs, package):
             print(f'{part}   {len(group)} aliases + {len(changes)} actor edits = {total}/{sources.DECLARATION_LIMIT}')
 
 
-def main(default_build=None):
+def configure(version):
     # Both archived modules bind BOATS by name. Keep the older variants available
     # when checking a previous release against the current build.
     sources.BOATS = longshot_shared.BOATS = tuple(dict.fromkeys(sources.BOATS + PEAKS))
     release.SharedSources = LocalSources
-    release.VERSION = VERSION
+    release.VERSION = version
+
+
+def main(default_build=None, *, version=VERSION):
+    configure(version)
     if '--count-only' in sys.argv:
         parser = argparse.ArgumentParser(description=count_pair.__doc__)
         parser.add_argument('--count-only', action='store_true')
