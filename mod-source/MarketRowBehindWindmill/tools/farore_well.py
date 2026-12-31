@@ -27,6 +27,7 @@ import palm_island
 import mountain_book
 import dusk_island as dusk
 import pedestal_quest as quest
+import pt_br
 import shadow_ferry
 
 FLOW = 'Event/EventFlow/WarpEvent.bfevfl.zs'
@@ -380,6 +381,8 @@ def add_text(maps, resource, api, speaker_pages, lake_speakers):
         kitchen = inside_hyrule_castle.kitchen
         names[kitchen.COOK + '_Name'] = kitchen.TEXT.get(language, kitchen.TEXT['en'])[0]
         files[localized.NPC_NAMES] = dialogue.append_message_labels(files[localized.NPC_NAMES], names)
+        if language == 'pt':
+            pt_br.apply(files)
         for name, size in before.items():
             delta[name] = max(delta[name], len(files[name]) - size)
         result[path] = api.zsmod.sarc_pack(files, like=original)
